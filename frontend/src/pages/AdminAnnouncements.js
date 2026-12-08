@@ -150,8 +150,8 @@ export default function AdminAnnouncements() {
   return (
     <div className="flex h-screen bg-admin-bg text-admin-text">
       <Sidebar />
-      <div className="flex-1 overflow-y-auto p-4 lg:p-8 pt-16 lg:pt-8">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 lg:px-8 lg:py-6 pt-16 lg:pt-6">
+        <div className="w-full max-w-[1600px] mx-auto space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

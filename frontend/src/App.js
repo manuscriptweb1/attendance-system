@@ -58,7 +58,6 @@ const AdminDatabaseMonitor = lazy(() => import('./pages/AdminDatabaseMonitor'));
 const DeveloperTestingSandbox = lazy(() => import('./pages/DeveloperTestingSandbox'));
 const AdminOfferLetters = lazy(() => import('./pages/AdminOfferLetters'));
 const AdminEmployeeRequests = lazy(() => import('./pages/AdminEmployeeRequests'));
-const AdminEmployeeRequestLogs = lazy(() => import('./pages/AdminEmployeeRequestLogs'));
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
 const EmployeeProfileEditShare = lazy(() => import('./pages/EmployeeProfileEditShare'));
 const AdminSmartAttendance = lazy(() => import('./pages/AdminSmartAttendance'));
@@ -294,10 +293,6 @@ function App() {
               <Route
                 path="/admin/employee-requests"
                 element={<ProtectedRoute requiredRole="admin" requiredPageKey="profile_update_requests"><AdminEmployeeRequests /></ProtectedRoute>}
-              />
-              <Route
-                path="/admin/employee-requests/logs"
-                element={<ProtectedRoute requiredRole="admin" requiredPageKey="profile_update_requests"><AdminEmployeeRequestLogs /></ProtectedRoute>}
               />
               <Route
                 path="/admin/announcements"

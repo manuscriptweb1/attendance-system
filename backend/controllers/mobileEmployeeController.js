@@ -159,24 +159,32 @@ const getMyIdCard = async (req, res) => {
     return res.json({
       success: true,
       idCard: {
-        employee_id: emp.employee_id,
-        name: emp.name,
-        job_role: emp.job_role,
-        department: emp.department_name || emp.department || 'General',
-        email: emp.email,
-        mobile: emp.mobile,
-        blood_group: emp.blood_group || null,
-        joining_date: emp.joining_date || null,
-        date_of_birth: emp.date_of_birth || null,
-        emergency_contact_name: emp.emergency_contact_name || null,
-        emergency_contact_phone: emp.emergency_contact_phone || null,
-        photo_url: emp.photo_url || emp.profile_photo || null,
-        status: emp.status || 'Active',
-        company_name: brand.company_name || 'Manuscript Technomedia LLP',
-        company_logo: brand.logo_path || null,
-        company_address:
-          brand.registered_office_address ||
-          'Manuscript Technomedia LLP, Reg. Office. No. 22, 3rd Cross, Vivekananda Nagar, Bangalore-33, Karnataka, India.',
+        eligible: true,
+        status: 'issued',
+        issued_at: emp.joining_date || emp.created_at || new Date().toISOString(),
+        company: {
+          name: brand.company_name || 'Manuscript Technomedia LLP',
+          logo_url: brand.logo_path || '/favicon/apple-touch-icon.png',
+          address:
+            brand.registered_office_address ||
+            'Manuscript Technomedia LLP, Reg. Office. No. 22, 3rd Cross, Vivekananda Nagar, Bangalore-33, Karnataka, India.',
+          primary_color: '#0F172A'
+        },
+        employee: {
+          employee_id: emp.employee_id,
+          name: emp.name,
+          job_role: emp.job_role,
+          department_name: emp.department_name || emp.department || 'General',
+          email: emp.email,
+          mobile: emp.mobile,
+          blood_group: emp.blood_group || null,
+          joining_date: emp.joining_date || null,
+          date_of_birth: emp.date_of_birth || null,
+          emergency_contact_name: emp.emergency_contact_name || null,
+          emergency_contact_phone: emp.emergency_contact_phone || null,
+          profile_photo_url: emp.photo_url || emp.profile_photo || null,
+          status: emp.status || 'Active'
+        },
         qr_modules: { size, rows }
       }
     });

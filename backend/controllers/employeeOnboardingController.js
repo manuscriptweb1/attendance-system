@@ -1,0 +1,509 @@
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const bcrypt = require('bcrypt');
+const pool = require('../config/database');
+const { getNextEmployeeId } = require('../utils/employeeIdGenerator');
+const { promoteTempFileToEmployeeFolder } = require('../services/s3StorageService');
+
+const TEMP_ONBOARD_DIR = path.join(__dirname, '..', 'uploads', 'onboarding-temp');
+if (!fs.existsSync(TEMP_ONBOARD_DIR)) {
+  fs.mkdirSync(TEMP_ONBOARD_DIR, { recursive: true });
+}
+
+function formatDobForPassword(dob) {
+  if (!dob) return '01012000';
+  const ymd = String(dob).slice(0, 10); // YYYY-MM-DD
+  const parts = ymd.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}${parts[1]}${parts[0]}`; // DDMMYYYY
+  }
+  return ymd.replace(/\D/g, '') || '01012000';
+}
+
+async function sendOnboardingEmail({ toEmail, subject, html }) {
+  try {
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASSWORD
+      }
+    });
+    const fromName = process.env.MAIL_FROM_NAME || 'MTM Attendance';
+    const fromEmail = process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL;
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: toEmail,
+      subject,
+      html
+    });
+    return true;
+  } catch (err) {
+    console.warn('sendOnboardingEmail warning:', err.message);
+    return false;
+  }
+}
+
+/**
+ * POST /api/employee-onboarding/invite (Admin / HR)
+ * Sends locked Department & Job Role onboarding form link to personal_email.
+ */
+const sendOnboardingInvite = async (req, res) => {
+  try {
+    const { personal_email, department_id, job_role } = req.body || {};
+
+    if (!personal_email || !String(personal_email).includes('@')) {
+      return res.status(400).json({ success: false, message: 'Valid personal email is required.' });
+    }
+    if (!department_id) {
+      return res.status(400).json({ success: false, message: 'Department is mandatory.' });
+    }
+    if (!job_role || !String(job_role).trim()) {
+      return res.status(400).json({ success: false, message: 'Job Role is mandatory.' });
+    }
+
+    const deptRes = await pool.query(`SELECT id, name FROM departments WHERE id = $1 LIMIT 1`, [department_id]);
+    if (deptRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Selected department not found.' });
+    }
+    const dept = deptRes.rows[0];
+
+    const inviteToken = crypto.randomBytes(24).toString('hex');
+    const cleanEmail = String(personal_email).trim().toLowerCase();
+    const cleanRole = String(job_role).trim();
+
+    const ins = await pool.query(
+      `INSERT INTO employee_onboarding_applications
+       (invite_token, personal_email, department_id, department_name, job_role, status, invited_by_id, invited_by_name, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'Invited', $6, $7, NOW() + INTERVAL '7 days')
+       RETURNING *`,
+      [
+        inviteToken,
+        cleanEmail,
+        dept.id,
+        dept.name,
+        cleanRole,
+        req.user?.id || null,
+        req.user?.username || req.user?.role || 'HR'
+      ]
+    );
+
+    const frontendBase = (process.env.FRONTEND_URL || 'https://hr.mstm.app').replace(/\/$/, '');
+    const onboardingUrl = `${frontendBase}/onboarding/${inviteToken}`;
+
+    const emailSent = await sendOnboardingEmail({
+      toEmail: cleanEmail,
+      subject: `Complete Your Employee Onboarding — ${dept.name} (${cleanRole})`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #0f172a; margin-top: 0;">Welcome to MTM Attendance</h2>
+          <p>You have been invited to complete your employee onboarding profile.</p>
+          <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin: 16px 0;">
+            <div><strong>Department (Locked):</strong> ${dept.name}</div>
+            <div style="margin-top: 4px;"><strong>Job Role (Locked):</strong> ${cleanRole}</div>
+          </div>
+          <p style="text-align: center; margin: 24px 0;">
+            <a href="${onboardingUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Fill Onboarding Form</a>
+          </p>
+          <p style="font-size: 12px; color: #64748b;">Or copy this link: ${onboardingUrl}</p>
+        </div>
+      `
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: emailSent
+        ? `Onboarding invite sent to ${cleanEmail}`
+        : 'Onboarding link created (email failed; copy link manually).',
+      onboardingUrl,
+      emailSent,
+      application: ins.rows[0]
+    });
+  } catch (error) {
+    console.error('sendOnboardingInvite error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send onboarding invite.' });
+  }
+};
+
+/**
+ * GET /api/employee-onboarding/public/:token
+ */
+const getPublicOnboardingInfo = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const r = await pool.query(
+      `SELECT id, personal_email, department_id, department_name, job_role, status, expires_at
+       FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (r.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
+    }
+    const app = r.rows[0];
+    if (new Date(app.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, message: 'This onboarding link has expired.' });
+    }
+    return res.json({ success: true, application: app });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load onboarding form.' });
+  }
+};
+
+/**
+ * POST /api/employee-onboarding/public/:token/submit
+ */
+const submitPublicOnboardingForm = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const appRes = await pool.query(
+      `SELECT * FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (appRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
+    }
+    const app = appRes.rows[0];
+    if (app.status !== 'Invited') {
+      return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
+    }
+
+    const b = req.body || {};
+    if (!b.name || !b.mobile || !b.date_of_birth) {
+      return res.status(400).json({ success: false, message: 'Full Name, Mobile, and Date of Birth are required.' });
+    }
+    if (new Date(b.date_of_birth) > new Date()) {
+      return res.status(400).json({ success: false, message: 'Date of Birth cannot be in the future.' });
+    }
+    if (b.aadhar_card_number) {
+      const a = String(b.aadhar_card_number).replace(/\s/g, '');
+      if (!/^\d{12}$/.test(a)) {
+        return res.status(400).json({ success: false, message: 'Aadhaar number must be exactly 12 digits.' });
+      }
+    }
+
+    let photoTempPath = null;
+    const docsTemp = [];
+    const files = req.files || {};
+
+    if (Array.isArray(files.photo) && files.photo[0]) {
+      const f = files.photo[0];
+      const fn = `photo_${app.id}_${Date.now()}${path.extname(f.originalname || '.jpg')}`;
+      fs.writeFileSync(path.join(TEMP_ONBOARD_DIR, fn), f.buffer);
+      photoTempPath = `/uploads/onboarding-temp/${fn}`;
+    }
+    if (Array.isArray(files.documents)) {
+      files.documents.forEach((f, idx) => {
+        const fn = `doc_${app.id}_${idx}_${Date.now()}${path.extname(f.originalname || '.pdf')}`;
+        fs.writeFileSync(path.join(TEMP_ONBOARD_DIR, fn), f.buffer);
+        docsTemp.push({
+          name: f.originalname,
+          mimetype: f.mimetype,
+          tempUrl: `/uploads/onboarding-temp/${fn}`
+        });
+      });
+    }
+
+    await pool.query(
+      `UPDATE employee_onboarding_applications
+       SET name = $1, mobile = $2, alternate_phone_number = $3, date_of_birth = $4,
+           gender = $5, blood_group = $6, marital_status = $7,
+           current_address = $8, permanent_address = $9,
+           emergency_contact_name = $10, emergency_contact_phone = $11, emergency_contact_relation = $12,
+           bank_name = $13, bank_address = $14, account_holder_name = $15, account_number = $16, ifsc_code = $17,
+           pan_card_number = $18, aadhar_card_number = $19, uan_number = $20, esic_number = $21,
+           photo_temp_path = COALESCE($22, photo_temp_path),
+           documents_temp_json = $23::jsonb,
+           status = 'Submitted',
+           submitted_at = NOW()
+       WHERE id = $24`,
+      [
+        String(b.name).trim(),
+        String(b.mobile).trim(),
+        b.alternate_phone_number || null,
+        b.date_of_birth,
+        b.gender || null,
+        b.blood_group || null,
+        b.marital_status || null,
+        b.current_address || null,
+        b.permanent_address || null,
+        b.emergency_contact_name || null,
+        b.emergency_contact_phone || null,
+        b.emergency_contact_relation || null,
+        b.bank_name || null,
+        b.bank_address || null,
+        b.account_holder_name || null,
+        b.account_number || null,
+        b.ifsc_code ? String(b.ifsc_code).toUpperCase() : null,
+        b.pan_card_number ? String(b.pan_card_number).toUpperCase() : null,
+        b.aadhar_card_number || null,
+        b.uan_number || null,
+        b.esic_number || null,
+        photoTempPath,
+        JSON.stringify(docsTemp),
+        app.id
+      ]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Onboarding details submitted! HR/Admin will review and activate your account.'
+    });
+  } catch (error) {
+    console.error('submitPublicOnboardingForm error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to submit onboarding form.' });
+  }
+};
+
+/**
+ * GET /api/employee-onboarding (Admin / HR)
+ */
+const getOnboardingApplications = async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT * FROM employee_onboarding_applications
+       ORDER BY
+         CASE WHEN status = 'Submitted' THEN 0 WHEN status = 'Invited' THEN 1 ELSE 2 END,
+         COALESCE(submitted_at, invited_at) DESC
+       LIMIT 200`
+    );
+    return res.json({ success: true, applications: r.rows });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load onboarding applications.' });
+  }
+};
+
+/**
+ * POST /api/employee-onboarding/:id/activate (Admin / HR)
+ * HR/Admin enters office_email + salary details -> creates employee_id (MTM-XXXX),
+ * password = employee_id + dob, uploads files to AWS S3 folder `employees/<employee_id>/`,
+ * and emails credentials to office_email.
+ */
+const activateOnboardingEmployee = async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    const {
+      office_email,
+      monthly_salary,
+      basic_salary,
+      hra,
+      special_allowance,
+      joining_date,
+      review_notes
+    } = req.body || {};
+
+    if (!office_email || !String(office_email).includes('@')) {
+      return res.status(400).json({ success: false, message: 'Official Office Email is required before activation.' });
+    }
+    const salaryNum = Number(monthly_salary || 0);
+    if (!salaryNum || salaryNum <= 0) {
+      return res.status(400).json({ success: false, message: 'Monthly Salary is required before activation.' });
+    }
+
+    const appRes = await client.query(
+      `SELECT * FROM employee_onboarding_applications WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    if (appRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Onboarding application not found.' });
+    }
+    const app = appRes.rows[0];
+    if (app.status !== 'Submitted') {
+      return res.status(400).json({ success: false, message: `Application status is '${app.status}' and cannot be activated.` });
+    }
+
+    const cleanOfficeEmail = String(office_email).trim().toLowerCase();
+    if (cleanOfficeEmail === String(app.personal_email || '').trim().toLowerCase()) {
+      return res.status(400).json({ success: false, message: 'Office email must be different from personal email.' });
+    }
+
+    const dupEmail = await client.query(
+      `SELECT id FROM employees WHERE LOWER(email) = $1 LIMIT 1`,
+      [cleanOfficeEmail]
+    );
+    if (dupEmail.rows.length > 0) {
+      return res.status(409).json({ success: false, message: 'An employee with this office email already exists.' });
+    }
+
+    await client.query('BEGIN');
+
+    const employeeId = await getNextEmployeeId(client, 'MTM-');
+    const dobPart = formatDobForPassword(app.date_of_birth);
+    const rawPassword = `${employeeId}${dobPart}`;
+    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+
+    const calcBasic = basic_salary ? Number(basic_salary) : Number((salaryNum * 0.5).toFixed(2));
+    const calcHra = hra ? Number(hra) : Number((salaryNum * 0.2).toFixed(2));
+    const calcSpecial = special_allowance
+      ? Number(special_allowance)
+      : Number((salaryNum - calcBasic - calcHra).toFixed(2));
+
+    // Promote photo & documents into AWS S3 (or local) folder `employees/<employee_id>/`
+    const finalPhotoUrl = await promoteTempFileToEmployeeFolder({
+      tempUrl: app.photo_temp_path,
+      employeeId,
+      subFolder: 'photo',
+      contentType: 'image/jpeg'
+    });
+
+    const docsArr = Array.isArray(app.documents_temp_json) ? app.documents_temp_json : [];
+    for (const d of docsArr) {
+      await promoteTempFileToEmployeeFolder({
+        tempUrl: d.tempUrl,
+        employeeId,
+        subFolder: 'documents',
+        fallbackName: d.name || 'document.pdf',
+        contentType: d.mimetype || 'application/pdf'
+      });
+    }
+
+    // Check which optional columns exist in employees table
+    const colRes = await client.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'employees'`
+    );
+    const cols = new Set(colRes.rows.map((c) => c.column_name));
+
+    const insertCols = [
+      'employee_id', 'name', 'department_id', 'job_role', 'mobile',
+      'email', 'personal_email', 'password', 'status', 'date_of_birth'
+    ];
+    const insertVals = [
+      employeeId, app.name, app.department_id, app.job_role, app.mobile,
+      cleanOfficeEmail, app.personal_email, hashedPassword, 'Active', app.date_of_birth
+    ];
+
+    const optionalFields = {
+      joining_date: joining_date || new Date().toISOString().slice(0, 10),
+      monthly_salary: salaryNum,
+      base_salary: salaryNum,
+      basic_salary: calcBasic,
+      hra: calcHra,
+      special_allowance: calcSpecial,
+      alternate_phone_number: app.alternate_phone_number,
+      gender: app.gender,
+      blood_group: app.blood_group,
+      marital_status: app.marital_status,
+      current_address: app.current_address,
+      permanent_address: app.permanent_address,
+      emergency_contact_name: app.emergency_contact_name,
+      emergency_contact_phone: app.emergency_contact_phone,
+      emergency_contact_relation: app.emergency_contact_relation,
+      bank_name: app.bank_name,
+      bank_address: app.bank_address,
+      account_holder_name: app.account_holder_name,
+      account_number: app.account_number,
+      ifsc_code: app.ifsc_code,
+      pan_card_number: app.pan_card_number,
+      aadhar_card_number: app.aadhar_card_number,
+      uan_number: app.uan_number,
+      esic_number: app.esic_number,
+      photo_url: finalPhotoUrl,
+      profile_photo: finalPhotoUrl
+    };
+
+    Object.entries(optionalFields).forEach(([k, v]) => {
+      if (cols.has(k) && v !== undefined && v !== null) {
+        insertCols.push(k);
+        insertVals.push(v);
+      }
+    });
+
+    const placeholders = insertVals.map((_, idx) => `$${idx + 1}`).join(', ');
+    await client.query(
+      `INSERT INTO employees (${insertCols.join(', ')}) VALUES (${placeholders})`,
+      insertVals
+    );
+
+    await client.query(
+      `UPDATE employee_onboarding_applications
+       SET status = 'Activated',
+           created_employee_id = $1,
+           office_email = $2,
+           monthly_salary = $3,
+           reviewed_by_id = $4,
+           reviewed_by_name = $5,
+           review_notes = $6,
+           activated_at = NOW()
+       WHERE id = $7`,
+      [
+        employeeId,
+        cleanOfficeEmail,
+        salaryNum,
+        req.user?.id || null,
+        req.user?.username || req.user?.role || 'HR',
+        review_notes || 'Activated by HR/Admin',
+        app.id
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    const emailSent = await sendOnboardingEmail({
+      toEmail: cleanOfficeEmail,
+      subject: `Your MTM Attendance Account Is Active — ${employeeId}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #0f172a; margin-top: 0;">Account Activated</h2>
+          <p>Hello <strong>${app.name}</strong>,</p>
+          <p>Your onboarding has been approved and your employee account is now active.</p>
+          <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin: 16px 0;">
+            <div><strong>Employee ID:</strong> ${employeeId}</div>
+            <div style="margin-top: 6px;"><strong>Office Email:</strong> ${cleanOfficeEmail}</div>
+            <div style="margin-top: 6px;"><strong>Initial Password:</strong> <code style="font-size: 15px; color: #2563eb;">${rawPassword}</code></div>
+            <div style="margin-top: 6px; font-size: 12px; color: #64748b;">(Format: Employee ID + Date of Birth DDMMYYYY)</div>
+          </div>
+          <p style="font-size: 13px; color: #475569;">Please change your password after your first login.</p>
+        </div>
+      `
+    });
+
+    return res.json({
+      success: true,
+      message: `Employee ${employeeId} activated${emailSent ? ` and credentials sent to ${cleanOfficeEmail}` : ''}.`,
+      employeeId,
+      officeEmail: cleanOfficeEmail,
+      emailSent
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('activateOnboardingEmployee error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to activate employee.' });
+  } finally {
+    client.release();
+  }
+};
+
+/**
+ * POST /api/employee-onboarding/:id/reject (Admin / HR)
+ */
+const rejectOnboardingApplication = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body || {};
+    await pool.query(
+      `UPDATE employee_onboarding_applications
+       SET status = 'Rejected',
+           reviewed_by_id = $1,
+           reviewed_by_name = $2,
+           review_notes = $3
+       WHERE id = $4`,
+      [req.user?.id || null, req.user?.username || req.user?.role || 'HR', review_notes || 'Rejected', id]
+    );
+    return res.json({ success: true, message: 'Onboarding application rejected.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to reject application.' });
+  }
+};
+
+module.exports = {
+  sendOnboardingInvite,
+  getPublicOnboardingInfo,
+  submitPublicOnboardingForm,
+  getOnboardingApplications,
+  activateOnboardingEmployee,
+  rejectOnboardingApplication
+};

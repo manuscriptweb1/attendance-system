@@ -258,10 +258,11 @@ const getSidebarBadge = async (req, res) => {
     const hasHr = await hasActiveHrAccount();
     const userIsHr = isHrRole(req.user);
 
-    const countRes = await pool.query(
-      `SELECT COUNT(*)::int AS cnt FROM profile_update_requests WHERE status IN ('Pending', 'Submitted')`
-    );
-    const pendingCount = countRes.rows[0]?.cnt || 0;
+    const [profCountRes, onboardCountRes] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM profile_update_requests WHERE status IN ('Pending', 'Submitted')`),
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM employee_onboarding_applications WHERE status = 'Submitted'`).catch(() => ({ rows: [{ cnt: 0 }] }))
+    ]);
+    const pendingCount = (profCountRes.rows[0]?.cnt || 0) + (onboardCountRes.rows[0]?.cnt || 0);
 
     // Crucial routing rule: if HR exists, show dot/number ONLY for HR; if no HR exists, show for Admin
     const showBadge = hasHr ? userIsHr && pendingCount > 0 : !userIsHr && pendingCount > 0;

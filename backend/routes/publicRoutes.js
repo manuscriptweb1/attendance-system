@@ -4,10 +4,12 @@ const {
   getPublicAttendanceMatrix, 
   getPublicHolidayInfo 
 } = require('../controllers/publicController');
+const { getSharedEmployeeProfile } = require('../controllers/mobileEmployeeController');
 
 // Public endpoints (no authentication required)
 router.get('/attendance-matrix', getPublicAttendanceMatrix);
 router.get('/holiday-info', getPublicHolidayInfo);
+router.get('/shared-profile/:token', getSharedEmployeeProfile);
 
 router.get('/storage-limits', (req, res) => {
   res.json({

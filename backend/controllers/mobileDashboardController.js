@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
+const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
 
 function formatYMD(date) {
   const d = new Date(date);
@@ -130,8 +131,9 @@ const getMobileDashboard = async (req, res) => {
     const lockRow = pinLockRes.rows[0];
     const isPinLocked = Boolean(lockRow?.locked_until && new Date(lockRow.locked_until) > new Date());
 
-    const checkInEnabled = settings?.attendance?.checkInEnabled !== false;
-    const checkOutEnabled = settings?.attendance?.checkOutEnabled !== false;
+    const access = computeEffectiveAttendanceAccess(emp, settings);
+    const checkInEnabled = access.canCheckIn;
+    const checkOutEnabled = access.canCheckOut;
 
     const payload = {
       serverToday: today,
@@ -141,7 +143,8 @@ const getMobileDashboard = async (req, res) => {
       wfh_enabled: Boolean(wfhRes.rows[0]?.is_enabled),
       check_in_enabled: checkInEnabled,
       check_out_enabled: checkOutEnabled,
-      checkin_checkout_allowed: true,
+      checkin_checkout_allowed: access.checkinCheckoutAllowed,
+      checkin_checkout_mode: access.mode,
       settings,
       upcoming_holidays: holidaysRes.rows || [],
       announcements: announcementsRes.rows || [],

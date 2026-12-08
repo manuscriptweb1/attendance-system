@@ -10,7 +10,7 @@ import EmployeePermissionsTab from '../components/employee/EmployeePermissionsTa
 import EmployeePayrollTab from '../components/employee/EmployeePayrollTab';
 import EmployeeDocumentsTab from '../components/employee/EmployeeDocumentsTab';
 import EmployeeDetailsFormModal from '../components/EmployeeDetailsFormModal';
-import {
+import api, {
   getEmployeeFullProfile,
   getAllDepartments,
   updateEmployee,
@@ -33,6 +33,11 @@ import {
   FiClock,
   FiFileText,
   FiCheckCircle,
+  FiShare2,
+  FiEye,
+  FiEyeOff,
+  FiCopy,
+  FiExternalLink,
   FiAlertCircle,
   FiRefreshCw,
   FiEdit,
@@ -73,6 +78,18 @@ const AdminEmployeeProfile = () => {
   // Privileges loading state
   const [togglingWFH, setTogglingWFH] = useState(false);
   const [togglingEarlyCO, setTogglingEarlyCO] = useState(false);
+  const [togglingAttendancePrivilege, setTogglingAttendancePrivilege] = useState(false);
+  const [showSensitiveIds, setShowSensitiveIds] = useState(false);
+  const [sharingProfile, setSharingProfile] = useState(false);
+  const [shareModalData, setShareModalData] = useState(null);
+
+  const maskLast4 = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return '—';
+    if (showSensitiveIds) return s;
+    if (s.length <= 4) return '****';
+    return `${'*'.repeat(Math.max(4, s.length - 4))}${s.slice(-4)}`;
+  };
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -133,6 +150,42 @@ const AdminEmployeeProfile = () => {
       console.error('Toggle early checkout error:', err);
     } finally {
       setTogglingEarlyCO(false);
+    }
+  };
+
+  // Toggle 3-state Check-in / Check-out Privilege (inherit -> allowed -> disabled -> inherit)
+  const handleToggleAttendancePrivilege = async () => {
+    if (!profileData?.employee) return;
+    try {
+      setTogglingAttendancePrivilege(true);
+      const emp = profileData.employee;
+      await api.put(`/employees/${encodeURIComponent(emp.employee_id)}/attendance-privilege`);
+      fetchProfile();
+    } catch (err) {
+      console.error('Toggle attendance privilege error:', err);
+    } finally {
+      setTogglingAttendancePrivilege(false);
+    }
+  };
+
+  // Create 15-minute Read-Only Share Profile Link
+  const handleShareProfile = async () => {
+    if (!profileData?.employee) return;
+    try {
+      setSharingProfile(true);
+      const res = await api.post(`/employees/${encodeURIComponent(profileData.employee.employee_id)}/share-profile`);
+      if (res.data?.success) {
+        setShareModalData(res.data);
+      }
+    } catch (err) {
+      setAlertDialog({
+        isOpen: true,
+        title: 'Share Failed',
+        message: err.response?.data?.message || 'Failed to generate share link.',
+        type: 'error'
+      });
+    } finally {
+      setSharingProfile(false);
     }
   };
 
@@ -392,6 +445,15 @@ const AdminEmployeeProfile = () => {
                       <FiFileText size={15} className="text-purple-400" />
                       <span>Bio-Data Form</span>
                     </button>
+                    <button
+                      onClick={handleShareProfile}
+                      disabled={sharingProfile}
+                      className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer disabled:opacity-50"
+                      title="Share Read-Only Profile Link (Valid for 15 Minutes)"
+                    >
+                      <FiShare2 size={14} />
+                      <span>{sharingProfile ? 'Sharing...' : 'Share Profile'}</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -467,6 +529,35 @@ const AdminEmployeeProfile = () => {
                   ) : (
                     <>
                       <div className="flex items-center gap-2 flex-wrap">
+                        {(() => {
+                          const mode = employee.checkin_checkout_mode || (employee.checkin_checkout_allowed === false ? 'disabled' : 'inherit');
+                          const effectiveOn = employee.effective_checkin_checkout_allowed !== undefined
+                            ? Boolean(employee.effective_checkin_checkout_allowed)
+                            : mode !== 'disabled';
+                          const label = togglingAttendancePrivilege
+                            ? '...'
+                            : mode === 'allowed'
+                            ? 'Check-in/Out: ON (Manual)'
+                            : mode === 'disabled'
+                            ? 'Check-in/Out: OFF'
+                            : effectiveOn
+                            ? 'Check-in/Out: ON (Auto)'
+                            : 'Check-in/Out: OFF (Global)';
+                          return (
+                            <button
+                              onClick={handleToggleAttendancePrivilege}
+                              disabled={togglingAttendancePrivilege}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                effectiveOn
+                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                                  : 'bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                              }`}
+                              title="Cycle Check-In / Check-Out Privilege (Auto -> Manual ON -> Manual OFF)"
+                            >
+                              {label}
+                            </button>
+                          );
+                        })()}
                         <button
                           onClick={handleToggleWFH}
                           disabled={togglingWFH}
@@ -645,9 +736,19 @@ const AdminEmployeeProfile = () => {
                         <p className="font-semibold text-admin-text mt-0.5">{employee.account_holder_name || '—'}</p>
                       </div>
 
-                      <div>
-                        <p className="text-[10px] font-bold text-admin-secondary uppercase">Account Number</p>
-                        <p className="font-mono font-semibold text-admin-text mt-0.5">{employee.account_number || '—'}</p>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] font-bold text-admin-secondary uppercase">Account Number</p>
+                          <p className="font-mono font-semibold text-admin-text mt-0.5">{maskLast4(employee.account_number)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowSensitiveIds((v) => !v)}
+                          className="p-1.5 rounded-lg bg-admin-bg border border-admin-border text-admin-secondary hover:text-admin-text"
+                          title={showSensitiveIds ? 'Mask sensitive numbers' : 'Show full numbers'}
+                        >
+                          {showSensitiveIds ? <FiEyeOff size={13} /> : <FiEye size={13} />}
+                        </button>
                       </div>
 
                       <div>
@@ -664,22 +765,33 @@ const AdminEmployeeProfile = () => {
 
                   {/* Card 4: Statutory & Salary Breakdown */}
                   <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 sm:p-6 shadow-clay-admin space-y-4">
-                    <div className="flex items-center gap-2 pb-3 border-b border-admin-border/60">
-                      <FiDollarSign size={16} className="text-emerald-400" />
-                      <h3 className="text-sm font-bold text-admin-text uppercase tracking-wider">
-                        Statutory & Salary Breakdown
-                      </h3>
+                    <div className="flex items-center justify-between pb-3 border-b border-admin-border/60">
+                      <div className="flex items-center gap-2">
+                        <FiDollarSign size={16} className="text-emerald-400" />
+                        <h3 className="text-sm font-bold text-admin-text uppercase tracking-wider">
+                          Statutory & Salary Breakdown
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowSensitiveIds((v) => !v)}
+                        className="flex items-center gap-1 px-2 py-1 rounded-lg bg-admin-bg border border-admin-border text-[11px] font-semibold text-admin-secondary hover:text-admin-text"
+                        title={showSensitiveIds ? 'Hide full ID numbers' : 'View full ID numbers'}
+                      >
+                        {showSensitiveIds ? <FiEyeOff size={12} /> : <FiEye size={12} />}
+                        <span>{showSensitiveIds ? 'Hide' : 'View'}</span>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-2 gap-y-3.5 gap-x-4 text-xs">
                       <div>
                         <p className="text-[10px] font-bold text-admin-secondary uppercase">PAN Card</p>
-                        <p className="font-mono font-semibold text-admin-text mt-0.5">{employee.pan_card_number || '—'}</p>
+                        <p className="font-mono font-semibold text-admin-text mt-0.5">{maskLast4(employee.pan_card_number)}</p>
                       </div>
 
                       <div>
                         <p className="text-[10px] font-bold text-admin-secondary uppercase">Aadhar Card</p>
-                        <p className="font-mono font-semibold text-admin-text mt-0.5">{employee.aadhar_card_number || '—'}</p>
+                        <p className="font-mono font-semibold text-admin-text mt-0.5">{maskLast4(employee.aadhar_card_number)}</p>
                       </div>
 
                       <div>
@@ -1085,6 +1197,50 @@ const AdminEmployeeProfile = () => {
                         </button>
                       </div>
                     </form>
+                  </div>
+                </div>
+              )}
+
+              {/* 15-Minute Share Profile Modal */}
+              {shareModalData && (
+                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+                    <div className="flex items-center gap-2">
+                      <FiShare2 className="text-emerald-400" size={18} />
+                      <h3 className="text-lg font-bold text-admin-text">Read-Only Profile Link</h3>
+                    </div>
+                    <p className="text-xs text-admin-secondary">
+                      This link is valid for <strong>15 minutes</strong> (expires at{' '}
+                      {new Date(shareModalData.expiresAt).toLocaleTimeString()}) and shows a read-only profile with masked ID proof numbers.
+                    </p>
+                    <div className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs font-mono break-all text-admin-text">
+                      {shareModalData.shareUrl}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(shareModalData.shareUrl);
+                          setAlertDialog({ isOpen: true, title: 'Copied', message: '15-minute share link copied!', type: 'success' });
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-admin-text"
+                      >
+                        <FiCopy size={13} /> Copy Link
+                      </button>
+                      <a
+                        href={shareModalData.shareUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-admin-text"
+                      >
+                        <FiExternalLink size={13} /> Preview
+                      </a>
+                      <button
+                        onClick={() => setShareModalData(null)}
+                        className="px-4 py-2 rounded-xl bg-admin-accent text-white text-xs font-semibold"
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

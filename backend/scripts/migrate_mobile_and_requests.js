@@ -112,6 +112,73 @@ CREATE TABLE IF NOT EXISTS announcements (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_announcements_active_date ON announcements(is_active, announcement_date DESC);
+
+-- 8. 3-State Employee Check-In/Out Privilege Columns
+ALTER TABLE employees
+  ADD COLUMN IF NOT EXISTS checkin_checkout_allowed BOOLEAN DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS checkin_checkout_mode VARCHAR(20) DEFAULT 'inherit';
+
+-- 9. 15-Minute Read-Only Employee Profile Share Links
+CREATE TABLE IF NOT EXISTS employee_profile_shares (
+  id SERIAL PRIMARY KEY,
+  token VARCHAR(128) NOT NULL UNIQUE,
+  employee_id VARCHAR(50) NOT NULL,
+  created_by_id INTEGER,
+  created_by_name VARCHAR(150),
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_emp_profile_shares_token ON employee_profile_shares(token);
+
+-- 10. Employee Onboarding Applications (Locked Dept/Role Invite -> HR Review & Activation)
+CREATE TABLE IF NOT EXISTS employee_onboarding_applications (
+  id SERIAL PRIMARY KEY,
+  invite_token VARCHAR(128) NOT NULL UNIQUE,
+  personal_email VARCHAR(150) NOT NULL,
+  department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+  department_name VARCHAR(150),
+  job_role VARCHAR(100) NOT NULL,
+  status VARCHAR(30) DEFAULT 'Invited',
+  invited_by_id INTEGER,
+  invited_by_name VARCHAR(150),
+  invited_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  expires_at TIMESTAMP NOT NULL,
+  -- Submitted employee fields
+  name VARCHAR(150),
+  mobile VARCHAR(20),
+  alternate_phone_number VARCHAR(20),
+  date_of_birth DATE,
+  gender VARCHAR(30),
+  blood_group VARCHAR(15),
+  marital_status VARCHAR(30),
+  current_address TEXT,
+  permanent_address TEXT,
+  emergency_contact_name VARCHAR(150),
+  emergency_contact_phone VARCHAR(20),
+  emergency_contact_relation VARCHAR(60),
+  bank_name VARCHAR(150),
+  bank_address TEXT,
+  account_holder_name VARCHAR(150),
+  account_number VARCHAR(50),
+  ifsc_code VARCHAR(20),
+  pan_card_number VARCHAR(20),
+  aadhar_card_number VARCHAR(20),
+  uan_number VARCHAR(30),
+  esic_number VARCHAR(30),
+  photo_temp_path TEXT,
+  documents_temp_json JSONB DEFAULT '[]'::jsonb,
+  submitted_at TIMESTAMP,
+  -- Activation fields
+  created_employee_id VARCHAR(50),
+  office_email VARCHAR(150),
+  monthly_salary NUMERIC(12,2),
+  reviewed_by_id INTEGER,
+  reviewed_by_name VARCHAR(150),
+  review_notes TEXT,
+  activated_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_emp_onboard_token ON employee_onboarding_applications(invite_token);
+CREATE INDEX IF NOT EXISTS idx_emp_onboard_status ON employee_onboarding_applications(status);
 `;
 
 async function runMigration() {

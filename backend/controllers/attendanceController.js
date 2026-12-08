@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const crypto = require('crypto');
 const { validateAttendance, calculateAttendanceStatus } = require('../utils/attendanceValidator');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
+const { getEmployeeAttendanceAccess } = require('../utils/attendanceAccessHelper');
 const { parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinutes } = require('../utils/timeUtils');
 const { logDeviceFingerprint, registerTrustedDevice, isTrustedDeviceApproved, generateFingerprint, validateTrustedDevice, parseDeviceInfo } = require('../services/deviceFingerprintService');
 const { getClientIP, validateNetwork } = require('../services/networkValidationService');
@@ -166,10 +167,11 @@ const checkIn = async (req, res) => {
       });
     }
 
-    // Check if check-in is enabled
+    // Check if check-in is enabled (3-state: inherit | allowed | disabled)
     const settings = await getSettingsFromDB();
-    
-    if (!settings.workingHours.checkInEnabled) {
+    const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
+
+    if (!access.canCheckIn) {
       await logAudit({
         userId: employeeCode,
         userType: 'employee',
@@ -177,12 +179,14 @@ const checkIn = async (req, res) => {
         status: AUDIT_STATUS.FAILED,
         ipAddress: clientIP,
         userAgent: req.headers['user-agent'],
-        details: { reason: 'Check-in disabled by admin' }
+        details: { reason: access.mode === 'disabled' ? 'Check-in disabled for employee' : 'Check-in disabled by admin' }
       });
       
       return res.status(403).json({
         success: false,
-        message: 'Check-in is currently disabled by administrator'
+        message: access.mode === 'disabled'
+          ? 'Check-in is disabled for your account. Please contact administrator.'
+          : 'Check-in is currently disabled by administrator'
       });
     }
 
@@ -647,12 +651,15 @@ const checkOut = async (req, res) => {
       sessionId
     } = req.body;
 
-    // Check if check-out is enabled
+    // Check if check-out is enabled (3-state: inherit | allowed | disabled)
     const settings = await getSettingsFromDB();
-    if (!settings.workingHours.checkOutEnabled) {
+    const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
+    if (!access.canCheckOut) {
       return res.status(403).json({
         success: false,
-        message: 'Check-out is currently disabled by administrator'
+        message: access.mode === 'disabled'
+          ? 'Check-out is disabled for your account. Please contact administrator.'
+          : 'Check-out is currently disabled by administrator'
       });
     }
 
@@ -1128,9 +1135,15 @@ const getTodayAttendance = async (req, res) => {
       [employeeCode, today]
     );
 
+    const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
+
     res.json({
       success: true,
-      attendance: result.rows[0] || null
+      attendance: result.rows[0] || null,
+      check_in_enabled: access.canCheckIn,
+      check_out_enabled: access.canCheckOut,
+      checkin_checkout_allowed: access.checkinCheckoutAllowed,
+      checkin_checkout_mode: access.mode
     });
 
   } catch (error) {

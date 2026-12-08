@@ -26,6 +26,11 @@ export default function AdminEmployeeRequests() {
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
+  // Onboarding Applications state
+  const [onboardingApps, setOnboardingApps] = useState([]);
+  const [selectedOnboarding, setSelectedOnboarding] = useState(null);
+  const [activateForm, setActivateForm] = useState({ office_email: '', monthly_salary: '', joining_date: new Date().toISOString().slice(0, 10), review_notes: '' });
+
   // Inline Audit Log View state (same page with Back button)
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -39,12 +44,16 @@ export default function AdminEmployeeRequests() {
   const loadRequests = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/profile-update-requests', {
-        params: { status: statusFilter, search }
-      });
-      if (res.data?.success) {
-        setRequests(res.data.requests || []);
-        setHasHrAccount(Boolean(res.data.hasHrAccount));
+      const [reqRes, onbRes] = await Promise.all([
+        api.get('/profile-update-requests', { params: { status: statusFilter, search } }),
+        api.get('/employee-onboarding').catch(() => ({ data: { applications: [] } }))
+      ]);
+      if (reqRes.data?.success) {
+        setRequests(reqRes.data.requests || []);
+        setHasHrAccount(Boolean(reqRes.data.hasHrAccount));
+      }
+      if (onbRes.data?.success) {
+        setOnboardingApps(onbRes.data.applications || []);
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to load employee requests.');
@@ -134,6 +143,40 @@ export default function AdminEmployeeRequests() {
     }
   };
 
+  const handleActivateOnboarding = async (e) => {
+    e.preventDefault();
+    if (!selectedOnboarding) return;
+    try {
+      setBusyId(`onb-${selectedOnboarding.id}`);
+      const res = await api.post(`/employee-onboarding/${selectedOnboarding.id}/activate`, activateForm);
+      if (res.data?.success) {
+        showToast('success', res.data.message);
+        setSelectedOnboarding(null);
+        loadRequests();
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to activate employee.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectOnboarding = async (app) => {
+    try {
+      setBusyId(`onb-${app.id}`);
+      const res = await api.post(`/employee-onboarding/${app.id}/reject`, { review_notes: 'Rejected by HR/Admin' });
+      if (res.data?.success) {
+        showToast('success', res.data.message);
+        setSelectedOnboarding(null);
+        loadRequests();
+      }
+    } catch (err) {
+      showToast('error', 'Failed to reject onboarding.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const renderDataPreview = (obj) => {
     if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '—';
     return Object.entries(obj)
@@ -184,7 +227,109 @@ export default function AdminEmployeeRequests() {
       <Sidebar />
       <div className="flex-1 overflow-y-auto p-4 lg:px-8 lg:py-6 pt-16 lg:pt-6">
         <div className="w-full max-w-[1600px] mx-auto space-y-6">
-          {selectedRequest ? (
+          {selectedOnboarding ? (
+            /* ─── INLINE EMPLOYEE ONBOARDING REVIEW & ACTIVATION VIEW ─── */
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setSelectedOnboarding(null)}
+                    className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-admin-surface border border-admin-border hover:bg-admin-elevated text-sm font-semibold"
+                  >
+                    <FiArrowLeft size={16} />
+                    Back to Requests
+                  </button>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-xl font-bold">{selectedOnboarding.name || selectedOnboarding.personal_email}</h1>
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                        Employee Onboarding
+                      </span>
+                    </div>
+                    <p className="text-xs text-admin-secondary mt-0.5">
+                      {selectedOnboarding.department_name} • {selectedOnboarding.job_role} • Status: <strong>{selectedOnboarding.status}</strong>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {toast && (
+                <div className={`px-4 py-3 rounded-xl border text-sm font-medium ${
+                  toast.type === 'error'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                }`}>
+                  {toast.message}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-admin-surface border border-admin-border rounded-2xl p-5 grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+                  <div><p className="text-admin-muted uppercase">Personal Email</p><p className="font-semibold mt-0.5 break-all">{selectedOnboarding.personal_email}</p></div>
+                  <div><p className="text-admin-muted uppercase">Mobile</p><p className="font-semibold mt-0.5">{selectedOnboarding.mobile || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">DOB</p><p className="font-semibold mt-0.5">{selectedOnboarding.date_of_birth || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Gender</p><p className="font-semibold mt-0.5">{selectedOnboarding.gender || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Blood Group</p><p className="font-semibold mt-0.5">{selectedOnboarding.blood_group || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Emergency Contact</p><p className="font-semibold mt-0.5">{selectedOnboarding.emergency_contact_name || '—'} ({selectedOnboarding.emergency_contact_phone || '—'})</p></div>
+                  <div className="col-span-2 sm:col-span-3"><p className="text-admin-muted uppercase">Current Address</p><p className="font-semibold mt-0.5">{selectedOnboarding.current_address || '—'}</p></div>
+                  <div className="col-span-2 sm:col-span-3"><p className="text-admin-muted uppercase">Permanent Address</p><p className="font-semibold mt-0.5">{selectedOnboarding.permanent_address || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Bank Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.bank_name || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Account Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.account_number || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">IFSC</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.ifsc_code || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">PAN</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.pan_card_number || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Aadhaar</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.aadhar_card_number || '—'}</p></div>
+                </div>
+
+                {selectedOnboarding.status === 'Submitted' ? (
+                  <form onSubmit={handleActivateOnboarding} className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-4">
+                    <h3 className="text-base font-bold">Activate Employee Account</h3>
+                    <p className="text-xs text-admin-secondary">
+                      Assign Office Email & Monthly Salary to auto-generate Employee ID (MTM-XXXX) and password (EmployeeID + DOB), create AWS folder, and email credentials.
+                    </p>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Office Email *</label>
+                      <input type="email" required value={activateForm.office_email}
+                        onChange={(e) => setActivateForm((p) => ({ ...p, office_email: e.target.value }))}
+                        placeholder="name@mstechnomedia.com"
+                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Monthly Salary (₹) *</label>
+                      <input type="number" required min="1" value={activateForm.monthly_salary}
+                        onChange={(e) => setActivateForm((p) => ({ ...p, monthly_salary: e.target.value }))}
+                        placeholder="e.g. 25000"
+                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Joining Date</label>
+                      <input type="date" value={activateForm.joining_date}
+                        onChange={(e) => setActivateForm((p) => ({ ...p, joining_date: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                    </div>
+                    <div className="flex gap-2 pt-2">
+                      <button type="button" onClick={() => handleRejectOnboarding(selectedOnboarding)}
+                        disabled={busyId === `onb-${selectedOnboarding.id}`}
+                        className="flex-1 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold">
+                        Reject
+                      </button>
+                      <button type="submit"
+                        disabled={busyId === `onb-${selectedOnboarding.id}`}
+                        className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
+                        {busyId === `onb-${selectedOnboarding.id}` ? 'Activating...' : 'Approve & Activate'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-2 text-xs">
+                    <h3 className="text-sm font-bold">Activation Summary</h3>
+                    <p>Status: <strong>{selectedOnboarding.status}</strong></p>
+                    {selectedOnboarding.created_employee_id && <p>Employee ID: <strong className="font-mono">{selectedOnboarding.created_employee_id}</strong></p>}
+                    {selectedOnboarding.office_email && <p>Office Email: <strong>{selectedOnboarding.office_email}</strong></p>}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : selectedRequest ? (
             /* ─── INLINE AUDIT LOG VIEW (SAME PAGE WITH BACK BUTTON) ─── */
             <>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -320,6 +465,54 @@ export default function AdminEmployeeRequests() {
                   />
                 </div>
               </div>
+
+              {/* Onboarding Applications Section */}
+              {onboardingApps.length > 0 && (
+                <div className="space-y-3">
+                  {onboardingApps
+                    .filter((app) => !search || (app.name || '').toLowerCase().includes(search.toLowerCase()) || (app.personal_email || '').toLowerCase().includes(search.toLowerCase()))
+                    .map((app) => (
+                      <div
+                        key={`onb-${app.id}`}
+                        onClick={() => {
+                          setSelectedOnboarding(app);
+                          setActivateForm({
+                            office_email: app.office_email || '',
+                            monthly_salary: app.monthly_salary || '',
+                            joining_date: new Date().toISOString().slice(0, 10),
+                            review_notes: ''
+                          });
+                        }}
+                        className="bg-admin-surface border border-indigo-500/30 hover:border-indigo-400 transition cursor-pointer rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="font-bold text-base">{app.name || app.personal_email}</span>
+                            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                              Employee Onboarding
+                            </span>
+                            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                              app.status === 'Activated'
+                                ? STATUS_BADGE.Approved
+                                : app.status === 'Submitted'
+                                ? STATUS_BADGE.Submitted
+                                : STATUS_BADGE.Pending
+                            }`}>
+                              {app.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-admin-secondary mt-1">
+                            {app.department_name} • {app.job_role} • {app.personal_email}
+                            {app.created_employee_id ? ` • ID: ${app.created_employee_id}` : ''}
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold text-indigo-400">
+                          {app.status === 'Submitted' ? 'Review, Add Salary & Activate →' : 'View Details →'}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
 
               {/* Requests List */}
               <div className="space-y-4">

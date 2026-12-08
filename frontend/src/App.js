@@ -60,6 +60,8 @@ const AdminOfferLetters = lazy(() => import('./pages/AdminOfferLetters'));
 const AdminEmployeeRequests = lazy(() => import('./pages/AdminEmployeeRequests'));
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
 const EmployeeProfileEditShare = lazy(() => import('./pages/EmployeeProfileEditShare'));
+const SharedEmployeeProfile = lazy(() => import('./pages/SharedEmployeeProfile'));
+const EmployeeOnboardingForm = lazy(() => import('./pages/EmployeeOnboardingForm'));
 const AdminSmartAttendance = lazy(() => import('./pages/AdminSmartAttendance'));
 // Smart Attendance: HR Scanner mobile app (PWA) & entrance kiosk
 const HrScannerApp = lazy(() => import('./pages/scanner/HrScannerApp'));
@@ -301,6 +303,14 @@ function App() {
               <Route
                 path="/employee/profile-edit/:token"
                 element={<EmployeeProfileEditShare />}
+              />
+              <Route
+                path="/shared/employee-profile/:token"
+                element={<SharedEmployeeProfile />}
+              />
+              <Route
+                path="/onboarding/:token"
+                element={<EmployeeOnboardingForm />}
               />
               <Route
                 path="/admin/departments"

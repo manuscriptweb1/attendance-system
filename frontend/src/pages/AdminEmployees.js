@@ -7,8 +7,8 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import AlertDialog from '../components/AlertDialog';
 import StatusBadge from '../components/ui/StatusBadge';
 import { Spinner } from '../components/Loader';
-import { getAllEmployees, getResignedEmployees, updateResignedEmployee, deleteResignedEmployee, restoreResignedEmployee, getAllDepartments, addEmployee, updateEmployee, deleteEmployee, enableWFH, disableWFH, toggleEarlyCheckout, clearDataByDate } from '../services/api';
-import { FiPlus, FiEdit, FiTrash2, FiSearch, FiHome, FiClock, FiEye, FiEyeOff, FiX, FiUsers, FiUserX, FiRotateCcw, FiCalendar, FiDownload, FiFileText } from 'react-icons/fi';
+import api, { getAllEmployees, getResignedEmployees, updateResignedEmployee, deleteResignedEmployee, restoreResignedEmployee, getAllDepartments, addEmployee, updateEmployee, deleteEmployee, enableWFH, disableWFH, toggleEarlyCheckout, clearDataByDate } from '../services/api';
+import { FiPlus, FiEdit, FiTrash2, FiSearch, FiHome, FiClock, FiEye, FiEyeOff, FiX, FiUsers, FiUserX, FiRotateCcw, FiCalendar, FiDownload, FiFileText, FiSend, FiCopy } from 'react-icons/fi';
 import { sortEmployeeRows } from '../utils/sorting';
 import { toDateInputValue, formatDate } from '../utils/dateUtils';
 import ClearDataModal from '../components/ClearDataModal';
@@ -55,6 +55,41 @@ const AdminEmployees = () => {
   const [departments,  setDepartments]  = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [showModal,    setShowModal]    = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ personal_email: '', department_id: '', job_role: '' });
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteResult, setInviteResult] = useState(null);
+
+  const openManualAddModal = async () => {
+    setShowModal(true);
+    try {
+      const res = await api.get('/employees/next-id');
+      if (res.data?.nextId) {
+        setFormData((prev) => ({ ...prev, employee_id: res.data.nextId }));
+      }
+    } catch {
+      // Fallback to manual entry
+    }
+  };
+
+  const handleSendInvite = async (e) => {
+    e.preventDefault();
+    if (!inviteForm.personal_email || !inviteForm.department_id || !inviteForm.job_role.trim()) {
+      setAlertDialog({ isOpen: true, title: 'Missing Fields', message: 'Personal Email, Department, and Job Role are all mandatory.', type: 'error' });
+      return;
+    }
+    try {
+      setSendingInvite(true);
+      const res = await api.post('/employee-onboarding/invite', inviteForm);
+      if (res.data?.success) {
+        setInviteResult(res.data);
+      }
+    } catch (err) {
+      setAlertDialog({ isOpen: true, title: 'Invite Failed', message: err.response?.data?.message || 'Failed to send onboarding invite.', type: 'error' });
+    } finally {
+      setSendingInvite(false);
+    }
+  };
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -436,10 +471,18 @@ const AdminEmployees = () => {
                 </button>
               )}
               {hasPermission('employees', 'can_create') && activeTab === 'active' && (
-                <button onClick={() => setShowModal(true)}
-                  className="inline-flex items-center gap-2 bg-[#3B82F6] hover:bg-blue-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 shadow-glow-blue-sm hover:shadow-glow-blue hover:-translate-y-0.5">
-                  <FiPlus size={16} /> Add Employee
-                </button>
+                <>
+                  <button
+                    onClick={() => { setInviteForm({ personal_email: '', department_id: '', job_role: '' }); setInviteResult(null); setShowInviteModal(true); }}
+                    className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 shadow-sm hover:-translate-y-0.5"
+                  >
+                    <FiSend size={15} /> Send Onboarding Invite
+                  </button>
+                  <button onClick={openManualAddModal}
+                    className="inline-flex items-center gap-2 bg-[#3B82F6] hover:bg-blue-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 shadow-glow-blue-sm hover:shadow-glow-blue hover:-translate-y-0.5">
+                    <FiPlus size={16} /> Add Employee
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -945,6 +988,101 @@ const AdminEmployees = () => {
         title="Clear Employee Records"
         description="This will permanently delete employees who joined between the selected dates. This action cannot be undone."
       />
+
+      {/* Send Onboarding Invite Modal */}
+      {showInviteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-admin-border pb-3">
+              <h3 className="text-lg font-bold text-admin-text flex items-center gap-2">
+                <FiSend className="text-indigo-400" /> Send Onboarding Invite
+              </h3>
+              <button onClick={() => setShowInviteModal(false)} className="text-admin-muted hover:text-admin-text">
+                <FiX size={18} />
+              </button>
+            </div>
+
+            {inviteResult ? (
+              <div className="space-y-4">
+                <p className="text-sm text-emerald-400 font-medium">{inviteResult.message}</p>
+                <div className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs font-mono break-all text-admin-text">
+                  {inviteResult.onboardingUrl}
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => { navigator.clipboard?.writeText(inviteResult.onboardingUrl); }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-admin-text"
+                  >
+                    <FiCopy size={13} /> Copy Link
+                  </button>
+                  <button
+                    onClick={() => setShowInviteModal(false)}
+                    className="px-4 py-2 rounded-xl bg-admin-accent text-white text-xs font-semibold"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSendInvite} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-admin-secondary mb-1">Personal Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={inviteForm.personal_email}
+                    onChange={(e) => setInviteForm((p) => ({ ...p, personal_email: e.target.value }))}
+                    placeholder="candidate@gmail.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-admin-bg border border-admin-border text-sm text-admin-text focus:outline-none focus:border-admin-accent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-admin-secondary mb-1">Department (Locked for Candidate) *</label>
+                  <select
+                    required
+                    value={inviteForm.department_id}
+                    onChange={(e) => setInviteForm((p) => ({ ...p, department_id: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-admin-bg border border-admin-border text-sm text-admin-text focus:outline-none focus:border-admin-accent"
+                  >
+                    <option value="">Select Department</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-admin-secondary mb-1">Job Role (Locked for Candidate) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={inviteForm.job_role}
+                    onChange={(e) => setInviteForm((p) => ({ ...p, job_role: e.target.value }))}
+                    placeholder="e.g. Software Developer"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-admin-bg border border-admin-border text-sm text-admin-text focus:outline-none focus:border-admin-accent"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowInviteModal(false)}
+                    className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-admin-text"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={sendingInvite}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    <FiSend size={13} />
+                    {sendingInvite ? 'Sending...' : 'Send Invite'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Employee Details Form Preview & Download Modal */}
       {showFormModal && formModalEmployee && (

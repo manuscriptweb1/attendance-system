@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const pool = require('../config/database');
 const { logAdminActivity, ADMIN_ACTION_TYPES, MODULE_NAMES } = require('../services/adminActivityService');
 const { validateTrustedDevice } = require('../services/deviceFingerprintService');
@@ -355,13 +356,31 @@ const employeeLogin = async (req, res) => {
         role: 'employee' 
       },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRE }
+      { expiresIn: process.env.JWT_EXPIRE || '7d' }
     );
+
+    // Issue refresh token for mobile/persistent sessions
+    let refreshToken = null;
+    try {
+      refreshToken = crypto.randomBytes(40).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+      const deviceId = req.headers['x-mobile-device-id'] || req.body?.device_id || null;
+      await pool.query(
+        `INSERT INTO refresh_tokens (employee_id, user_id, token_hash, device_id, expires_at)
+         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '30 days')`,
+        [employee.employee_id, employee.id, tokenHash, deviceId]
+      );
+    } catch (rtErr) {
+      console.warn('Refresh token issue warning:', rtErr.message);
+      refreshToken = null;
+    }
 
     res.json({
       success: true,
       message: 'Login successful',
       token,
+      accessToken: token,
+      ...(refreshToken ? { refreshToken } : {}),
       user: {
         id: employee.id,
         employee_id: employee.employee_id,
@@ -371,6 +390,8 @@ const employeeLogin = async (req, res) => {
         job_role: employee.job_role,
         mobile: employee.mobile,
         date_of_birth: employee.date_of_birth,
+        joining_date: employee.joining_date || null,
+        photo_url: employee.photo_url || employee.profile_photo || null,
         role: 'employee'
       }
     });
@@ -384,4 +405,72 @@ const employeeLogin = async (req, res) => {
   }
 };
 
-module.exports = { adminLogin, employeeLogin };
+const handleRefreshToken = async (req, res) => {
+  try {
+    const rawToken = req.body?.refreshToken;
+    if (!rawToken) {
+      return res.status(400).json({ success: false, message: 'Refresh token is required.' });
+    }
+    const tokenHash = crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+    const rtRes = await pool.query(
+      `SELECT rt.*, e.id as emp_db_id, e.employee_id, e.name, e.email, e.status, e.job_role, e.mobile, e.date_of_birth, d.name as department_name
+       FROM refresh_tokens rt
+       JOIN employees e ON e.employee_id = rt.employee_id
+       LEFT JOIN departments d ON e.department_id = d.id
+       WHERE rt.token_hash = $1 AND rt.is_revoked = FALSE AND rt.expires_at > NOW()
+       LIMIT 1`,
+      [tokenHash]
+    );
+    if (rtRes.rows.length === 0) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired refresh token.' });
+    }
+    const row = rtRes.rows[0];
+    if (row.status !== 'Active') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_DEACTIVATED',
+        message: 'Your account is inactive. Please contact admin.'
+      });
+    }
+
+    const newAccessToken = jwt.sign(
+      { id: row.emp_db_id, employee_id: row.employee_id, role: 'employee' },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRE || '7d' }
+    );
+    const newRefreshToken = crypto.randomBytes(40).toString('hex');
+    const newHash = crypto.createHash('sha256').update(newRefreshToken).digest('hex');
+
+    await pool.query('UPDATE refresh_tokens SET is_revoked = TRUE WHERE id = $1', [row.id]);
+    await pool.query(
+      `INSERT INTO refresh_tokens (employee_id, user_id, token_hash, device_id, expires_at)
+       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '30 days')`,
+      [row.employee_id, row.emp_db_id, newHash, row.device_id]
+    );
+
+    return res.json({
+      success: true,
+      token: newAccessToken,
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken
+    });
+  } catch (error) {
+    console.error('Refresh token error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to refresh token.' });
+  }
+};
+
+const handleLogout = async (req, res) => {
+  try {
+    const rawToken = req.body?.refreshToken;
+    if (rawToken) {
+      const tokenHash = crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+      await pool.query('UPDATE refresh_tokens SET is_revoked = TRUE WHERE token_hash = $1', [tokenHash]);
+    }
+    return res.json({ success: true, message: 'Logged out successfully.' });
+  } catch (error) {
+    return res.json({ success: true, message: 'Logged out.' });
+  }
+};
+
+module.exports = { adminLogin, employeeLogin, handleRefreshToken, handleLogout };

@@ -1,0 +1,299 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import {
+  getMyNotifications,
+  markNotificationsRead,
+} from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import useResponsive from '../../utils/responsive';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import Skeleton, { SkeletonCard } from '../../components/ui/Skeleton';
+import { formatDateDMY, formatNotificationTextDates } from '../../utils/dateUtils';
+
+const CATEGORY_MAP = {
+  holiday: { label: 'Company Holiday', icon: 'calendar', route: '/holidays', cta: 'View Holiday Calendar' },
+  request: { label: 'Request Update', icon: 'file-text', route: '/(tabs)/requests', cta: 'Open Requests Hub' },
+  attendance: { label: 'Attendance Alert', icon: 'clock', route: '/(tabs)/attendance', cta: 'View Attendance' },
+  payroll: { label: 'Payroll Notice', icon: 'credit-card', route: null, cta: null },
+  profile: { label: 'Profile Update', icon: 'user', route: '/(tabs)/profile', cta: 'View Profile' },
+  general: { label: 'Company Notice', icon: 'bell', route: null, cta: null },
+};
+
+function formatFullTimestamp(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return String(isoStr);
+  const datePart = formatDateDMY(d);
+  const timePart = d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+export default function NotificationDetailScreen() {
+  const params = useLocalSearchParams();
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { setUnreadNotificationCount, refreshUnreadNotifications } = useAuth();
+  const { horizontalPadding, containerStyle } = useResponsive();
+
+  const notifId = params.id ? String(params.id) : '';
+  const hasInlineContent = Boolean(params.title || params.body);
+
+  const [item, setItem] = useState(
+    hasInlineContent
+      ? {
+          id: notifId,
+          title: String(params.title || ''),
+          body: String(params.body || ''),
+          type: String(params.type || 'general'),
+          reference_id: params.reference_id ? String(params.reference_id) : null,
+          created_at: params.created_at ? String(params.created_at) : '',
+          is_read: params.is_read === 'true',
+        }
+      : null
+  );
+  const [loading, setLoading] = useState(!hasInlineContent);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const syncAndMarkRead = async () => {
+      try {
+        // When opened from an OS push notification deep-link, load full text by ID
+        if (!hasInlineContent && notifId) {
+          const res = await getMyNotifications({ page: 1, limit: 30 });
+          const list = res.data?.notifications || [];
+          const found = list.find((n) => String(n.id) === notifId);
+          if (mounted) {
+            setItem(
+              found || {
+                id: notifId,
+                title: 'Notification',
+                body: 'This notification is no longer available or has expired.',
+                type: String(params.type || 'general'),
+                created_at: '',
+                is_read: true,
+              }
+            );
+          }
+        }
+
+        // Persist single-message read status cleanly
+        const numericId = Number(notifId);
+        if (notifId && !Number.isNaN(numericId)) {
+          await markNotificationsRead({ ids: [numericId] }).catch(() => {});
+          const updatedCount = await refreshUnreadNotifications();
+          if (typeof updatedCount === 'number') {
+            setUnreadNotificationCount(updatedCount);
+            Notifications.setBadgeCountAsync(updatedCount).catch(() => {});
+          }
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    syncAndMarkRead();
+    return () => {
+      mounted = false;
+    };
+  }, [notifId, hasInlineContent, params.type, refreshUnreadNotifications, setUnreadNotificationCount]);
+
+  const meta = CATEGORY_MAP[item?.type] || CATEGORY_MAP.general;
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.headerBar,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/notifications'))}
+          style={styles.backBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityLabel="Back to notifications"
+        >
+          <Feather name="arrow-left" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          Notification Details
+        </Text>
+        <View style={{ width: 36 }} />
+      </View>
+
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[
+          styles.content,
+          containerStyle,
+          { paddingHorizontal: horizontalPadding },
+        ]}
+      >
+        {loading || !item ? (
+          <SkeletonCard>
+            <View style={styles.senderRow}>
+              <Skeleton width={44} height={44} borderRadius={22} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Skeleton width={120} height={14} borderRadius={6} />
+                <Skeleton width={170} height={11} borderRadius={6} />
+              </View>
+            </View>
+            <Skeleton width="82%" height={20} borderRadius={8} style={{ marginTop: 18 }} />
+            <Skeleton width="100%" height={14} borderRadius={6} style={{ marginTop: 14 }} />
+            <Skeleton width="92%" height={14} borderRadius={6} style={{ marginTop: 8 }} />
+            <Skeleton width="70%" height={14} borderRadius={6} style={{ marginTop: 8 }} />
+          </SkeletonCard>
+        ) : (
+          <Card>
+            {/* Sender & Category Header (Samsung Messages style) */}
+            <View style={[styles.senderRow, { borderBottomColor: colors.border }]}>
+              <View
+                style={[
+                  styles.senderIcon,
+                  {
+                    backgroundColor: colors.primaryBlueLight,
+                    borderColor: colors.primaryBlueBorder,
+                  },
+                ]}
+              >
+                <Feather name={meta.icon} size={20} color={colors.primaryBlue} />
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <View style={styles.badgeRow}>
+                  <View
+                    style={[
+                      styles.categoryPill,
+                      {
+                        backgroundColor: colors.primaryBlueLight,
+                        borderColor: colors.primaryBlueBorder,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.categoryText, { color: colors.primaryBlue }]}>
+                      {meta.label}
+                    </Text>
+                  </View>
+                </View>
+                {!!item.created_at && (
+                  <Text style={[styles.dateText, { color: colors.textSecondary }]}>
+                    {formatFullTimestamp(item.created_at)}
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            {/* Full Untruncated Title & Complete Message Bubble */}
+            <Text selectable style={[styles.fullTitle, { color: colors.textPrimary }]}>
+              {formatNotificationTextDates(item.title || 'Notification')}
+            </Text>
+
+            <View
+              style={[
+                styles.messageBubble,
+                {
+                  backgroundColor: colors.cardElevated,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text selectable style={[styles.fullBody, { color: colors.textPrimary }]}>
+                {formatNotificationTextDates(item.body || 'No additional details.')}
+              </Text>
+            </View>
+
+            {meta.route && (
+              <Button
+                title={meta.cta}
+                onPress={() => router.push(meta.route)}
+                style={{ marginTop: 18 }}
+              />
+            )}
+          </Card>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: { fontSize: 17, fontWeight: '800' },
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 32 },
+  senderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  senderIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  categoryPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  categoryText: { fontSize: 11, fontWeight: '700' },
+  dateText: { fontSize: 12, fontWeight: '500' },
+  fullTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    lineHeight: 26,
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  messageBubble: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 16,
+  },
+  fullBody: {
+    fontSize: 15,
+    lineHeight: 23,
+  },
+});

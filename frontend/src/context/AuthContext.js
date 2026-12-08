@@ -68,6 +68,10 @@ export const AuthProvider = ({ children }) => {
   const isAdmin = 
     isSuperAdmin || 
     normalizeRole(user?.role) === 'admin';
+
+  const isHr =
+    normalizeRole(user?.role) === 'hr' ||
+    normalizeRole(user?.role) === 'hr scanner';
   
   const hasPageAccess = (pageKey) => {
     if (isSuperAdmin) return true;
@@ -116,6 +120,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     isAuthenticated: !!token,
     isAdmin,
+    isHr,
     isSuperAdmin,
     isEmployee: user?.role === 'employee',
     hasPageAccess,

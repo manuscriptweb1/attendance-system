@@ -1,5 +1,10 @@
 const pool = require('../config/database');
-const { sendEmail } = require('./emailService');
+const {
+  sendEmail,
+  verifyEmailConnection,
+  isSmtpAuthOrConfigError,
+  formatSmtpErrorMessage
+} = require('./emailService');
 const { generateSinglePayslipBuffer } = require('../controllers/payrollController');
 const { logAdminActivity, ADMIN_ACTION_TYPES, MODULE_NAMES } = require('./adminActivityService');
 
@@ -280,12 +285,17 @@ const processSinglePayslipEmailJob = async ({
       });
     }
     console.timeEnd(`single-email-log-${logId}`);
+    return {
+      success: true,
+      status: 'sent',
+      message: 'Payslip email sent successfully!',
+      logId,
+      messageId: sendResult.messageId
+    };
   } catch (err) {
     console.error(`❌ Single payslip background email job error for log #${logId}:`, err.message);
-    let safeError = err.message || 'Email sending failed';
-    if (safeError.includes("Invalid login") || safeError.includes("Username and Password not accepted")) {
-      safeError = "Gmail SMTP authentication failed. Check SMTP_USER and Google App Password.";
-    }
+    const safeError = formatSmtpErrorMessage(err);
+    const authOrConfigError = isSmtpAuthOrConfigError(err);
 
     if (logId) {
       await updatePayrollEmailLog(logId, {
@@ -309,6 +319,14 @@ const processSinglePayslipEmailJob = async ({
         sentByName: sent_by_name
       });
     }
+
+    return {
+      success: false,
+      status: 'failed',
+      message: safeError,
+      logId,
+      isAuthOrConfigError: authOrConfigError
+    };
   } finally {
     console.timeEnd(`single-email-total-${logId}`);
   }
@@ -372,7 +390,7 @@ const sendSinglePayslipEmail = async ({
       sentBy: sent_by,
       sentByName: sent_by_name
     });
-    return { success: false, message: errorMsg };
+    return { success: false, status: 'skipped', message: errorMsg };
   }
 
   const record = result.rows[0];
@@ -412,7 +430,7 @@ const sendSinglePayslipEmail = async ({
       sentBy: sent_by,
       sentByName: sent_by_name
     });
-    return { success: false, message: errorMsg };
+    return { success: false, status: 'skipped', message: errorMsg };
   }
 
   // 2. Insert Pending Email Log
@@ -430,31 +448,21 @@ const sendSinglePayslipEmail = async ({
     sentByName: sent_by_name
   });
 
-  // 3. Dispatch Background Job
-  setImmediate(() => {
-    processSinglePayslipEmailJob({
-      logId: pendingLogId,
-      record,
-      monthNum,
-      yearNum,
-      monthName,
-      recipientEmail,
-      employeeName,
-      empCode,
-      subject,
-      sent_by,
-      sent_by_name,
-      ipAddress
-    });
-  });
-
-  // 4. Return Immediate Response
-  return {
-    success: true,
-    message: "Payslip email sending started. Check Email Logs for status.",
+  // 3. Generate PDF, send via SMTP, and return the real delivery result
+  return await processSinglePayslipEmailJob({
     logId: pendingLogId,
-    status: "pending"
-  };
+    record,
+    monthNum,
+    yearNum,
+    monthName,
+    recipientEmail,
+    employeeName,
+    empCode,
+    subject,
+    sent_by,
+    sent_by_name,
+    ipAddress
+  });
 };
 
 /**
@@ -472,9 +480,20 @@ const sendSelectedPayslipEmails = async ({
     return { success: false, message: 'No employees selected.' };
   }
 
+  // Verify Gmail SMTP credentials once upfront so bad auth stops immediately before dispatching
+  try {
+    await verifyEmailConnection();
+  } catch (smtpErr) {
+    return {
+      success: false,
+      message: formatSmtpErrorMessage(smtpErr)
+    };
+  }
+
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let stoppedReason = null;
   const details = [];
 
   const BATCH_CONCURRENCY = 2;
@@ -493,24 +512,48 @@ const sendSelectedPayslipEmails = async ({
           });
           return { empId, res };
         } catch (err) {
-          return { empId, res: { success: false, message: err.message } };
+          return {
+            empId,
+            res: {
+              success: false,
+              status: 'failed',
+              message: formatSmtpErrorMessage(err),
+              isAuthOrConfigError: isSmtpAuthOrConfigError(err)
+            }
+          };
         }
       })
     );
 
+    let authFailureDetected = false;
     for (const item of batchResults) {
       const empId = item.empId;
       const res = item.res;
       if (res.success) {
         sent++;
         details.push({ employee_id: empId, status: 'sent', message: res.message });
-      } else if (res.message && (res.message.includes('missing') || res.message.includes('not found'))) {
+      } else if (
+        res.status === 'skipped' ||
+        (res.message && (res.message.includes('not available') || res.message.includes('not found')))
+      ) {
         skipped++;
         details.push({ employee_id: empId, status: 'skipped', message: res.message });
       } else {
         failed++;
         details.push({ employee_id: empId, status: 'failed', message: res.message });
+        if (res.isAuthOrConfigError) {
+          authFailureDetected = true;
+          stoppedReason = res.message;
+        }
       }
+    }
+
+    if (authFailureDetected) {
+      break;
+    }
+
+    if (i + BATCH_CONCURRENCY < employee_ids.length) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
   }
 
@@ -531,6 +574,7 @@ const sendSelectedPayslipEmails = async ({
 
   return {
     success: true,
+    stoppedReason,
     summary: {
       total: employee_ids.length,
       sent,

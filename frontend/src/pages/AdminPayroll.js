@@ -83,6 +83,8 @@ const AdminPayroll = () => {
   const [payslipDownloadLoading, setPayslipDownloadLoading] = useState(null);
 
   const fetchEmailLogsData = async (m = month, y = year) => {
+    setLogMonth(Number(m));
+    setLogYear(Number(y));
     try {
       setLoadingEmailLogs(true);
       const res = await getPayrollEmailLogs(m, y);
@@ -423,7 +425,6 @@ const AdminPayroll = () => {
         });
         if (res.data && res.data.success) {
           setToastConfig({ message: res.data.message || 'Payslip email sent successfully!', type: 'success' });
-          fetchEmailLogsData(month, year);
         } else {
           const msg = res.data?.message || 'Failed to send payslip email.';
           setAlertDialog({
@@ -442,6 +443,7 @@ const AdminPayroll = () => {
           type: 'error'
         });
       } finally {
+        fetchEmailLogsData(month, year);
         setRowEmailLoading(null);
       }
     } else if (type === 'selected') {
@@ -451,13 +453,13 @@ const AdminPayroll = () => {
         if (res.data.success) {
           setEmailSummaryModal(res.data);
           setSelectedEmployeeIds([]);
-          fetchEmailLogsData(month, year);
         } else {
           setAlertDialog({ isOpen: true, title: 'Batch Email Failed', message: res.data.message || 'Failed to send selected payslips.', type: 'error' });
         }
       } catch (err) {
         setAlertDialog({ isOpen: true, title: 'Error', message: getErrorMessage(err), type: 'error' });
       } finally {
+        fetchEmailLogsData(month, year);
         setSendingEmail(false);
       }
     } else if (type === 'all') {
@@ -467,13 +469,13 @@ const AdminPayroll = () => {
         if (res.data.success) {
           setEmailSummaryModal(res.data);
           setSelectedEmployeeIds([]);
-          fetchEmailLogsData(month, year);
         } else {
           setAlertDialog({ isOpen: true, title: 'Bulk Email Failed', message: res.data.message || 'Failed to send all payslips.', type: 'error' });
         }
       } catch (err) {
         setAlertDialog({ isOpen: true, title: 'Error', message: getErrorMessage(err), type: 'error' });
       } finally {
+        fetchEmailLogsData(month, year);
         setSendingEmail(false);
       }
     }
@@ -1064,12 +1066,23 @@ const AdminPayroll = () => {
               </div>
             </div>
 
+            {emailSummaryModal.stoppedReason && (
+              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-400 font-medium">
+                <strong>Stopped early:</strong> {emailSummaryModal.stoppedReason}
+              </div>
+            )}
+
             {Array.isArray(emailSummaryModal.details) && emailSummaryModal.details.length > 0 && (
               <div className="flex-1 overflow-y-auto dark-scroll space-y-2 mb-4 pr-1">
                 {emailSummaryModal.details.map((d, idx) => (
-                  <div key={idx} className="p-2.5 rounded-lg bg-admin-bg border border-admin-border flex items-center justify-between text-xs">
-                    <span className="font-semibold text-admin-text">{d.employee_id}</span>
-                    <span className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
+                  <div key={idx} className="p-2.5 rounded-lg bg-admin-bg border border-admin-border flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-admin-text">{d.employee_id}</span>
+                      {d.status !== 'sent' && d.message && (
+                        <p className="text-[11px] text-red-400/90 mt-0.5 break-words">{d.message}</p>
+                      )}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] shrink-0 ${
                       d.status === 'sent' ? 'bg-emerald-500/20 text-emerald-400' :
                       d.status === 'failed' ? 'bg-red-500/20 text-red-400' : 'bg-slate-500/20 text-slate-400'
                     }`}>
@@ -1272,7 +1285,7 @@ const AdminPayroll = () => {
                               </td>
 
                               {/* Error Message */}
-                              <td className="px-5 py-3 text-[11px] font-mono text-red-400 max-w-[160px] truncate" title={log.error_message || '-'}>
+                              <td className="px-5 py-3 text-[11px] font-mono text-red-400 min-w-[220px] max-w-[280px] whitespace-normal break-words" title={log.error_message || '-'}>
                                 {log.error_message || '-'}
                               </td>
                             </tr>

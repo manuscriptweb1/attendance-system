@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "520515147858",
+    "project_id": "mtm-attendance-ceae2",
+    "storage_bucket": "mtm-attendance-ceae2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:520515147858:android:ec2a9a4be860736779a78b",
+        "android_client_info": {
+          "package_name": "com.mtm.officeattendance"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzprrR5-5pIRZ-kDc8_KzZKOQ0ShHS3Dw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

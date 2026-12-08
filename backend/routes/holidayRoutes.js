@@ -12,8 +12,8 @@ const {
   clearHolidayRange
 } = require('../controllers/holidayController');
 
-// Admin routes
-router.get('/', verifyToken, isAdmin, requirePermission('holidays', 'can_view'), getAllHolidays);
+// Authenticated users (Admin + Employee) can view holidays
+router.get('/', verifyToken, getAllHolidays);
 router.get('/date/:date', verifyToken, isAdmin, requirePermission('holidays', 'can_view'), getHolidayByDate);
 router.post('/', verifyToken, isAdmin, requirePermission('holidays', 'can_create'), addHoliday);
 router.delete('/clear-range', verifyToken, isAdmin, requirePermission('holidays', 'can_clear'), clearHolidayRange);

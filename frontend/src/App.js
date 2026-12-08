@@ -57,6 +57,9 @@ const AdminReports = lazy(() => import('./pages/AdminReports'));
 const AdminDatabaseMonitor = lazy(() => import('./pages/AdminDatabaseMonitor'));
 const DeveloperTestingSandbox = lazy(() => import('./pages/DeveloperTestingSandbox'));
 const AdminOfferLetters = lazy(() => import('./pages/AdminOfferLetters'));
+const AdminEmployeeRequests = lazy(() => import('./pages/AdminEmployeeRequests'));
+const AdminEmployeeRequestLogs = lazy(() => import('./pages/AdminEmployeeRequestLogs'));
+const EmployeeProfileEditShare = lazy(() => import('./pages/EmployeeProfileEditShare'));
 const AdminSmartAttendance = lazy(() => import('./pages/AdminSmartAttendance'));
 // Smart Attendance: HR Scanner mobile app (PWA) & entrance kiosk
 const HrScannerApp = lazy(() => import('./pages/scanner/HrScannerApp'));
@@ -70,7 +73,7 @@ const ChangePassword = lazy(() => import('./pages/ChangePassword'));
 
 // Protected Route Component with custom logout warning dialog
 const ProtectedRoute = ({ children, requiredRole, requiredPageKey }) => {
-  const { isAuthenticated, loading, logout, hasPageAccess, isAdmin, isEmployee } = useAuth();
+  const { isAuthenticated, loading, logout, hasPageAccess, isAdmin, isHr, isEmployee } = useAuth();
   const navigate = useNavigate();
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
 
@@ -125,7 +128,7 @@ const ProtectedRoute = ({ children, requiredRole, requiredPageKey }) => {
     return <Navigate to="/admin/login" replace />;
   }
 
-  if (requiredRole === 'admin' && !isAdmin) {
+  if (requiredRole === 'admin' && !isAdmin && !(requiredPageKey === 'profile_update_requests' && isHr)) {
     return <AccessDeniedPage message="You need administrator privileges to access this portal." />;
   }
 
@@ -133,7 +136,7 @@ const ProtectedRoute = ({ children, requiredRole, requiredPageKey }) => {
     return <AccessDeniedPage message="You need employee credentials to access this portal." />;
   }
 
-  if (requiredRole === 'admin' && requiredPageKey && !hasPageAccess(requiredPageKey)) {
+  if (requiredRole === 'admin' && requiredPageKey && !hasPageAccess(requiredPageKey) && !(requiredPageKey === 'profile_update_requests' && (isAdmin || isHr))) {
     return <AccessDeniedPage pageKey={requiredPageKey} />;
   }
 
@@ -286,6 +289,18 @@ function App() {
               <Route
                 path="/admin/offer-letters"
                 element={<ProtectedRoute requiredRole="admin" requiredPageKey="offer_letters"><AdminOfferLetters /></ProtectedRoute>}
+              />
+              <Route
+                path="/admin/employee-requests"
+                element={<ProtectedRoute requiredRole="admin" requiredPageKey="profile_update_requests"><AdminEmployeeRequests /></ProtectedRoute>}
+              />
+              <Route
+                path="/admin/employee-requests/logs"
+                element={<ProtectedRoute requiredRole="admin" requiredPageKey="profile_update_requests"><AdminEmployeeRequestLogs /></ProtectedRoute>}
+              />
+              <Route
+                path="/employee/profile-edit/:token"
+                element={<EmployeeProfileEditShare />}
               />
               <Route
                 path="/admin/departments"

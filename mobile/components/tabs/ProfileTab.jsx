@@ -1,0 +1,1563 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+  TouchableOpacity,
+  Switch,
+} from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
+import useResponsive from '../../utils/responsive';
+import {
+  getMyProfile,
+  createProfileUpdateRequest,
+  getMyProfileUpdateRequests,
+  getPublicStorageLimits,
+} from '../../services/api';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import Input from '../../components/ui/Input';
+import StatusBadge from '../../components/ui/StatusBadge';
+import Skeleton, { SkeletonCard } from '../../components/ui/Skeleton';
+import DatePickerField from '../../components/ui/DatePickerField';
+import EmployeeAvatar from '../../components/common/EmployeeAvatar';
+import KeyboardAwareModal from '../../components/common/KeyboardAwareModal';
+import { formatDate, calculateTenureBreakdown, toYMD } from '../../utils/dateUtils';
+import { format24To12Hour } from '../../utils/formatTime';
+
+const CARD_OPTIONS = [
+  { id: 'card_1', label: '1. Personal Info', category: 'Personal Information' },
+  { id: 'card_2', label: '2. Contact Info', category: 'Contact Information' },
+  { id: 'card_3', label: '3. Emergency Contact', category: 'Emergency Contact' },
+  { id: 'card_4', label: '4. Address', category: 'Residential & Permanent Address' },
+  { id: 'card_5', label: '5. Employment', category: 'Employment Information' },
+  { id: 'card_6', label: '6. Experience', category: 'Professional Background' },
+  { id: 'card_7', label: '7. Govt Identity', category: 'Government Identity' },
+  { id: 'card_8', label: '8. Bank Details', category: 'Bank Account Details' },
+];
+
+const EMPTY_ADDR = {
+  building_number: '',
+  street_name: '',
+  landmark: '',
+  place_name: '',
+  district_name: '',
+  pin_code: '',
+  state_name: '',
+  country_name: 'India',
+};
+
+const EMPTY_BANK_BRANCH = {
+  building_number: '',
+  street_name: '',
+  landmark: '',
+  place_name: '',
+  district_name: '',
+  pin_code: '',
+  state_name: '',
+};
+
+function formatAddressString(fields) {
+  const parts = [];
+  if (fields.building_number) parts.push(`No: ${fields.building_number.trim()}`);
+  if (fields.street_name) parts.push(fields.street_name.trim());
+  if (fields.landmark) parts.push(`Near ${fields.landmark.trim()}`);
+  if (fields.place_name) parts.push(fields.place_name.trim());
+  if (fields.district_name) parts.push(`${fields.district_name.trim()} District`);
+  if (fields.state_name) parts.push(fields.state_name.trim());
+  if (fields.pin_code) parts.push(fields.pin_code.trim());
+  if (fields.country_name) parts.push(fields.country_name.trim());
+  return parts.filter(Boolean).join(', ');
+}
+
+function formatBankBranchString(fields) {
+  const parts = [];
+  if (fields.building_number) parts.push(fields.building_number.trim());
+  if (fields.street_name) parts.push(fields.street_name.trim());
+  if (fields.landmark) parts.push(`Near ${fields.landmark.trim()}`);
+  if (fields.place_name) parts.push(fields.place_name.trim());
+  if (fields.district_name) parts.push(`${fields.district_name.trim()} District`);
+  if (fields.state_name) parts.push(fields.state_name.trim());
+  if (fields.pin_code) parts.push(`PIN: ${fields.pin_code.trim()}`);
+  return parts.filter(Boolean).join(', ');
+}
+
+export default function ProfileScreen({ isActive = false }) {
+  const { user, setUser, suppressNextBackgroundLock } = useAuth();
+  const { colors } = useTheme();
+  const { showAlert } = useDialog();
+  const { horizontalPadding, containerStyle } = useResponsive();
+  const fetchInFlightRef = useRef(false);
+  const lastFetchedAtRef = useRef(0);
+
+  const [profile, setProfile] = useState(user || {});
+  const [loading, setLoading] = useState(!user?.name);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState([]);
+  const [storageLimits, setStorageLimits] = useState({
+    max_employee_image_kb: 500,
+    max_pdf_document_mb: 2,
+  });
+
+  // Web-parity Profile Update Request Modal State
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [selectedCard, setSelectedCard] = useState('');
+  const [submittingUpdate, setSubmittingUpdate] = useState(false);
+  const [proofFile, setProofFile] = useState(null); // { uri, name, mimeType, size }
+  const [updateErrors, setUpdateErrors] = useState({});
+  const updateScrollRef = useRef(null);
+  const updateFieldYRef = useRef({});
+
+  const scrollToUpdateField = (key, parentKey = null) => {
+    const base = parentKey ? Number(updateFieldYRef.current[parentKey] || 0) : 0;
+    const raw = updateFieldYRef.current[key];
+    const y = typeof raw === 'number' ? base + raw : (parentKey ? base : undefined);
+    setTimeout(() => {
+      updateScrollRef.current?.scrollTo({
+        y: typeof y === 'number' ? Math.max(0, y - 16) : 0,
+        animated: true,
+      });
+    }, 60);
+  };
+
+  const [sameAsCurrentAddress, setSameAsCurrentAddress] = useState(true);
+  const [currentAddr, setCurrentAddr] = useState({ ...EMPTY_ADDR });
+  const [permAddr, setPermAddr] = useState({ ...EMPTY_ADDR });
+  const [bankBranch, setBankBranch] = useState({ ...EMPTY_BANK_BRANCH });
+
+  const [formData, setFormData] = useState({
+    name: '',
+    date_of_birth: '',
+    gender: 'Male',
+    marital_status: 'Single',
+    blood_group: 'O+',
+    mobile: '',
+    alternate_phone_number: '',
+    personal_email: '',
+    emergency_contact_name: '',
+    emergency_contact_relation: '',
+    emergency_contact_phone: '',
+    job_role: '',
+    qualification: '',
+    experience_years: '',
+    previous_company: '',
+    pan_card_number: '',
+    aadhar_card_number: '',
+    bank_name: '',
+    account_holder_name: '',
+    account_number: '',
+    confirm_account_number: '',
+    ifsc_code: '',
+    upi_id: '',
+  });
+
+  useEffect(() => {
+    if (user?.name) {
+      setProfile((prev) => ({ ...prev, ...user }));
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    if (Date.now() - lastFetchedAtRef.current < 20000) return;
+    fetchProfileData({ silent: Boolean(profile?.name || user?.name) });
+  }, [isActive]);
+
+  const fetchProfileData = async ({ silent = false, force = false } = {}) => {
+    if (fetchInFlightRef.current) return;
+    if (!force && lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current < 20000) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    fetchInFlightRef.current = true;
+    try {
+      if (!silent && !profile?.name) setLoading(true);
+      const [profileRes, reqRes, limitRes] = await Promise.all([
+        getMyProfile(),
+        getMyProfileUpdateRequests().catch(() => ({ data: { requests: [] } })),
+        getPublicStorageLimits().catch(() => ({ data: {} })),
+      ]);
+
+      if (profileRes.data?.success && profileRes.data?.employee) {
+        const emp = profileRes.data.employee;
+        setProfile(emp);
+        setUser(emp);
+      }
+      if (reqRes.data?.success && reqRes.data?.requests) {
+        setPendingRequests(reqRes.data.requests);
+      }
+      if (limitRes.data?.success && limitRes.data?.limits) {
+        setStorageLimits(limitRes.data.limits);
+      }
+      lastFetchedAtRef.current = Date.now();
+    } catch (e) {
+      // handled gracefully
+    } finally {
+      fetchInFlightRef.current = false;
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  const openUpdateModal = () => {
+    setSelectedCard('');
+    setProofFile(null);
+    setUpdateErrors({});
+    setSameAsCurrentAddress(true);
+    setCurrentAddr({ ...EMPTY_ADDR });
+    setPermAddr({ ...EMPTY_ADDR });
+    setBankBranch({ ...EMPTY_BANK_BRANCH });
+    setFormData({
+      name: profile.name || '',
+      date_of_birth: profile.date_of_birth ? String(profile.date_of_birth).split('T')[0] : '',
+      gender: profile.gender || 'Male',
+      marital_status: profile.marital_status || 'Single',
+      blood_group: profile.blood_group || 'O+',
+      mobile: profile.mobile || profile.phone || '',
+      alternate_phone_number: profile.alternate_phone_number || '',
+      personal_email: profile.personal_email || profile.email || '',
+      emergency_contact_name: profile.emergency_contact_name || '',
+      emergency_contact_relation: profile.emergency_contact_relation || '',
+      emergency_contact_phone: profile.emergency_contact_phone || '',
+      job_role: profile.job_role || profile.designation || '',
+      qualification: profile.qualification || '',
+      experience_years:
+        profile.experience_years !== undefined && profile.experience_years !== null
+          ? String(profile.experience_years)
+          : '',
+      previous_company: profile.previous_company || '',
+      pan_card_number: profile.pan_card_number || '',
+      aadhar_card_number: profile.aadhar_card_number || '',
+      bank_name: profile.bank_name || '',
+      account_holder_name: profile.account_holder_name || profile.name || '',
+      account_number: profile.account_number || '',
+      confirm_account_number: profile.account_number || '',
+      ifsc_code: profile.ifsc_code || '',
+      upi_id: profile.upi_id || '',
+    });
+    setShowUpdateModal(true);
+  };
+
+  const validateAndAttachFile = (file) => {
+    const allowed = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const mime = String(file.mimeType || '').toLowerCase();
+    if (!allowed.includes(mime)) {
+      setUpdateErrors((p) => ({
+        ...p,
+        proof: 'Only PDF documents or image files (JPG, PNG, WEBP) are accepted as proof.',
+      }));
+      scrollToUpdateField('proof');
+      return;
+    }
+
+    const isPdf = mime === 'application/pdf';
+    const sizeBytes = file.size || 0;
+    if (sizeBytes > 0) {
+      const fileKb = Math.ceil(sizeBytes / 1024);
+      const maxAllowedKb = isPdf
+        ? (storageLimits?.max_pdf_document_mb || 5) * 1024
+        : storageLimits?.max_employee_image_kb || 500;
+
+      if (fileKb > maxAllowedKb) {
+        const sizeDisplay = isPdf && fileKb >= 1024 ? `${(fileKb / 1024).toFixed(1)} MB` : `${fileKb} KB`;
+        const maxDisplay = isPdf ? `${storageLimits?.max_pdf_document_mb || 5} MB` : `${maxAllowedKb} KB`;
+        setUpdateErrors((p) => ({
+          ...p,
+          proof: `File "${file.name}" (${sizeDisplay}) exceeds the allowed limit of ${maxDisplay}.`,
+        }));
+        scrollToUpdateField('proof');
+        return;
+      }
+    }
+
+    setUpdateErrors((p) => ({ ...p, proof: '' }));
+    setProofFile(file);
+  };
+
+  const handlePickDocument = async () => {
+    try {
+      suppressNextBackgroundLock();
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const a = res.assets[0];
+        validateAndAttachFile({
+          uri: a.uri,
+          name: a.name || 'document_proof.pdf',
+          mimeType: a.mimeType || 'application/pdf',
+          size: a.size || 0,
+        });
+      }
+    } catch (e) {
+      showAlert({ type: 'error', title: 'Document Picker Error', message: e.message });
+    }
+  };
+
+  const handlePickProofImage = async () => {
+    try {
+      suppressNextBackgroundLock();
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        showAlert({
+          type: 'warning',
+          title: 'Permission Needed',
+          message: 'Please allow media library access to attach an image proof.',
+        });
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const a = res.assets[0];
+        const filename = a.fileName || a.uri.split('/').pop() || 'proof.jpg';
+        const ext = filename.split('.').pop()?.toLowerCase();
+        const mime = a.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+        validateAndAttachFile({
+          uri: a.uri,
+          name: filename,
+          mimeType: mime,
+          size: a.fileSize || 0,
+        });
+      }
+    } catch (e) {
+      showAlert({ type: 'error', title: 'Image Picker Error', message: e.message });
+    }
+  };
+
+  // Same Web Exception: Contact Info (card_2) & Emergency Contact (card_3) do NOT require proof file
+  const isDocumentExempt = selectedCard === 'card_2' || selectedCard === 'card_3';
+
+  const handleSubmitUpdateRequest = async () => {
+    const nextErrors = {};
+    let firstScrollKey = null;
+
+    if (!selectedCard) {
+      nextErrors.category = 'Please choose a detail category first.';
+      firstScrollKey = 'category';
+      setUpdateErrors(nextErrors);
+      scrollToUpdateField(firstScrollKey);
+      return;
+    }
+
+    const requestedChanges = {};
+
+    if (selectedCard === 'card_1') {
+      if (formData.name !== (profile?.name || '')) requestedChanges.name = formData.name;
+      if (formData.date_of_birth !== (profile?.date_of_birth?.split('T')[0] || ''))
+        requestedChanges.date_of_birth = formData.date_of_birth;
+      if (formData.gender !== (profile?.gender || '')) requestedChanges.gender = formData.gender;
+      if (formData.marital_status !== (profile?.marital_status || ''))
+        requestedChanges.marital_status = formData.marital_status;
+      if (formData.blood_group !== (profile?.blood_group || ''))
+        requestedChanges.blood_group = formData.blood_group;
+    } else if (selectedCard === 'card_2') {
+      if (formData.personal_email !== (profile?.personal_email || profile?.email || ''))
+        requestedChanges.personal_email = formData.personal_email;
+      if (formData.mobile !== (profile?.mobile || profile?.phone || ''))
+        requestedChanges.mobile = formData.mobile;
+      if (formData.alternate_phone_number !== (profile?.alternate_phone_number || ''))
+        requestedChanges.alternate_phone_number = formData.alternate_phone_number;
+    } else if (selectedCard === 'card_3') {
+      if (formData.emergency_contact_name !== (profile?.emergency_contact_name || ''))
+        requestedChanges.emergency_contact_name = formData.emergency_contact_name;
+      if (formData.emergency_contact_relation !== (profile?.emergency_contact_relation || ''))
+        requestedChanges.emergency_contact_relation = formData.emergency_contact_relation;
+      if (formData.emergency_contact_phone !== (profile?.emergency_contact_phone || ''))
+        requestedChanges.emergency_contact_phone = formData.emergency_contact_phone;
+    } else if (selectedCard === 'card_4') {
+      const currentFormatted = formatAddressString(currentAddr);
+      const permFormatted = sameAsCurrentAddress ? currentFormatted : formatAddressString(permAddr);
+      if (!currentFormatted) {
+        nextErrors.address = 'Please enter the current residential address details.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else {
+        requestedChanges.current_address = currentFormatted;
+        requestedChanges.permanent_address = permFormatted;
+      }
+    } else if (selectedCard === 'card_5') {
+      if (formData.job_role !== (profile?.job_role || profile?.designation || ''))
+        requestedChanges.job_role = formData.job_role;
+    } else if (selectedCard === 'card_6') {
+      if (formData.qualification !== (profile?.qualification || ''))
+        requestedChanges.qualification = formData.qualification;
+      if (formData.experience_years !== String(profile?.experience_years ?? ''))
+        requestedChanges.experience_years = formData.experience_years;
+      if (formData.previous_company !== (profile?.previous_company || ''))
+        requestedChanges.previous_company = formData.previous_company;
+    } else if (selectedCard === 'card_7') {
+      const panVal = String(formData.pan_card_number || '').trim().toUpperCase();
+      if (panVal && panVal !== String(profile?.pan_card_number || '').toUpperCase()) {
+        if (panVal.length !== 10 || !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(panVal)) {
+          nextErrors.pan = 'PAN must be 10 characters (e.g. ABCDE1234F).';
+          firstScrollKey = firstScrollKey || ['pan', 'cardSection'];
+        } else {
+          requestedChanges.pan_card_number = panVal;
+        }
+      }
+      const aadharVal = String(formData.aadhar_card_number || '').replace(/\s/g, '');
+      if (aadharVal && aadharVal !== String(profile?.aadhar_card_number || '').replace(/\s/g, '')) {
+        if (!/^\d{12}$/.test(aadharVal)) {
+          nextErrors.aadhaar = 'Aadhaar number must be exactly 12 digits.';
+          firstScrollKey = firstScrollKey || ['aadhaar', 'cardSection'];
+        } else {
+          requestedChanges.aadhar_card_number = aadharVal;
+        }
+      }
+    } else if (selectedCard === 'card_8') {
+      if (
+        formData.account_number &&
+        formData.confirm_account_number &&
+        formData.account_number !== formData.confirm_account_number
+      ) {
+        nextErrors.confirmAccount = 'Bank account numbers do not match.';
+        firstScrollKey = firstScrollKey || ['confirmAccount', 'cardSection'];
+      } else {
+        if (formData.bank_name !== (profile?.bank_name || '')) requestedChanges.bank_name = formData.bank_name;
+        if (formData.account_holder_name !== (profile?.account_holder_name || ''))
+          requestedChanges.account_holder_name = formData.account_holder_name;
+        if (formData.account_number !== (profile?.account_number || ''))
+          requestedChanges.account_number = formData.account_number;
+        if (formData.ifsc_code !== (profile?.ifsc_code || ''))
+          requestedChanges.ifsc_code = formData.ifsc_code.toUpperCase();
+        if (formData.upi_id !== (profile?.upi_id || '')) requestedChanges.upi_id = formData.upi_id;
+
+        const formattedBranch = formatBankBranchString(bankBranch);
+        if (formattedBranch) requestedChanges.bank_address = formattedBranch;
+      }
+    }
+
+    if (
+      !nextErrors.address &&
+      !nextErrors.pan &&
+      !nextErrors.aadhaar &&
+      !nextErrors.confirmAccount &&
+      Object.keys(requestedChanges).length === 0
+    ) {
+      nextErrors.general = 'Please modify at least one field in the selected detail category before submitting.';
+      firstScrollKey = firstScrollKey || 'cardSection';
+    }
+
+    if (!isDocumentExempt && !proofFile) {
+      nextErrors.proof = 'A supporting verification document (PDF or Image) is required for this detail category.';
+      firstScrollKey = firstScrollKey || 'proof';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setUpdateErrors(nextErrors);
+      if (Array.isArray(firstScrollKey)) {
+        scrollToUpdateField(firstScrollKey[0], firstScrollKey[1]);
+      } else {
+        scrollToUpdateField(firstScrollKey || 'category');
+      }
+      return;
+    }
+    setUpdateErrors({});
+
+    try {
+      setSubmittingUpdate(true);
+      const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
+      const data = new FormData();
+      data.append('changeCategory', categoryObj ? categoryObj.category : 'Profile Information Update');
+      data.append('requestedChanges', JSON.stringify(requestedChanges));
+      if (proofFile) {
+        data.append('document_proof', {
+          uri: proofFile.uri,
+          name: proofFile.name,
+          type: proofFile.mimeType || 'application/pdf',
+        });
+      }
+
+      const res = await createProfileUpdateRequest(data);
+      if (res.data?.success) {
+        setShowUpdateModal(false);
+        fetchProfileData({ silent: true, force: true });
+        showAlert({
+          type: 'success',
+          title: 'Request Submitted',
+          message: 'Profile update request submitted successfully for administrative review!',
+        });
+      } else {
+        showAlert({
+          type: 'error',
+          title: 'Submission Failed',
+          message: res.data?.message || 'Could not submit update request.',
+        });
+      }
+    } catch (err) {
+      showAlert({
+        type: 'error',
+        title: 'Request Error',
+        message: err.response?.data?.message || err.message || 'Server error submitting profile update.',
+      });
+    } finally {
+      setSubmittingUpdate(false);
+    }
+  };
+
+  if ((loading && !profile.name) || refreshing) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={[
+          styles.content,
+          containerStyle,
+          { paddingHorizontal: horizontalPadding },
+        ]}
+      >
+        <SkeletonCard style={{ alignItems: 'center', paddingVertical: 24 }}>
+          <Skeleton width={82} height={82} borderRadius={41} />
+          <Skeleton width={180} height={18} borderRadius={6} style={{ marginTop: 14 }} />
+          <Skeleton width={120} height={13} borderRadius={6} style={{ marginTop: 8 }} />
+        </SkeletonCard>
+        {[0, 1, 2].map((k) => (
+          <SkeletonCard key={k}>
+            <Skeleton width="45%" height={15} borderRadius={6} style={{ marginBottom: 14 }} />
+            <Skeleton width="100%" height={13} borderRadius={6} style={{ marginBottom: 10 }} />
+            <Skeleton width="82%" height={13} borderRadius={6} style={{ marginBottom: 10 }} />
+            <Skeleton width="65%" height={13} borderRadius={6} />
+          </SkeletonCard>
+        ))}
+      </ScrollView>
+    );
+  }
+
+  const tenureStr = calculateTenureBreakdown(profile.joining_date);
+  const hasPendingReq = pendingRequests.some((r) => r.status === 'pending');
+
+  return (
+        <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={[
+        styles.content,
+        containerStyle,
+        { paddingHorizontal: horizontalPadding },
+      ]}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            fetchProfileData({ silent: true, force: true });
+          }}
+          tintColor={colors.primaryBlue}
+        />
+      }
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Profile Identity Header (Read-only photo managed by HR/Admin) */}
+      <Card style={styles.headerCard}>
+        <View style={styles.avatarRow}>
+          <EmployeeAvatar user={profile} size={66} style={{ marginRight: 14 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.empName, { color: colors.textPrimary }]}>
+              {profile.name || 'Employee'}
+            </Text>
+            <Text style={[styles.empRole, { color: colors.textSecondary }]}>
+              {profile.job_role || profile.designation || 'Staff Member'}
+            </Text>
+            <View style={styles.codeRow}>
+              <Text style={[styles.empCode, { color: colors.primaryBlue }]}>
+                {profile.employee_id || 'EMP-000'}
+              </Text>
+              <Text style={[styles.dotSeparator, { color: colors.textMuted }]}>•</Text>
+              <Text style={[styles.empDept, { color: colors.textSecondary }]}>
+                {profile.department_name || 'General'}
+              </Text>
+            </View>
+            <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <StatusBadge status={profile.status || 'Active'} size="sm" />
+              {profile.management_role === 'department_manager' && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    backgroundColor: colors.purpleBg,
+                    borderColor: colors.purpleBorder,
+                  }}
+                >
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.purple }}>
+                    Department Manager
+                    {profile.management_dept_name ? ` • ${profile.management_dept_name}` : ''}
+                  </Text>
+                </View>
+              )}
+              {profile.management_role === 'team_leader' && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    backgroundColor: colors.warningBg,
+                    borderColor: colors.warningBorder,
+                  }}
+                >
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.warning }}>
+                    Team Leader
+                    {profile.management_dept_name ? ` • ${profile.management_dept_name}` : ''}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.kpiRow, { borderTopColor: colors.borderSubtle }]}>
+          <View style={[styles.kpiBox, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
+            <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Joining Date</Text>
+            <Text style={[styles.kpiValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {formatDate(profile.joining_date)}
+            </Text>
+          </View>
+          <View style={[styles.kpiBox, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
+            <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Tenure</Text>
+            <Text style={[styles.kpiValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {tenureStr}
+            </Text>
+          </View>
+        </View>
+      </Card>
+
+      {hasPendingReq && (
+        <View
+          style={[
+            styles.pendingBanner,
+            { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+          ]}
+        >
+          <Feather name="clock" size={16} color={colors.warning} style={{ marginRight: 8 }} />
+          <Text style={[styles.pendingBannerText, { color: colors.warning }]}>
+            Profile update request pending HR review.
+          </Text>
+        </View>
+      )}
+
+      {/* Personal Information */}
+      <Card>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Personal Information</Text>
+          <TouchableOpacity
+            onPress={openUpdateModal}
+            style={[styles.editBtn, { backgroundColor: colors.primaryBlueLight }]}
+          >
+            <Feather name="edit-2" size={12} color={colors.primaryBlue} style={{ marginRight: 4 }} />
+            <Text style={[styles.editBtnText, { color: colors.primaryBlue }]}>Request Edit</Text>
+          </TouchableOpacity>
+        </View>
+
+        <InfoRow icon="mail" label="Work Email" value={profile.email} colors={colors} />
+        <InfoRow icon="mail" label="Personal Email" value={profile.personal_email || '—'} colors={colors} />
+        <InfoRow icon="phone" label="Mobile" value={profile.mobile || profile.phone || '—'} colors={colors} />
+        <InfoRow icon="calendar" label="Date of Birth" value={formatDate(profile.date_of_birth)} colors={colors} />
+        <InfoRow icon="user" label="Gender" value={profile.gender || '—'} colors={colors} />
+        <InfoRow icon="activity" label="Blood Group" value={profile.blood_group || '—'} colors={colors} />
+        <InfoRow
+          icon="map-pin"
+          label="Address"
+          value={profile.current_address || profile.address || '—'}
+          colors={colors}
+        />
+      </Card>
+
+      {/* Employment Details */}
+      <Card>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 10 }]}>
+          Employment Details
+        </Text>
+        <InfoRow icon="briefcase" label="Department" value={profile.department_name || '—'} colors={colors} />
+        <InfoRow icon="tag" label="Job Role" value={profile.job_role || profile.designation || '—'} colors={colors} />
+        <InfoRow icon="calendar" label="Joining Date" value={formatDate(profile.joining_date)} colors={colors} />
+        <InfoRow icon="clock" label="Employment Type" value={profile.employment_type || 'Full Time'} colors={colors} />
+        <InfoRow
+          icon="sun"
+          label="Working Hours"
+          value={
+            profile.working_hours ||
+            (profile.shift_timing ? format24To12Hour(profile.shift_timing) : '9:00 AM – 6:00 PM')
+          }
+          colors={colors}
+        />
+        {profile.emergency_contact_phone ? (
+          <InfoRow
+            icon="alert-circle"
+            label="Emergency Contact"
+            value={`${profile.emergency_contact_name || 'Contact'} (${profile.emergency_contact_phone})`}
+            colors={colors}
+          />
+        ) : null}
+      </Card>
+
+      {/* KYC & Identity Documents (Passport removed; Verified shows green badge!) */}
+      <Card>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 10 }]}>
+          Identity & Documents
+        </Text>
+        <DocRow
+          name="ID Proof (Aadhaar)"
+          status={profile.aadhar_card_number ? 'Verified' : 'Not Uploaded'}
+          maskedValue={
+            profile.aadhar_card_number
+              ? `•••• •••• ${String(profile.aadhar_card_number).slice(-4)}`
+              : null
+          }
+          colors={colors}
+        />
+        <DocRow
+          name="PAN Card"
+          status={profile.pan_card_number ? 'Verified' : 'Pending'}
+          maskedValue={
+            profile.pan_card_number
+              ? `•••• ${String(profile.pan_card_number).slice(-4)}`
+              : null
+          }
+          colors={colors}
+        />
+      </Card>
+
+      {/* Web-Parity Profile Update Request Modal */}
+      <KeyboardAwareModal
+        visible={showUpdateModal}
+        onClose={() => {
+          setUpdateErrors({});
+          setShowUpdateModal(false);
+        }}
+        title="Request Profile Update"
+        subtitle="Select detail category to submit official changes to HR"
+        maxHeight="88%"
+        scrollRef={updateScrollRef}
+      >
+        <View
+          onLayout={(e) => {
+            updateFieldYRef.current.category = e.nativeEvent.layout.y;
+          }}
+        >
+          <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+            1. Detail Category *
+          </Text>
+          <View style={styles.fieldSelector}>
+            {CARD_OPTIONS.map((c) => {
+              const active = selectedCard === c.id;
+              return (
+                <TouchableOpacity
+                  key={c.id}
+                  onPress={() => {
+                    setSelectedCard(c.id);
+                    setUpdateErrors({});
+                  }}
+                  style={[
+                    styles.fieldPill,
+                    {
+                      backgroundColor: active ? colors.primary : colors.cardElevated,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.fieldPillText,
+                      { color: active ? '#FFFFFF' : colors.textPrimary },
+                    ]}
+                  >
+                    {c.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {updateErrors.category ? (
+            <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 10 }}>
+              {updateErrors.category}
+            </Text>
+          ) : null}
+        </View>
+
+        <View
+          onLayout={(e) => {
+            updateFieldYRef.current.cardSection = e.nativeEvent.layout.y;
+          }}
+        >
+        {updateErrors.general ? (
+          <View
+            style={[
+              styles.exemptBanner,
+              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder, marginBottom: 10 },
+            ]}
+          >
+            <Feather name="alert-circle" size={14} color={colors.danger} style={{ marginRight: 6 }} />
+            <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.danger }}>
+              {updateErrors.general}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Category 1: Personal Information */}
+        {selectedCard === 'card_1' && (
+          <View>
+            <Input
+              compact
+              label="Full Legal Name"
+              value={formData.name}
+              onChangeText={(v) => setFormData((p) => ({ ...p, name: v }))}
+            />
+            <DatePickerField
+              label="Date of Birth (DD-MM-YYYY)"
+              value={formData.date_of_birth}
+              onChange={(v) => setFormData((p) => ({ ...p, date_of_birth: v }))}
+              maxDate={toYMD(new Date())}
+              placeholder="DD-MM-YYYY"
+            />
+            <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>Gender</Text>
+            <View style={styles.fieldSelector}>
+              {['Male', 'Female', 'Other'].map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setFormData((p) => ({ ...p, gender: g }))}
+                  style={[
+                    styles.fieldPill,
+                    {
+                      backgroundColor: formData.gender === g ? colors.primary : colors.cardElevated,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: formData.gender === g ? '#FFFFFF' : colors.textPrimary }}>
+                    {g}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Input
+              compact
+              label="Marital Status"
+              value={formData.marital_status}
+              onChangeText={(v) => setFormData((p) => ({ ...p, marital_status: v }))}
+              placeholder="Single / Married"
+            />
+            <Input
+              compact
+              label="Blood Group"
+              value={formData.blood_group}
+              onChangeText={(v) => setFormData((p) => ({ ...p, blood_group: v }))}
+              placeholder="e.g. O+, B+"
+            />
+          </View>
+        )}
+
+        {/* Category 2: Contact Information */}
+        {selectedCard === 'card_2' && (
+          <View>
+            <Input
+              compact
+              label="Personal Email"
+              value={formData.personal_email}
+              onChangeText={(v) => setFormData((p) => ({ ...p, personal_email: v }))}
+              keyboardType="email-address"
+            />
+            <Input
+              compact
+              label="Primary Mobile Number"
+              value={formData.mobile}
+              onChangeText={(v) => setFormData((p) => ({ ...p, mobile: v }))}
+              keyboardType="phone-pad"
+            />
+            <Input
+              compact
+              label="Alternate Phone Number"
+              value={formData.alternate_phone_number}
+              onChangeText={(v) => setFormData((p) => ({ ...p, alternate_phone_number: v }))}
+              keyboardType="phone-pad"
+            />
+          </View>
+        )}
+
+        {/* Category 3: Emergency Contact */}
+        {selectedCard === 'card_3' && (
+          <View>
+            <Input
+              compact
+              label="Emergency Contact Name"
+              value={formData.emergency_contact_name}
+              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_name: v }))}
+            />
+            <Input
+              compact
+              label="Relationship"
+              value={formData.emergency_contact_relation}
+              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_relation: v }))}
+              placeholder="e.g. Father, Mother, Spouse"
+            />
+            <Input
+              compact
+              label="Emergency Contact Phone"
+              value={formData.emergency_contact_phone}
+              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_phone: v }))}
+              keyboardType="phone-pad"
+            />
+          </View>
+        )}
+
+        {/* Category 4: Residential & Permanent Address */}
+        {selectedCard === 'card_4' && (
+          <View>
+            <Text style={[styles.subGroupTitle, { color: colors.textPrimary }]}>Current Address</Text>
+            <AddressFieldsForm addr={currentAddr} setAddr={setCurrentAddr} />
+            {updateErrors.address ? (
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 8 }}>
+                {updateErrors.address}
+              </Text>
+            ) : null}
+            <View style={styles.switchLine}>
+              <Text style={[styles.switchLabelText, { color: colors.textPrimary }]}>
+                Permanent address same as current
+              </Text>
+              <Switch
+                value={sameAsCurrentAddress}
+                onValueChange={setSameAsCurrentAddress}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+            {!sameAsCurrentAddress && (
+              <>
+                <Text style={[styles.subGroupTitle, { color: colors.textPrimary }]}>Permanent Address</Text>
+                <AddressFieldsForm addr={permAddr} setAddr={setPermAddr} />
+              </>
+            )}
+          </View>
+        )}
+
+        {/* Category 5: Employment Information */}
+        {selectedCard === 'card_5' && (
+          <Input
+            compact
+            label="Job Role / Designation"
+            value={formData.job_role}
+            onChangeText={(v) => setFormData((p) => ({ ...p, job_role: v }))}
+          />
+        )}
+
+        {/* Category 6: Professional Background */}
+        {selectedCard === 'card_6' && (
+          <View>
+            <Input
+              compact
+              label="Highest Qualification"
+              value={formData.qualification}
+              onChangeText={(v) => setFormData((p) => ({ ...p, qualification: v }))}
+            />
+            <Input
+              compact
+              label="Years of Experience"
+              value={formData.experience_years}
+              onChangeText={(v) => setFormData((p) => ({ ...p, experience_years: v }))}
+              keyboardType="numeric"
+            />
+            <Input
+              compact
+              label="Previous Company"
+              value={formData.previous_company}
+              onChangeText={(v) => setFormData((p) => ({ ...p, previous_company: v }))}
+            />
+          </View>
+        )}
+
+        {/* Category 7: Government Identity */}
+        {selectedCard === 'card_7' && (
+          <View>
+            <View
+              onLayout={(e) => {
+                updateFieldYRef.current.pan = e.nativeEvent.layout.y;
+              }}
+            >
+              <Input
+                compact
+                label="PAN Card Number"
+                value={formData.pan_card_number}
+                onChangeText={(v) => {
+                  setFormData((p) => ({ ...p, pan_card_number: v.toUpperCase() }));
+                  if (updateErrors.pan) setUpdateErrors((e) => ({ ...e, pan: '' }));
+                }}
+                error={updateErrors.pan || undefined}
+                maxLength={10}
+                autoCapitalize="characters"
+              />
+            </View>
+            <View
+              onLayout={(e) => {
+                updateFieldYRef.current.aadhaar = e.nativeEvent.layout.y;
+              }}
+            >
+              <Input
+                compact
+                label="Aadhaar Card Number"
+                value={formData.aadhar_card_number}
+                onChangeText={(v) => {
+                  setFormData((p) => ({ ...p, aadhar_card_number: v }));
+                  if (updateErrors.aadhaar) setUpdateErrors((e) => ({ ...e, aadhaar: '' }));
+                }}
+                error={updateErrors.aadhaar || undefined}
+                keyboardType="number-pad"
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Category 8: Bank Account Details */}
+        {selectedCard === 'card_8' && (
+          <View>
+            <Input
+              compact
+              label="Bank Name"
+              value={formData.bank_name}
+              onChangeText={(v) => setFormData((p) => ({ ...p, bank_name: v }))}
+            />
+            <Input
+              compact
+              label="Account Holder Name"
+              value={formData.account_holder_name}
+              onChangeText={(v) => setFormData((p) => ({ ...p, account_holder_name: v }))}
+            />
+            <Input
+              compact
+              label="Account Number"
+              value={formData.account_number}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, account_number: v }));
+                if (updateErrors.confirmAccount) setUpdateErrors((e) => ({ ...e, confirmAccount: '' }));
+              }}
+              keyboardType="number-pad"
+            />
+            <View
+              onLayout={(e) => {
+                updateFieldYRef.current.confirmAccount = e.nativeEvent.layout.y;
+              }}
+            >
+              <Input
+                compact
+                label="Confirm Account Number"
+                value={formData.confirm_account_number}
+                onChangeText={(v) => {
+                  setFormData((p) => ({ ...p, confirm_account_number: v }));
+                  if (updateErrors.confirmAccount) setUpdateErrors((e) => ({ ...e, confirmAccount: '' }));
+                }}
+                error={updateErrors.confirmAccount || undefined}
+                keyboardType="number-pad"
+              />
+            </View>
+            <Input
+              compact
+              label="IFSC Code"
+              value={formData.ifsc_code}
+              onChangeText={(v) => setFormData((p) => ({ ...p, ifsc_code: v.toUpperCase() }))}
+              autoCapitalize="characters"
+            />
+            <Input
+              compact
+              label="UPI ID (Optional)"
+              value={formData.upi_id}
+              onChangeText={(v) => setFormData((p) => ({ ...p, upi_id: v }))}
+            />
+            <Text style={[styles.subGroupTitle, { color: colors.textPrimary }]}>
+              Bank Branch Address (Optional)
+            </Text>
+            <AddressFieldsForm addr={bankBranch} setAddr={setBankBranch} hideCountry />
+          </View>
+        )}
+        </View>
+
+        {/* Document Proof Attachment Section (Exempt for Contact & Emergency Contact) */}
+        {selectedCard ? (
+          <View
+            style={{ marginTop: 6, marginBottom: 14 }}
+            onLayout={(e) => {
+              updateFieldYRef.current.proof = e.nativeEvent.layout.y;
+            }}
+          >
+            {isDocumentExempt ? (
+              <View
+                style={[
+                  styles.exemptBanner,
+                  { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+                ]}
+              >
+                <Feather name="check-circle" size={14} color={colors.success} style={{ marginRight: 6 }} />
+                <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.success }}>
+                  No supporting document proof required for Contact / Emergency updates.
+                </Text>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.proofCard,
+                  {
+                    backgroundColor: colors.cardElevated,
+                    borderColor: updateErrors.proof ? colors.danger : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                  Supporting Verification Document (Required) *
+                </Text>
+                <Text style={[styles.proofHint, { color: colors.textMuted }]}>
+                  PDF (max {storageLimits.max_pdf_document_mb || 2} MB) or Image JPG/PNG (max{' '}
+                  {storageLimits.max_employee_image_kb || 500} KB)
+                </Text>
+
+                <View style={styles.proofBtnsRow}>
+                  <Button
+                    title="Attach PDF"
+                    variant="outline"
+                    size="sm"
+                    onPress={handlePickDocument}
+                    icon={<Feather name="file-text" size={14} color={colors.textPrimary} />}
+                    style={{ flex: 1, marginRight: 6 }}
+                  />
+                  <Button
+                    title="Attach Image"
+                    variant="outline"
+                    size="sm"
+                    onPress={handlePickProofImage}
+                    icon={<Feather name="image" size={14} color={colors.textPrimary} />}
+                    style={{ flex: 1, marginLeft: 6 }}
+                  />
+                </View>
+
+                {proofFile && (
+                  <View
+                    style={[
+                      styles.attachedFileRow,
+                      { backgroundColor: colors.primaryBlueLight, borderColor: colors.primaryBlueBorder },
+                    ]}
+                  >
+                    <Feather name="paperclip" size={14} color={colors.primaryBlue} />
+                    <Text
+                      style={[styles.attachedFileName, { color: colors.primaryBlue }]}
+                      numberOfLines={1}
+                    >
+                      {proofFile.name}
+                    </Text>
+                    <TouchableOpacity onPress={() => setProofFile(null)}>
+                      <Feather name="x" size={15} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {updateErrors.proof ? (
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 8 }}>
+                    {updateErrors.proof}
+                  </Text>
+                ) : null}
+              </View>
+            )}
+          </View>
+        ) : null}
+
+        <View style={styles.modalActions}>
+          <Button
+            title="Cancel"
+            variant="outline"
+            onPress={() => setShowUpdateModal(false)}
+            style={{ flex: 1, marginRight: 8 }}
+          />
+          <Button
+            title="Submit to HR"
+            onPress={handleSubmitUpdateRequest}
+            loading={submittingUpdate}
+            style={{ flex: 1.3, marginLeft: 8 }}
+          />
+        </View>
+      </KeyboardAwareModal>
+    </ScrollView>
+  );
+}
+
+function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="Building / Flat No."
+            value={addr.building_number}
+            onChangeText={(v) => setAddr((p) => ({ ...p, building_number: v }))}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="Street Name"
+            value={addr.street_name}
+            onChangeText={(v) => setAddr((p) => ({ ...p, street_name: v }))}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="Landmark"
+            value={addr.landmark}
+            onChangeText={(v) => setAddr((p) => ({ ...p, landmark: v }))}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="City / Place"
+            value={addr.place_name}
+            onChangeText={(v) => setAddr((p) => ({ ...p, place_name: v }))}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="District"
+            value={addr.district_name}
+            onChangeText={(v) => setAddr((p) => ({ ...p, district_name: v }))}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="PIN Code"
+            value={addr.pin_code}
+            onChangeText={(v) => setAddr((p) => ({ ...p, pin_code: v }))}
+            keyboardType="number-pad"
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            compact
+            label="State"
+            value={addr.state_name}
+            onChangeText={(v) => setAddr((p) => ({ ...p, state_name: v }))}
+          />
+        </View>
+        {!hideCountry && (
+          <View style={{ flex: 1 }}>
+            <Input
+              compact
+              label="Country"
+              value={addr.country_name}
+              onChangeText={(v) => setAddr((p) => ({ ...p, country_name: v }))}
+            />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function InfoRow({ icon, label, value, colors }) {
+  return (
+    <View style={[styles.infoRow, { borderBottomColor: colors.borderSubtle }]}>
+      <View style={styles.iconBox}>
+        <Feather name={icon} size={15} color={colors.textPrimary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>{label}</Text>
+        <Text style={[styles.infoValue, { color: colors.textPrimary }]}>{value || '—'}</Text>
+      </View>
+    </View>
+  );
+}
+
+function DocRow({ name, status, maskedValue, colors }) {
+  return (
+    <View style={[styles.docRow, { borderBottomColor: colors.borderSubtle }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.docName, { color: colors.textPrimary }]}>{name}</Text>
+        {maskedValue ? (
+          <Text style={[styles.docMasked, { color: colors.textMuted }]}>{maskedValue}</Text>
+        ) : null}
+      </View>
+      <StatusBadge status={status} size="sm" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: {
+    padding: 14,
+    paddingBottom: 30,
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 12,
+    marginTop: 10,
+  },
+  headerCard: {
+    padding: 16,
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  empName: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  empRole: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  codeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  empCode: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  dotSeparator: {
+    marginHorizontal: 6,
+  },
+  empDept: {
+    fontSize: 11.5,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  kpiBox: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 10,
+  },
+  kpiLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  kpiValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  pendingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+  },
+  pendingBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  editBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  iconBox: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    marginTop: 2,
+  },
+  infoLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  infoValue: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  paidLeaveSummaryWrap: {
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  paidLeaveHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  paidLeaveSourceTag: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  paidLeaveStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  paidLeaveStatBox: {
+    flex: 1,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  docRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  docName: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  docMasked: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  modalSubtitle: {
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  selectLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 6,
+  },
+  fieldSelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  fieldPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  fieldPillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  subGroupTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginBottom: 8,
+    marginTop: 4,
+  },
+  switchLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  switchLabelText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  exemptBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+  },
+  proofCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+  },
+  proofHint: {
+    fontSize: 11,
+    marginBottom: 10,
+  },
+  proofBtnsRow: {
+    flexDirection: 'row',
+  },
+  attachedFileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 10,
+    gap: 8,
+  },
+  attachedFileName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    marginTop: 6,
+  },
+});

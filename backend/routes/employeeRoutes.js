@@ -1,6 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { verifyToken, isAdmin, requirePermission } = require('../middleware/auth');
+const multer = require('multer');
+const { verifyToken, isAdmin, isEmployee, requirePermission } = require('../middleware/auth');
+const { getMyProfile, uploadMyPhoto } = require('../controllers/mobileEmployeeController');
+
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (/jpeg|jpg|png|webp/.test(file.mimetype)) cb(null, true);
+    else cb(new Error('Only JPG, PNG, and WEBP images are allowed.'));
+  }
+});
+
+// Employee self-service profile routes (must come BEFORE isAdmin)
+router.get('/my-profile', verifyToken, isEmployee, getMyProfile);
+router.post('/photo', verifyToken, isEmployee, photoUpload.single('photo'), uploadMyPhoto);
 const {
   getAllEmployees,
   getEmployeeById,

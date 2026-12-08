@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useAdminTheme } from '../context/AdminThemeContext';
 import { useAdminSidebar } from '../context/AdminSidebarContext';
@@ -7,12 +8,12 @@ import {
   FiHome, FiUsers, FiCalendar, FiLogOut, FiUser, FiClock,
   FiSettings, FiShield, FiMenu, FiX, FiLock, FiKey,
   FiAlertCircle, FiUmbrella, FiChevronRight, FiChevronDown, FiSmartphone, FiActivity, FiLayers, FiGrid,
-  FiDollarSign, FiTrendingUp, FiPieChart, FiClipboard, FiUserX, FiSun, FiMoon, FiFileText, FiSidebar, FiCamera
+  FiDollarSign, FiTrendingUp, FiPieChart, FiClipboard, FiUserX, FiSun, FiMoon, FiFileText, FiSidebar, FiCamera, FiUserCheck
 } from 'react-icons/fi';
 
 const adminSections = [
   { label: 'Overview',         items: [{ path: '/admin/dashboard', icon: FiHome, label: 'Dashboard', pageKey: 'dashboard' }] },
-  { label: 'People',           items: [{ path: '/admin/employees', icon: FiUsers, label: 'Employees', pageKey: 'employees' }, { path: '/admin/offer-letters', icon: FiFileText, label: 'Official Letters', pageKey: 'offer_letters' }, { path: '/admin/departments', icon: FiLayers, label: 'Departments', pageKey: 'departments' }, { path: '/admin/management', icon: FiShield, label: 'Admin Management', pageKey: 'admin_management' }] },
+  { label: 'People',           items: [{ path: '/admin/employees', icon: FiUsers, label: 'Employees', pageKey: 'employees' }, { path: '/admin/employee-requests', icon: FiUserCheck, label: 'Employee Requests', pageKey: 'profile_update_requests' }, { path: '/admin/employee-requests/logs', icon: FiFileText, label: 'Request Logs', pageKey: 'profile_update_requests' }, { path: '/admin/offer-letters', icon: FiFileText, label: 'Official Letters', pageKey: 'offer_letters' }, { path: '/admin/departments', icon: FiLayers, label: 'Departments', pageKey: 'departments' }, { path: '/admin/management', icon: FiShield, label: 'Admin Management', pageKey: 'admin_management' }] },
   { label: 'Time & Attendance',items: [{ path: '/admin/attendance', icon: FiCalendar, label: 'Attendance', pageKey: 'attendance' }, { path: '/admin/permissions', icon: FiClock, label: 'Permissions', pageKey: 'permissions' }, { path: '/admin/manual-attendance', icon: FiClipboard, label: 'Manual Attendance', pageKey: 'manual_attendance' }, { path: '/admin/smart-attendance', icon: FiCamera, label: 'Smart Attendance', pageKey: 'attendance_scanner' }, { path: '/admin/absent-reasons', icon: FiUserX, label: 'Leaves & Exceptions', pageKey: 'absent_reasons' }, { path: '/admin/holidays', icon: FiUmbrella, label: 'Holidays', pageKey: 'holidays' }] },
   { label: 'HR & Finance',     items: [{ path: '/admin/payroll', icon: FiDollarSign, label: 'Payroll', pageKey: 'payroll' }, { path: '/admin/expenses', icon: FiTrendingUp, label: 'Expenses', pageKey: 'expenses' }, { path: '/admin/reports', icon: FiPieChart, label: 'Reports', pageKey: 'reports' }] },
   { label: 'System',           items: [{ path: '/admin/settings', icon: FiSettings, label: 'Settings', pageKey: 'settings' }, { path: '/admin/manage', icon: FiGrid, label: 'Manage', pageKey: 'manage' }, { path: '/admin/trusted-devices', icon: FiSmartphone, label: 'Trusted Devices', pageKey: 'trusted_devices' }, { path: '/admin/activity-logs', icon: FiActivity, label: 'Activity Logs', pageKey: 'activity_logs' }, { path: '/admin/otp-settings', icon: FiKey, label: 'OTP Settings', pageKey: 'otp_settings' }, { path: '/admin/security-logs', icon: FiAlertCircle, label: 'Security Logs', pageKey: 'security_logs' }] },
@@ -23,16 +24,27 @@ const employeeSections = [
   { label: 'Account',    items: [{ path: '/employee/profile', icon: FiUser, label: 'Profile' }, { path: '/employee/change-password', icon: FiLock, label: 'Change Password' }] },
 ];
 
-const AdminNavItem = ({ path, icon: Icon, label, isActive, onClick, isCollapsed }) => (
+const AdminNavItem = ({ path, icon: Icon, label, isActive, onClick, isCollapsed, badgeCount = 0, showBadge = false }) => (
   <li>
     <Link to={path} onClick={onClick} title={isCollapsed ? label : undefined}
       className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5'} rounded-xl text-sm font-medium transition-all duration-200 ${
         isActive ? 'bg-admin-accent/20 text-admin-text nav-active-glow' : 'text-admin-secondary hover:bg-admin-elevated hover:text-admin-text'
       }`}>
       {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-admin-accent rounded-r-full" />}
-      <span className={`flex-shrink-0 transition-colors ${isActive ? 'text-admin-accent2' : 'text-admin-muted group-hover:text-admin-secondary'}`}><Icon size={17} /></span>
-      {!isCollapsed && <span className="truncate">{label}</span>}
-      {!isCollapsed && isActive && <FiChevronRight size={12} className="ml-auto text-admin-accent2/70 flex-shrink-0" />}
+      <span className={`relative flex-shrink-0 transition-colors ${isActive ? 'text-admin-accent2' : 'text-admin-muted group-hover:text-admin-secondary'}`}>
+        <Icon size={17} />
+        {isCollapsed && showBadge && badgeCount > 0 && (
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-admin-bg animate-pulse" />
+        )}
+      </span>
+      {!isCollapsed && <span className="truncate flex-1">{label}</span>}
+      {!isCollapsed && showBadge && badgeCount > 0 && (
+        <span className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+          {badgeCount}
+        </span>
+      )}
+      {!isCollapsed && !showBadge && isActive && <FiChevronRight size={12} className="ml-auto text-admin-accent2/70 flex-shrink-0" />}
     </Link>
   </li>
 );
@@ -62,9 +74,31 @@ const EmpNavItem = ({ path, icon: Icon, label, isActive, onClick }) => (
 const Sidebar = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout, isAdmin, user, hasPageAccess } = useAuth();
+  const { logout, isAdmin, isHr, user, hasPageAccess } = useAuth();
   const { theme, toggleTheme } = useAdminTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [reqBadge, setReqBadge] = useState({ pendingCount: 0, showBadge: false });
+
+  useEffect(() => {
+    if (!isAdmin && !isHr) return;
+    let mounted = true;
+    const fetchBadge = async () => {
+      try {
+        const res = await api.get('/profile-update-requests/sidebar-badge');
+        if (mounted && res.data?.success) {
+          setReqBadge({
+            pendingCount: res.data.pendingCount || 0,
+            showBadge: Boolean(res.data.showBadge)
+          });
+        }
+      } catch {
+        // Ignore badge polling errors
+      }
+    };
+    fetchBadge();
+    const timer = setInterval(fetchBadge, 30000);
+    return () => { mounted = false; clearInterval(timer); };
+  }, [isAdmin, isHr, location.pathname]);
 
   // State to track open/collapsed sections for Admin Sidebar
   // Defaults: Overview, Time & Attendance, HR & Finance open; People & System closed
@@ -98,23 +132,26 @@ const Sidebar = () => {
 
   const handleLogoutClick = async () => { try { await logout(); navigate('/'); } catch (e) { console.error(e); } };
 
-  // Filter sections based on permissions
+  // Filter sections based on permissions (allow profile_update_requests for both Admin and HR)
   const filteredAdminSections = adminSections
     .map(section => ({
       ...section,
-      items: section.items.filter(item => hasPageAccess(item.pageKey))
+      items: section.items.filter(item =>
+        item.pageKey === 'profile_update_requests' ? (isAdmin || isHr) : hasPageAccess(item.pageKey)
+      )
     }))
     .filter(section => section.items.length > 0);
 
-  const sections = isAdmin ? filteredAdminSections : employeeSections;
+  const isAdminPanelUser = isAdmin || isHr;
+  const sections = isAdminPanelUser ? filteredAdminSections : employeeSections;
   const nameStr  = user?.name || user?.username || 'U';
   const initials = nameStr.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
   const { isCollapsed: adminSidebarCollapsed, toggleSidebar } = useAdminSidebar();
-  const isCollapsed = isAdmin && adminSidebarCollapsed;
+  const isCollapsed = isAdminPanelUser && adminSidebarCollapsed;
 
   /* ─── Admin Sidebar ─── */
-  if (isAdmin) {
+  if (isAdminPanelUser) {
     return (
       <>
         <button onClick={() => setIsMobileMenuOpen(v => !v)} aria-label="Toggle menu"
@@ -241,6 +278,8 @@ const Sidebar = () => {
                         <AdminNavItem
                           key={item.path}
                           {...item}
+                          badgeCount={item.path === '/admin/employee-requests' ? reqBadge.pendingCount : 0}
+                          showBadge={item.path === '/admin/employee-requests' ? reqBadge.showBadge : false}
                           isActive={
                             location.pathname === item.path ||
                             (item.path === '/admin/absent-reasons' && location.pathname === '/admin/paid-leaves')

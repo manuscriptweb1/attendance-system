@@ -70,6 +70,10 @@ const sendSelectedPayslips = async (req, res) => {
       ipAddress
     });
 
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+
     res.json(result);
   } catch (error) {
     console.error('Send selected payslips controller error:', error);
@@ -101,6 +105,10 @@ const sendAllPayslips = async (req, res) => {
       sent_by_name: sentByName,
       ipAddress
     });
+
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
 
     res.json(result);
   } catch (error) {

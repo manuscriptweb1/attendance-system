@@ -31,6 +31,25 @@ function getTransporter() {
   return transporter;
 }
 
+function isSmtpAuthOrConfigError(error) {
+  const msg = String(error?.message || "");
+  return (
+    error?.code === "EAUTH" ||
+    /Invalid login|Username and Password not accepted|535|authentication failed|SMTP configuration is missing/i.test(msg)
+  );
+}
+
+function formatSmtpErrorMessage(error) {
+  const msg = String(error?.message || "");
+  if (/SMTP configuration is missing/i.test(msg)) {
+    return "SMTP configuration is missing. Check SMTP_HOST, SMTP_USER, and SMTP_PASSWORD on the server.";
+  }
+  if (isSmtpAuthOrConfigError(error)) {
+    return "Gmail SMTP authentication failed. Check SMTP_USER and Google App Password. Make sure 2-Step Verification is enabled.";
+  }
+  return msg || "Email sending failed";
+}
+
 async function verifyEmailConnection() {
   try {
     const mailTransporter = getTransporter();
@@ -46,11 +65,9 @@ async function verifyEmailConnection() {
       smtpVerified: true,
     };
   } catch (error) {
-    let safeMessage = error.message;
-    if (safeMessage && (safeMessage.includes("Invalid login") || safeMessage.includes("Username and Password not accepted"))) {
-      safeMessage = "Gmail SMTP authentication failed. Check SMTP_USER and Google App Password. Make sure 2-Step Verification is enabled.";
-    }
-    throw new Error(safeMessage || "SMTP connection failed");
+    // Discard cached transporter so subsequent attempts pick up fresh state/connections
+    transporter = null;
+    throw new Error(formatSmtpErrorMessage(error) || "SMTP connection failed");
   }
 }
 
@@ -212,5 +229,7 @@ module.exports = {
   sendEmail,
   verifyEmailConnection,
   sendOTPEmail,
-  testEmailConfig
+  testEmailConfig,
+  isSmtpAuthOrConfigError,
+  formatSmtpErrorMessage
 };

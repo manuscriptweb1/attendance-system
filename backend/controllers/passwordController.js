@@ -776,11 +776,76 @@ const resendOTP = async (req, res) => {
   }
 };
 
+// FEATURE 4: FORGOT APP LOCK PIN (Authenticated Mobile Employee)
+const requestPinReset = async (req, res) => {
+  try {
+    const employeeId = req.user?.employee_id || req.body?.employee_id;
+    if (!employeeId) {
+      return res.status(400).json({ success: false, message: 'Employee ID is required.' });
+    }
+    const empRes = await pool.query(
+      'SELECT employee_id, name, email, status FROM employees WHERE employee_id = $1 LIMIT 1',
+      [employeeId]
+    );
+    if (empRes.rows.length === 0 || empRes.rows[0].status !== 'Active') {
+      return res.status(404).json({ success: false, message: 'Active employee not found.' });
+    }
+    const emp = empRes.rows[0];
+    const otpResult = await createOTP(emp.employee_id, 'pin_reset');
+    if (!otpResult.success) {
+      return res.status(500).json({ success: false, message: 'Failed to generate OTP.' });
+    }
+    const emailResult = await sendOTPEmail(
+      emp.email,
+      emp.name,
+      otpResult.otp,
+      otpResult.expiryMinutes,
+      'pin_reset'
+    );
+    if (!emailResult.success) {
+      return res.status(500).json({ success: false, message: 'Failed to send OTP email.' });
+    }
+    return res.json({
+      success: true,
+      message: `OTP sent to ${maskEmail(emp.email)}`,
+      maskedEmail: maskEmail(emp.email),
+      expiresInMinutes: otpResult.expiryMinutes,
+    });
+  } catch (error) {
+    console.error('Request PIN reset error:', error);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
+const verifyPinReset = async (req, res) => {
+  try {
+    const employeeId = req.user?.employee_id || req.body?.employee_id;
+    const { otp } = req.body || {};
+    if (!employeeId || !otp) {
+      return res.status(400).json({ success: false, message: 'Employee ID and OTP are required.' });
+    }
+    const verifyRes = await verifyOTPCode(employeeId, String(otp).trim(), 'pin_reset');
+    if (!verifyRes.valid) {
+      return res.status(400).json({ success: false, message: verifyRes.message || 'Invalid or expired OTP.' });
+    }
+    await pool.query(
+      `UPDATE app_pin_lockouts SET failed_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE employee_id = $1`,
+      [employeeId]
+    ).catch(() => {});
+    return res.json({ success: true, message: 'OTP verified. You can now set a new App Lock PIN.' });
+  } catch (error) {
+    console.error('Verify PIN reset error:', error);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
 module.exports = {
   requestPasswordChange,
   completePasswordChange,
   requestPasswordReset,
   verifyResetOTP,
   resetPassword,
-  resendOTP
+  resendOTP,
+  requestPinReset,
+  verifyPinReset
 };

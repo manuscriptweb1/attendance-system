@@ -39,6 +39,8 @@ const relievingLetterRoutes = require('./routes/relievingLetterRoutes');
 const paidLeaveRoutes = require('./routes/paidLeaveRoutes');
 const aiSettingsRoutes = require('./routes/aiSettingsRoutes');
 const scanAttendanceRoutes = require('./routes/scanAttendanceRoutes');
+const mobileRoutes = require('./routes/mobileRoutes');
+const profileUpdateRequestRoutes = require('./routes/profileUpdateRequestRoutes');
 
 // Import cron jobs
 const { createDailyAbsentRecords } = require('./jobs/createDailyAbsentRecords');
@@ -92,7 +94,9 @@ app.use(cors({
     'X-Desktop-Hostname',
     'X-Desktop-Platform',
     'X-Electron-App-Version',
-    'X-Kiosk-Key'
+    'X-Kiosk-Key',
+    'X-App-Platform',
+    'X-Mobile-Device-Id'
   ]
 }));
 
@@ -143,6 +147,13 @@ app.use('/api/relieving-letters', relievingLetterRoutes);
 app.use('/api/paid-leaves', paidLeaveRoutes);
 app.use('/api/ai-settings', aiSettingsRoutes);
 app.use('/api/smart-attendance', scanAttendanceRoutes);
+app.use('/api/mobile', mobileRoutes);
+app.use('/api/profile-update-requests', profileUpdateRequestRoutes);
+
+// Fast ping endpoint for mobile cold-start wakeup & connectivity probe
+app.get('/api/ping', (req, res) => {
+  res.json({ ok: true, timestamp: new Date().toISOString() });
+});
 
 // Health check
 app.get('/api/health', async (req, res) => {

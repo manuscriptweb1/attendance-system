@@ -181,4 +181,11 @@ const requireHrOrPermission = (pageKey, action) => {
   };
 };
 
-module.exports = { verifyToken, isAdmin, isEmployee, requirePermission, isHr, isHrRole, requireHrOrPermission };
+// HR Scanner accounts OR any Admin / Super Admin
+const isAdminOrHr = async (req, res, next) => {
+  if (req.user?.emergency_admin === true) return next();
+  if (isHrRole(req.user)) return isHr(req, res, next);
+  return isAdmin(req, res, next);
+};
+
+module.exports = { verifyToken, isAdmin, isEmployee, requirePermission, isHr, isHrRole, requireHrOrPermission, isAdminOrHr };

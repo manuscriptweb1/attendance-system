@@ -95,6 +95,23 @@ CREATE TABLE IF NOT EXISTS profile_update_request_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_prof_req_logs_req ON profile_update_request_logs(request_id, created_at DESC);
+
+-- 7. Company Announcements Table (Admin & HR -> Mobile Dashboard & Push)
+CREATE TABLE IF NOT EXISTS announcements (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  message TEXT NOT NULL,
+  category VARCHAR(40) DEFAULT 'General',
+  announcement_date DATE DEFAULT CURRENT_DATE,
+  expires_at DATE,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_by_id INTEGER,
+  created_by_name VARCHAR(150),
+  created_by_role VARCHAR(40),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_announcements_active_date ON announcements(is_active, announcement_date DESC);
 `;
 
 async function runMigration() {

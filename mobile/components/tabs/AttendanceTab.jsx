@@ -16,13 +16,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import useResponsive from '../../utils/responsive';
 import { getCachedData, setCachedData } from '../../utils/cache';
-import Card from '../../components/ui/Card';
-import StatusBadge from '../../components/ui/StatusBadge';
-import Button from '../../components/ui/Button';
-import Skeleton from '../../components/ui/Skeleton';
+import Card from '../ui/Card';
+import StatusBadge from '../ui/StatusBadge';
+import Button from '../ui/Button';
+import Skeleton from '../ui/Skeleton';
 import { formatDate, toYMD } from '../../utils/dateUtils';
-import { format24To12Hour, formatHoursMinutes, formatDecimalHoursToHrMin } from '../../utils/formatTime';
+import { format24To12Hour, formatDecimalHoursToHrMin } from '../../utils/formatTime';
 
+const FILTERS = ['All', 'Present', 'Late', 'Half Day', 'Absent', 'WFH'];
 const DAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function AttendanceScreen({ isActive = false, attendanceSyncEvent = null }) {
@@ -32,90 +33,54 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
   const { horizontalPadding, containerStyle } = useResponsive();
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
-  const fetchInFlightKeyRef = useRef(null);
-  const lastFetchedMetaRef = useRef({ key: '', at: 0 });
-  const attendanceSyncEventRef = useRef(attendanceSyncEvent);
-  attendanceSyncEventRef.current = attendanceSyncEvent;
 
   const [records, setRecords] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [permissions, setPermissions] = useState([]);
-  const [paidLeaves, setPaidLeaves] = useState([]);
-  const [joiningDate, setJoiningDate] = useState(user?.joining_date || null);
-  const [serverTodayYmd, setServerTodayYmd] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [viewMode, setViewMode] = useState('timeline');
   const [selectedDayInfo, setSelectedDayInfo] = useState(null);
-  const [loadedPeriodKey, setLoadedPeriodKey] = useState(null);
   const [loadError, setLoadError] = useState(false);
 
   const cacheKey = `attendance_${selectedYear}_${selectedMonth}`;
-  const activeCacheKeyRef = useRef(cacheKey);
-  activeCacheKeyRef.current = cacheKey;
-  const loadedPeriodKeyRef = useRef(null);
-  loadedPeriodKeyRef.current = loadedPeriodKey;
 
-  const mergeSyncedRecord = (list, syncedRec, year, month) => {
-    if (!syncedRec?.attendance_date) return list;
-    const syncedYmd = toYMD(syncedRec.attendance_date);
-    const prefix = `${year}-${String(month).padStart(2, '0')}`;
-    if (!syncedYmd || !syncedYmd.startsWith(prefix)) return list;
-    const idx = list.findIndex((r) => toYMD(r.attendance_date) === syncedYmd);
-    return idx >= 0
-      ? list.map((r, i) => (i === idx ? { ...r, ...syncedRec } : r))
-      : [...list, syncedRec];
+  const fetchAttendance = async ({ silent = false } = {}) => {
+    try {
+      if (!silent) setLoading(true);
+      setLoadError(false);
+      const res = await getMonthlyAttendance({ month: selectedMonth, year: selectedYear });
+      if (res.data?.success) {
+        const recs = res.data.attendance || res.data.records || [];
+        const hols = res.data.holidays || [];
+        const perms = res.data.permissions || [];
+        setRecords(recs);
+        setHolidays(hols);
+        setPermissions(perms);
+        setCachedData(user, cacheKey, { records: recs, holidays: hols, permissions: perms }).catch(() => {});
+      }
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     let active = true;
-    const targetYear = selectedYear;
-    const targetMonth = selectedMonth;
-    const targetKey = `attendance_${targetYear}_${targetMonth}`;
-
-    setLoading(true);
-    setLoadError(false);
-
     (async () => {
-      const cached = await getCachedData(user, targetKey);
-      const hasValidCache = Boolean(
-        cached && Array.isArray(cached.attendance) && cached.todayDate
-      );
-      if (active && hasValidCache) {
-        const initialRecords = mergeSyncedRecord(
-          cached.attendance || [],
-          attendanceSyncEventRef.current?.record,
-          targetYear,
-          targetMonth
-        );
-        setRecords(initialRecords);
+      const cached = await getCachedData(user, cacheKey).catch(() => null);
+      if (active && cached) {
+        setRecords(cached.records || []);
         setHolidays(cached.holidays || []);
         setPermissions(cached.permissions || []);
-        setPaidLeaves(cached.paidLeaves || []);
-        if (cached.joiningDate) setJoiningDate(cached.joiningDate);
-        if (cached.todayDate) setServerTodayYmd(cached.todayDate);
-        loadedPeriodKeyRef.current = targetKey;
-        setLoadedPeriodKey(targetKey);
-        setLoadError(false);
         setLoading(false);
-        fetchAttendance({
-          silent: true,
-          targetYear,
-          targetMonth,
-          targetCacheKey: targetKey,
-        });
-      } else if (active) {
-        setRecords([]);
-        setHolidays([]);
-        setPermissions([]);
-        setPaidLeaves([]);
-        fetchAttendance({
-          silent: false,
-          targetYear,
-          targetMonth,
-          targetCacheKey: targetKey,
-        });
+      }
+      if (active) {
+        fetchAttendance({ silent: Boolean(cached) });
       }
     })();
     return () => {
@@ -123,1111 +88,601 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
     };
   }, [selectedMonth, selectedYear]);
 
+  // Sync live check-in/out from HomeTab
   useEffect(() => {
-    if (!attendanceSyncEvent?.version) return;
-    const markedRec = attendanceSyncEvent.record;
-    if (!markedRec || !markedRec.attendance_date) {
-      lastFetchedMetaRef.current = { key: '', at: 0 };
-      if (isActiveRef.current && loadedPeriodKeyRef.current === cacheKey) {
-        fetchAttendance({ silent: true, force: true });
-      }
-      return;
+    if (!attendanceSyncEvent?.record) return;
+    const rec = attendanceSyncEvent.record;
+    const recYmd = toYMD(rec.attendance_date);
+    if (!recYmd) return;
+    const [y, m] = recYmd.split('-').map(Number);
+    if (y === selectedYear && m === selectedMonth) {
+      setRecords((prev) => {
+        const idx = prev.findIndex((r) => toYMD(r.attendance_date) === recYmd);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...rec };
+          return next;
+        }
+        return [rec, ...prev];
+      });
     }
+  }, [attendanceSyncEvent, selectedMonth, selectedYear]);
 
-    const markedYmd = toYMD(markedRec.attendance_date);
-    const currentPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
-    if (!markedYmd || !markedYmd.startsWith(currentPrefix)) {
-      return;
-    }
-
-    // Wait until the full month is loaded before mutating records/cache;
-    // otherwise initial attendanceSyncEvent on mount would overwrite cache with 1 day and cause A/A/A.
-    if (loadedPeriodKeyRef.current !== cacheKey) {
-      return;
-    }
-
-    setRecords((prev) => {
-      const nextRecords = mergeSyncedRecord(prev, markedRec, selectedYear, selectedMonth);
-
-      setCachedData(user, cacheKey, {
-        attendance: nextRecords,
-        holidays,
-        permissions,
-        paidLeaves,
-        joiningDate,
-        todayDate: serverTodayYmd || markedYmd,
-      }).catch(() => {});
-
-      return nextRecords;
-    });
-    lastFetchedMetaRef.current = { key: cacheKey, at: Date.now() };
-  }, [attendanceSyncEvent?.version]);
-
-  useEffect(() => {
-    if (!isActive) return;
-    if (loadedPeriodKeyRef.current !== cacheKey) return;
-    const isSamePeriod = lastFetchedMetaRef.current.key === cacheKey;
-    if (isSamePeriod && Date.now() - lastFetchedMetaRef.current.at < 15000) return;
-    fetchAttendance({ silent: true });
-  }, [isActive, cacheKey]);
-
-  const fetchAttendance = async ({
-    silent = false,
-    force = false,
-    targetYear = selectedYear,
-    targetMonth = selectedMonth,
-    targetCacheKey = cacheKey,
-  } = {}) => {
-    const reqKey = `${targetYear}-${targetMonth}`;
-    if (fetchInFlightKeyRef.current === reqKey && !force) return;
-    if (
-      !force &&
-      loadedPeriodKeyRef.current === targetCacheKey &&
-      lastFetchedMetaRef.current.key === targetCacheKey &&
-      Date.now() - lastFetchedMetaRef.current.at < 15000
-    ) {
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-    fetchInFlightKeyRef.current = reqKey;
-    try {
-      if (!silent) {
-        setLoading(true);
-        setLoadError(false);
-      }
-      const res = await getMonthlyAttendance({ month: targetMonth, year: targetYear });
-      if (activeCacheKeyRef.current !== targetCacheKey) return;
-
-      if (res.data?.success) {
-        const mergedAttendance = mergeSyncedRecord(
-          res.data.attendance || [],
-          attendanceSyncEventRef.current?.record,
-          targetYear,
-          targetMonth
-        );
-        const nextData = {
-          attendance: mergedAttendance,
-          holidays: res.data.holidays || [],
-          permissions: res.data.permissions || [],
-          paidLeaves: res.data.paidLeaves || [],
-          joiningDate: res.data.joiningDate || user?.joining_date || null,
-          todayDate: res.data.todayDate || null,
-        };
-        setRecords(nextData.attendance);
-        setHolidays(nextData.holidays);
-        setPermissions(nextData.permissions);
-        setPaidLeaves(nextData.paidLeaves);
-        setJoiningDate(nextData.joiningDate);
-        setServerTodayYmd(nextData.todayDate);
-        loadedPeriodKeyRef.current = targetCacheKey;
-        setLoadedPeriodKey(targetCacheKey);
-        setLoadError(false);
-        lastFetchedMetaRef.current = { key: targetCacheKey, at: Date.now() };
-        setCachedData(user, targetCacheKey, nextData).catch(() => {});
-      } else if (Array.isArray(res.data)) {
-        setRecords(res.data);
-        setHolidays([]);
-        setPermissions([]);
-        setPaidLeaves([]);
-        loadedPeriodKeyRef.current = targetCacheKey;
-        setLoadedPeriodKey(targetCacheKey);
-        setLoadError(false);
-        lastFetchedMetaRef.current = { key: targetCacheKey, at: Date.now() };
-      } else if (loadedPeriodKeyRef.current !== targetCacheKey) {
-        setLoadError(true);
-      }
-    } catch (e) {
-      if (
-        activeCacheKeyRef.current === targetCacheKey &&
-        loadedPeriodKeyRef.current !== targetCacheKey
-      ) {
-        setLoadError(true);
-      }
-    } finally {
-      if (fetchInFlightKeyRef.current === reqKey) {
-        fetchInFlightKeyRef.current = null;
-      }
-      if (activeCacheKeyRef.current === targetCacheKey) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  };
-
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    setLoadError(false);
-    fetchAttendance({ silent: true, force: true });
+    await fetchAttendance({ silent: true });
+    setRefreshing(false);
   };
 
-  const handlePrevMonth = () => {
-    setLoading(true);
-    setLoadError(false);
-    if (selectedMonth === 1) {
-      setSelectedMonth(12);
-      setSelectedYear(selectedYear - 1);
-    } else {
-      setSelectedMonth(selectedMonth - 1);
+  const changeMonth = (delta) => {
+    let m = selectedMonth + delta;
+    let y = selectedYear;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    } else if (m > 12) {
+      m = 1;
+      y += 1;
     }
+    setSelectedMonth(m);
+    setSelectedYear(y);
   };
 
-  const handleNextMonth = () => {
-    setLoading(true);
-    setLoadError(false);
-    if (selectedMonth === 12) {
-      setSelectedMonth(1);
-      setSelectedYear(selectedYear + 1);
-    } else {
-      setSelectedMonth(selectedMonth + 1);
-    }
-  };
-
-  const todayYmd = serverTodayYmd || toYMD(new Date());
-  const joiningYmd = useMemo(() => toYMD(joiningDate || user?.joining_date), [joiningDate, user?.joining_date]);
-
-  // Build lookup maps by YYYY-MM-DD
-  const recordMap = useMemo(() => {
-    const map = {};
-    records.forEach((r) => {
-      const ymd = toYMD(r.attendance_date);
-      if (ymd) map[ymd] = r;
-    });
-    return map;
-  }, [records]);
+  const monthLabel = useMemo(() => {
+    const dt = new Date(selectedYear, selectedMonth - 1, 1);
+    return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }, [selectedMonth, selectedYear]);
 
   const holidayMap = useMemo(() => {
     const map = {};
-    holidays.forEach((h) => {
+    (holidays || []).forEach((h) => {
       const ymd = toYMD(h.holiday_date || h.date);
       if (ymd) map[ymd] = h;
     });
     return map;
   }, [holidays]);
 
-  const permissionMap = useMemo(() => {
+  const permMap = useMemo(() => {
     const map = {};
-    permissions.forEach((p) => {
-      const ymd = toYMD(p.permission_date);
+    (permissions || []).forEach((p) => {
+      const ymd = toYMD(p.permission_date || p.date);
       if (ymd) {
-        if (!map[ymd]) map[ymd] = [];
-        map[ymd].push(p);
+        map[ymd] = map[ymd] ? [...map[ymd], p] : [p];
       }
     });
     return map;
   }, [permissions]);
 
-  const paidLeaveMap = useMemo(() => {
+  const recordMap = useMemo(() => {
     const map = {};
-    paidLeaves.forEach((pl) => {
-      const ymd = toYMD(pl.leave_date);
-      if (ymd) map[ymd] = pl;
+    (records || []).forEach((r) => {
+      const ymd = toYMD(r.attendance_date);
+      if (ymd) map[ymd] = r;
     });
     return map;
-  }, [paidLeaves]);
+  }, [records]);
 
-  // Matrix Code & Style Resolver
-  const resolveCellMeta = (ymd, dayOfWeek) => {
-    const isFuture = ymd > todayYmd;
-    const hol = holidayMap[ymd] || null;
-    const rec = recordMap[ymd] || null;
-    const dayPerms = permissionMap[ymd] || [];
-    const pl = paidLeaveMap[ymd] || null;
-
-    if (isFuture) {
-      if (hol) {
-        const isGov = String(hol.holiday_type || '').toLowerCase().includes('government');
-        return {
-          code: isGov ? 'GH' : 'OH',
-          statusLabel: isGov ? 'Government Holiday' : 'Office Holiday',
-          bg: isGov ? colors.purpleBg : colors.primaryBlueLight,
-          border: isGov ? colors.purpleBorder : colors.primaryBlueBorder,
-          text: isGov ? colors.purple : colors.primaryBlue,
-          rec: null,
-          hol,
-          dayPerms,
-          pl,
-          isFuture: true,
-        };
-      }
-      if (dayOfWeek === 0) {
-        return {
-          code: 'S',
-          statusLabel: 'Sunday',
-          bg: colors.sundayBg,
-          border: colors.sundayBorder,
-          text: colors.sunday,
-          rec: null,
-          hol: null,
-          dayPerms,
-          pl: null,
-          isFuture: true,
-        };
-      }
-      return {
-        code: '-',
-        statusLabel: 'Upcoming',
-        bg: colors.card,
-        border: colors.borderSubtle,
-        text: colors.textMuted,
-        rec: null,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: true,
-      };
-    }
-
-    if (hol) {
-      const isGov = String(hol.holiday_type || '').toLowerCase().includes('government');
-      return {
-        code: isGov ? 'GH' : 'OH',
-        statusLabel: isGov ? 'Government Holiday' : 'Office Holiday',
-        bg: isGov ? colors.purpleBg : colors.primaryBlueLight,
-        border: isGov ? colors.purpleBorder : colors.primaryBlueBorder,
-        text: isGov ? colors.purple : colors.primaryBlue,
-        rec,
-        hol,
-        dayPerms,
-        pl,
-        isFuture: false,
-      };
-    }
-
-    if (dayOfWeek === 0) {
-      return {
-        code: 'S',
-        statusLabel: 'Sunday',
-        bg: colors.sundayBg,
-        border: colors.sundayBorder,
-        text: colors.sunday,
-        rec,
-        hol: null,
-        dayPerms,
-        pl,
-        isFuture: false,
-      };
-    }
-
-    const st = String(rec?.attendance_status || '').toLowerCase().trim();
-    const hasWorked = Boolean(
-      rec && (
-        rec.login_time ||
-        ['present', 'on time', 'late', 'late check-in', 'work from home', 'wfh', 'early checkout', 'half day'].includes(st)
-      )
-    );
-
-    if (joiningYmd && ymd < joiningYmd && !hasWorked) {
-      return {
-        code: '—',
-        statusLabel: 'Before Joining',
-        bg: colors.card,
-        border: colors.borderSubtle,
-        text: colors.textMuted,
-        rec: null,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: false,
-        isPreJoining: true,
-      };
-    }
-
-    if (pl || st.includes('paid leave') || rec?.validation_method === 'Paid Leave') {
-      return {
-        code: 'PL',
-        statusLabel: 'Paid Leave',
-        bg: colors.tealBg,
-        border: colors.tealBorder,
-        text: colors.teal,
-        rec,
-        hol: null,
-        dayPerms,
-        pl,
-        isFuture: false,
-      };
-    }
-    if (st === 'half day') {
-      return {
-        code: 'HD',
-        statusLabel: 'Half Day',
-        bg: colors.goldBg,
-        border: colors.goldBorder,
-        text: colors.gold,
-        rec,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: false,
-      };
-    }
-    if (st === 'late' || st === 'late check-in') {
-      return {
-        code: 'L',
-        statusLabel: rec?.attendance_status || 'Late',
-        bg: colors.orangeBg,
-        border: colors.orangeBorder,
-        text: colors.orange,
-        rec,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: false,
-      };
-    }
-    if (
-      st === 'present' ||
-      st === 'on time' ||
-      st === 'work from home' ||
-      st === 'wfh' ||
-      st === 'early checkout' ||
-      rec?.login_time
-    ) {
-      return {
-        code: 'P',
-        statusLabel: (st === 'work from home' || st === 'wfh') ? 'Present' : (rec?.attendance_status || 'Present'),
-        bg: colors.successBg,
-        border: colors.successBorder,
-        text: colors.success,
-        rec,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: false,
-      };
-    }
-    if (ymd === todayYmd && (!rec || !st || st === 'not mention')) {
-      return {
-        code: '•',
-        statusLabel: 'Not Mention',
-        bg: colors.card,
-        border: colors.primaryBlueBorder,
-        text: colors.slate,
-        rec,
-        hol: null,
-        dayPerms,
-        pl: null,
-        isFuture: false,
-        isDashed: true,
-      };
-    }
-
-    return {
-      code: 'A',
-      statusLabel: 'Absent',
-      bg: colors.dangerBg,
-      border: colors.dangerBorder,
-      text: colors.danger,
-      rec,
-      hol: null,
-      dayPerms,
-      pl: null,
-      isFuture: false,
-    };
-  };
-
-  // Build calendar cells (Monday-first grid: Mon..Sun)
   const calendarCells = useMemo(() => {
-    const rawFirstDay = new Date(selectedYear, selectedMonth - 1, 1).getDay(); // 0=Sun..6=Sat
-    const leadingEmptyDays = (rawFirstDay + 6) % 7; // Mon=0..Sun=6
     const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
-    const totalCells = Math.ceil((leadingEmptyDays + daysInMonth) / 7) * 7;
+    const firstDow = new Date(selectedYear, selectedMonth - 1, 1).getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = (firstDow + 6) % 7; // Mon=0..Sun=6
     const cells = [];
-
-    for (let i = 0; i < totalCells; i++) {
-      const dayNum = i - leadingEmptyDays + 1;
-      if (dayNum < 1 || dayNum > daysInMonth) {
-        cells.push({ empty: true, key: `empty-${i}` });
-      } else {
-        const ymd = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-        const dayOfWeek = (i + 1) % 7; // 0=Sun (col 6), 1=Mon (col 0)..6=Sat (col 5)
-        const meta = resolveCellMeta(ymd, dayOfWeek);
-        cells.push({
-          empty: false,
-          key: ymd,
-          dayNum,
-          ymd,
-          isToday: ymd === todayYmd,
-          ...meta,
-        });
-      }
+    for (let i = 0; i < leadingBlanks; i += 1) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const ymd = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({ day: d, ymd, record: recordMap[ymd] || null, holiday: holidayMap[ymd] || null });
     }
     return cells;
-  }, [selectedYear, selectedMonth, recordMap, holidayMap, permissionMap, paidLeaveMap, joiningYmd, todayYmd, colors]);
+  }, [selectedYear, selectedMonth, recordMap, holidayMap]);
 
-  // Compute Present, Absent, Late, Half Day counts matching Dashboard
-  const summaryStats = useMemo(() => {
+  // Compute summary stats
+  const stats = useMemo(() => {
     let present = 0;
-    let absent = 0;
-    let late = 0;
     let halfDay = 0;
-    calendarCells.forEach((cell) => {
-      if (cell.empty || cell.isFuture || cell.isPreJoining) return;
-      if (cell.code === 'P') present++;
-      else if (cell.code === 'L') late++;
-      else if (cell.code === 'HD') halfDay++;
-      else if (cell.code === 'A') absent++;
+    let absent = 0;
+    let totalHours = 0;
+    (records || []).forEach((r) => {
+      const st = String(r.attendance_status || '').toLowerCase();
+      if (st === 'present' || st === 'late' || st === 'wfh') present += 1;
+      else if (st === 'half day' || st === 'half_day') halfDay += 1;
+      else if (st === 'absent') absent += 1;
+      if (r.total_working_hours) totalHours += Number(r.total_working_hours) || 0;
     });
-    return { present, absent, late, halfDay };
-  }, [calendarCells]);
+    return { present, halfDay, absent, totalHours };
+  }, [records]);
 
-  const monthName = new Date(selectedYear, selectedMonth - 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const sortedTimeline = useMemo(() => {
+    const list = [...(records || [])].sort((a, b) => {
+      const da = toYMD(a.attendance_date) || '';
+      const db = toYMD(b.attendance_date) || '';
+      return db.localeCompare(da);
+    });
+    if (activeFilter === 'All') return list;
+    return list.filter((r) => {
+      const st = String(r.attendance_status || '').toLowerCase();
+      if (activeFilter === 'WFH') return Boolean(r.is_wfh) || st === 'wfh';
+      if (activeFilter === 'Half Day') return st === 'half day' || st === 'half_day';
+      return st === activeFilter.toLowerCase();
+    });
+  }, [records, activeFilter]);
 
-  const totalPermMinsForSelected = (selectedDayInfo?.dayPerms || []).reduce(
-    (sum, p) => sum + Number(p.duration_minutes || 0),
-    0
-  );
-
-  const isCalendarLoading =
-    loading || refreshing || (loadedPeriodKey !== cacheKey && !loadError);
+  const formatTimeDisplay = (val) => {
+    if (!val) return '--:--';
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+    return format24To12Hour(String(val)) || String(val);
+  };
 
   return (
-          <ScrollView
-        style={[styles.container, { backgroundColor: colors.background }]}
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScrollView
         contentContainerStyle={[
           styles.content,
-          containerStyle,
           { paddingHorizontal: horizontalPadding },
+          containerStyle,
         ]}
         refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primaryBlue} />
-      }
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Month Navigator Header */}
-      <View style={styles.navRow}>
-        <TouchableOpacity
-          onPress={handlePrevMonth}
-          style={[styles.navBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.primaryBlue]}
+            tintColor={colors.primaryBlue}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Month Switcher + View Toggle */}
+        <Card style={styles.monthCard}>
+          <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.navBtn}>
+            <Feather name="chevron-left" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.monthCenter}>
+            <Feather name="calendar" size={15} color={colors.primaryBlue} />
+            <Text style={[styles.monthText, { color: colors.textPrimary }]}>{monthLabel}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <TouchableOpacity
+              onPress={() => setViewMode((m) => (m === 'timeline' ? 'calendar' : 'timeline'))}
+              style={[
+                styles.viewToggleBtn,
+                {
+                  backgroundColor: viewMode === 'calendar' ? colors.primaryBlueLight : colors.surfaceSubtle,
+                  borderColor: viewMode === 'calendar' ? colors.primaryBlue : colors.borderSubtle,
+                },
+              ]}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Feather
+                name={viewMode === 'timeline' ? 'grid' : 'list'}
+                size={15}
+                color={viewMode === 'calendar' ? colors.primaryBlue : colors.textSecondary}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => changeMonth(1)} style={styles.navBtn}>
+              <Feather name="chevron-right" size={20} color={colors.textPrimary} />
+            </TouchableOpacity>
+          </View>
+        </Card>
+
+        {/* Compact Summary KPI Strip */}
+        <View style={styles.kpiRow}>
+          <View style={[styles.kpiPill, { backgroundColor: colors.successBg, borderColor: colors.border }]}>
+            <Text style={[styles.kpiVal, { color: colors.success }]}>{stats.present}</Text>
+            <Text style={[styles.kpiLbl, { color: colors.textSecondary }]}>Present</Text>
+          </View>
+          <View style={[styles.kpiPill, { backgroundColor: colors.goldBg, borderColor: colors.border }]}>
+            <Text style={[styles.kpiVal, { color: colors.gold }]}>{stats.halfDay}</Text>
+            <Text style={[styles.kpiLbl, { color: colors.textSecondary }]}>Half Day</Text>
+          </View>
+          <View style={[styles.kpiPill, { backgroundColor: colors.dangerBg, borderColor: colors.border }]}>
+            <Text style={[styles.kpiVal, { color: colors.danger }]}>{stats.absent}</Text>
+            <Text style={[styles.kpiLbl, { color: colors.textSecondary }]}>Absent</Text>
+          </View>
+          <View style={[styles.kpiPill, { backgroundColor: colors.primaryBlueLight, borderColor: colors.border }]}>
+            <Text style={[styles.kpiVal, { color: colors.primaryBlue }]}>
+              {formatDecimalHoursToHrMin(stats.totalHours)}
+            </Text>
+            <Text style={[styles.kpiLbl, { color: colors.textSecondary }]}>Hours</Text>
+          </View>
+        </View>
+
+        {/* Compact Calendar Grid (when toggled) */}
+        {viewMode === 'calendar' ? (
+          <Card style={styles.calCard}>
+            <View style={styles.calHeaderRow}>
+              {DAY_HEADERS.map((dh) => (
+                <Text key={dh} style={[styles.calHeaderTxt, { color: colors.textMuted }]}>
+                  {dh}
+                </Text>
+              ))}
+            </View>
+            <View style={styles.calGrid}>
+              {calendarCells.map((cell, i) => {
+                if (!cell) return <View key={`blank-${i}`} style={styles.calCell} />;
+                const st = String(cell.record?.attendance_status || '').toLowerCase();
+                let dotColor = null;
+                if (cell.holiday) dotColor = colors.purple;
+                else if (cell.record?.is_wfh || st === 'wfh') dotColor = colors.teal;
+                else if (st === 'present') dotColor = colors.success;
+                else if (st === 'late') dotColor = colors.orange;
+                else if (st === 'half day' || st === 'half_day') dotColor = colors.gold;
+                else if (st === 'absent') dotColor = colors.danger;
+
+                return (
+                  <TouchableOpacity
+                    key={cell.ymd}
+                    style={[
+                      styles.calCell,
+                      {
+                        backgroundColor: dotColor ? colors.surfaceSubtle : 'transparent',
+                        borderColor: dotColor ? colors.borderSubtle : 'transparent',
+                      },
+                    ]}
+                    disabled={!cell.record && !cell.holiday}
+                    onPress={() =>
+                      setSelectedDayInfo({
+                        record: cell.record || { attendance_status: cell.holiday?.holiday_title || 'Holiday' },
+                        holiday: cell.holiday,
+                        permissions: permMap[cell.ymd] || [],
+                        ymd: cell.ymd,
+                      })
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.calDayTxt,
+                        { color: cell.record || cell.holiday ? colors.textPrimary : colors.textMuted },
+                      ]}
+                    >
+                      {cell.day}
+                    </Text>
+                    {dotColor ? <View style={[styles.calDot, { backgroundColor: dotColor }]} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </Card>
+        ) : null}
+
+        {/* Filter Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
         >
-          <Feather name="chevron-left" size={18} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={[styles.monthTitle, { color: colors.textPrimary }]}>{monthName}</Text>
-        <TouchableOpacity
-          onPress={handleNextMonth}
-          style={[styles.navBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <Feather name="chevron-right" size={18} color={colors.textPrimary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* KPI Strip: Present, Absent, Late, Half Day */}
-      <View style={styles.summaryRow}>
-        <View style={[styles.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.summaryLabel, { color: colors.textSecondary }]} numberOfLines={1}>Present</Text>
-          {isCalendarLoading ? (
-            <Skeleton width={24} height={22} borderRadius={6} style={{ marginTop: 4 }} />
-          ) : (
-            <Text style={[styles.summaryVal, { color: colors.success }]}>
-              {loadError && loadedPeriodKey !== cacheKey ? '—' : summaryStats.present}
-            </Text>
-          )}
-        </View>
-        <View style={[styles.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.summaryLabel, { color: colors.textSecondary }]} numberOfLines={1}>Absent</Text>
-          {isCalendarLoading ? (
-            <Skeleton width={24} height={22} borderRadius={6} style={{ marginTop: 4 }} />
-          ) : (
-            <Text style={[styles.summaryVal, { color: colors.danger }]}>
-              {loadError && loadedPeriodKey !== cacheKey ? '—' : summaryStats.absent}
-            </Text>
-          )}
-        </View>
-        <View style={[styles.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.summaryLabel, { color: colors.textSecondary }]} numberOfLines={1}>Late</Text>
-          {isCalendarLoading ? (
-            <Skeleton width={24} height={22} borderRadius={6} style={{ marginTop: 4 }} />
-          ) : (
-            <Text style={[styles.summaryVal, { color: colors.orange }]}>
-              {loadError && loadedPeriodKey !== cacheKey ? '—' : summaryStats.late}
-            </Text>
-          )}
-        </View>
-        <View style={[styles.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.summaryLabel, { color: colors.textSecondary }]} numberOfLines={1}>Half Day</Text>
-          {isCalendarLoading ? (
-            <Skeleton width={24} height={22} borderRadius={6} style={{ marginTop: 4 }} />
-          ) : (
-            <Text style={[styles.summaryVal, { color: colors.gold }]}>
-              {loadError && loadedPeriodKey !== cacheKey ? '—' : summaryStats.halfDay}
-            </Text>
-          )}
-        </View>
-      </View>
-
-      {/* Interactive Attendance Matrix Calendar */}
-      <Card style={styles.calendarCard}>
-        <View style={styles.calendarTopRow}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Attendance Calendar</Text>
-          <Text style={[styles.tapHint, { color: colors.textMuted }]}>Tap any date for full details</Text>
-        </View>
-
-        {/* Weekday Headers */}
-        <View style={styles.weekHeaderRow}>
-          {DAY_HEADERS.map((d, idx) => (
-            <View key={d} style={styles.weekHeaderCell}>
-              <Text
+          {FILTERS.map((f) => {
+            const active = activeFilter === f;
+            return (
+              <TouchableOpacity
+                key={f}
+                onPress={() => setActiveFilter(f)}
                 style={[
-                  styles.weekHeaderText,
-                  { color: idx === 6 ? colors.sunday : colors.textSecondary },
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? colors.primaryBlue : colors.card,
+                    borderColor: active ? colors.primaryBlue : colors.border,
+                  },
                 ]}
               >
-                {d}
-              </Text>
-            </View>
-          ))}
-        </View>
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: active ? '#FFFFFF' : colors.textSecondary },
+                  ]}
+                >
+                  {f}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
-        {isCalendarLoading ? (
-          <View style={styles.gridWrap}>
-            {Array.from({ length: 35 }).map((_, idx) => (
-              <View key={idx} style={styles.dayCellOuter}>
-                <Skeleton width="100%" height={52} borderRadius={8} />
-              </View>
-            ))}
+        {/* Daily Timeline Feed */}
+        {loading ? (
+          <View style={{ gap: 10 }}>
+            <Skeleton height={88} borderRadius={16} />
+            <Skeleton height={88} borderRadius={16} />
+            <Skeleton height={88} borderRadius={16} />
           </View>
-        ) : loadError && loadedPeriodKey !== cacheKey ? (
-          <View style={styles.centerContainer}>
-            <Feather name="alert-circle" size={24} color={colors.textMuted} />
-            <Text style={[styles.loadingText, { color: colors.textSecondary, marginBottom: 12 }]}>
-              Unable to load attendance calendar.
+        ) : loadError && records.length === 0 ? (
+          <Card style={styles.emptyCard}>
+            <Feather name="wifi-off" size={28} color={colors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              Unable to load attendance
             </Text>
-            <Button
-              title="Retry"
-              size="sm"
-              onPress={() => fetchAttendance({ silent: false, force: true })}
-            />
-          </View>
+            <Button title="Retry" onPress={() => fetchAttendance()} size="sm" />
+          </Card>
+        ) : sortedTimeline.length === 0 ? (
+          <Card style={styles.emptyCard}>
+            <Feather name="clock" size={28} color={colors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              No records for {activeFilter === 'All' ? monthLabel : activeFilter}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+              Daily check-in & check-out timeline cards will appear here.
+            </Text>
+          </Card>
         ) : (
-          <View style={styles.gridWrap}>
-            {calendarCells.map((cell) => {
-              if (cell.empty) {
-                return <View key={cell.key} style={styles.dayCellOuter} />;
-              }
+          <View style={styles.timelineList}>
+            {sortedTimeline.map((rec, idx) => {
+              const ymd = toYMD(rec.attendance_date);
+              const dt = ymd ? new Date(`${ymd}T00:00:00`) : new Date();
+              const dayNum = !isNaN(dt.getDate()) ? String(dt.getDate()).padStart(2, '0') : '--';
+              const weekday = !isNaN(dt.getTime())
+                ? dt.toLocaleDateString('en-US', { weekday: 'short' })
+                : '';
+              const hours = Number(rec.total_working_hours || 0);
+              const progressPct = Math.min(100, Math.round((hours / 9) * 100));
+              const hol = holidayMap[ymd];
+              const dayPerms = permMap[ymd] || [];
 
               return (
                 <TouchableOpacity
-                  key={cell.key}
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedDayInfo(cell)}
-                  style={styles.dayCellOuter}
+                  key={rec.id || ymd || idx}
+                  activeOpacity={0.82}
+                  onPress={() => setSelectedDayInfo({ record: rec, holiday: hol, permissions: dayPerms, ymd })}
                 >
-                  <View
-                    style={[
-                      styles.dayCellInner,
-                      {
-                        backgroundColor: cell.bg === 'transparent' ? colors.card : cell.bg,
-                        borderColor: cell.isToday ? colors.primaryBlue : cell.border,
-                        borderWidth: cell.isToday ? 2 : 1,
-                        borderStyle: cell.isDashed ? 'dashed' : 'solid',
-                      },
-                      cell.isFuture && cell.code === '-' && { opacity: 0.75 },
-                    ]}
-                  >
-                    <Text style={[styles.dayNumText, { color: colors.textPrimary }]}>
-                      {cell.dayNum}
-                    </Text>
-                    <View style={styles.badgeRow}>
-                      <Text style={[styles.codeBadgeText, { color: cell.text }]}>{cell.code}</Text>
+                  <Card style={styles.dayCard}>
+                    <View style={styles.dayCardTop}>
+                      {/* Date Badge */}
+                      <View
+                        style={[
+                          styles.dateBadge,
+                          { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderSubtle },
+                        ]}
+                      >
+                        <Text style={[styles.dateDayNum, { color: colors.textPrimary }]}>{dayNum}</Text>
+                        <Text style={[styles.dateWeekday, { color: colors.textSecondary }]}>{weekday}</Text>
+                      </View>
+
+                      {/* Punch Times & Tags */}
+                      <View style={styles.dayMiddle}>
+                        <View style={styles.statusRow}>
+                          <StatusBadge status={rec.attendance_status || 'Present'} size="sm" />
+                          {rec.is_wfh ? (
+                            <View style={[styles.wfhPill, { backgroundColor: colors.tealBg }]}>
+                              <Feather name="home" size={10} color={colors.teal} />
+                              <Text style={[styles.wfhText, { color: colors.teal }]}>WFH</Text>
+                            </View>
+                          ) : null}
+                          {hol ? (
+                            <View style={[styles.wfhPill, { backgroundColor: colors.purpleBg }]}>
+                              <Text style={[styles.wfhText, { color: colors.purple }]}>Holiday</Text>
+                            </View>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.punchRow}>
+                          <Feather name="log-in" size={12} color={colors.success} />
+                          <Text style={[styles.punchText, { color: colors.textPrimary }]}>
+                            {formatTimeDisplay(rec.login_time)}
+                          </Text>
+                          <Feather name="arrow-right" size={11} color={colors.textMuted} />
+                          <Feather name="log-out" size={12} color={colors.danger} />
+                          <Text style={[styles.punchText, { color: colors.textPrimary }]}>
+                            {formatTimeDisplay(rec.logout_time)}
+                          </Text>
+                        </View>
+
+                        {/* Hours Progress Bar */}
+                        <View style={[styles.progressTrack, { backgroundColor: colors.borderSubtle }]}>
+                          <View
+                            style={[
+                              styles.progressFill,
+                              {
+                                width: `${progressPct}%`,
+                                backgroundColor:
+                                  hours >= 8 ? colors.success : hours >= 4 ? colors.primaryBlue : colors.gold,
+                              },
+                            ]}
+                          />
+                        </View>
+                      </View>
+
+                      {/* Total Hours */}
+                      <View style={styles.hoursCol}>
+                        <Text style={[styles.hoursVal, { color: colors.textPrimary }]}>
+                          {hours > 0 ? formatDecimalHoursToHrMin(hours) : '--'}
+                        </Text>
+                        <Feather name="chevron-right" size={15} color={colors.textMuted} />
+                      </View>
                     </View>
-                  </View>
+                  </Card>
                 </TouchableOpacity>
               );
             })}
           </View>
         )}
+      </ScrollView>
 
-        {/* Matrix Legend (Permission shown inside date detail modal like Web Attendance Matrix) */}
-        <View style={[styles.legendContainer, { borderTopColor: colors.borderSubtle }]}>
-          {[
-            { code: 'P', label: 'Present', color: colors.success, bg: colors.successBg },
-            { code: 'L', label: 'Late', color: colors.orange, bg: colors.orangeBg },
-            { code: 'A', label: 'Absent', color: colors.danger, bg: colors.dangerBg },
-            { code: 'HD', label: 'Half Day', color: colors.gold, bg: colors.goldBg },
-            { code: 'PL', label: 'Paid Leave', color: colors.teal, bg: colors.tealBg },
-            { code: 'S', label: 'Sunday', color: colors.sunday, bg: colors.sundayBg },
-            { code: 'OH', label: 'Office Holiday', color: colors.primaryBlue, bg: colors.primaryBlueLight },
-            { code: 'GH', label: 'Govt Holiday', color: colors.purple, bg: colors.purpleBg },
-          ].map((lg) => (
-            <View key={lg.code} style={styles.legendItem}>
-              <View style={[styles.legendBadge, { backgroundColor: lg.bg }]}>
-                <Text style={[styles.legendCode, { color: lg.color }]}>{lg.code}</Text>
-              </View>
-              <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>{lg.label}</Text>
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      {/* Date Details Modal (Same as Report Attendance Matrix Popover) */}
+      {/* Day Detail Modal */}
       <Modal
-        visible={!!selectedDayInfo}
+        visible={Boolean(selectedDayInfo)}
         transparent
-        statusBarTranslucent
         animationType="fade"
         onRequestClose={() => setSelectedDayInfo(null)}
       >
         <TouchableWithoutFeedback onPress={() => setSelectedDayInfo(null)}>
-          <View style={[styles.modalOverlay, { backgroundColor: colors.overlay, paddingTop: Math.max(insets.top + 12, 24) }]}>
-            <TouchableWithoutFeedback onPress={() => {}}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
               <View
                 style={[
-                  styles.detailDialog,
-                  { backgroundColor: colors.card, borderColor: colors.border },
+                  styles.modalBox,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    paddingBottom: Math.max(20, insets.bottom + 12),
+                  },
                 ]}
               >
-                {selectedDayInfo && (
+                {selectedDayInfo ? (
                   <>
-                    <View style={[styles.detailHeader, { borderBottomColor: colors.borderSubtle }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.detailDateTitle, { color: colors.textPrimary }]}>
-                          {formatDate(selectedDayInfo.ymd, {
-                            weekday: 'short',
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
+                    <View style={styles.modalHeader}>
+                      <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                        {formatDate(selectedDayInfo.ymd)}
+                      </Text>
+                      <TouchableOpacity onPress={() => setSelectedDayInfo(null)}>
+                        <Feather name="x" size={20} color={colors.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                      <StatusBadge status={selectedDayInfo.record?.attendance_status || 'Present'} />
+                      {selectedDayInfo.record?.is_wfh ? <StatusBadge status="WFH" /> : null}
+                    </View>
+                    <View style={[styles.detailRow, { borderBottomColor: colors.borderSubtle }]}>
+                      <Text style={[styles.detailLbl, { color: colors.textSecondary }]}>Check In</Text>
+                      <Text style={[styles.detailVal, { color: colors.textPrimary }]}>
+                        {formatTimeDisplay(selectedDayInfo.record?.login_time)}
+                      </Text>
+                    </View>
+                    <View style={[styles.detailRow, { borderBottomColor: colors.borderSubtle }]}>
+                      <Text style={[styles.detailLbl, { color: colors.textSecondary }]}>Check Out</Text>
+                      <Text style={[styles.detailVal, { color: colors.textPrimary }]}>
+                        {formatTimeDisplay(selectedDayInfo.record?.logout_time)}
+                      </Text>
+                    </View>
+                    <View style={[styles.detailRow, { borderBottomColor: colors.borderSubtle }]}>
+                      <Text style={[styles.detailLbl, { color: colors.textSecondary }]}>Total Hours</Text>
+                      <Text style={[styles.detailVal, { color: colors.primaryBlue }]}>
+                        {selectedDayInfo.record?.total_working_hours
+                          ? formatDecimalHoursToHrMin(Number(selectedDayInfo.record.total_working_hours))
+                          : '--'}
+                      </Text>
+                    </View>
+                    {selectedDayInfo.record?.address_login ? (
+                      <View style={[styles.detailRow, { borderBottomColor: colors.borderSubtle }]}>
+                        <Text style={[styles.detailLbl, { color: colors.textSecondary }]}>Location</Text>
+                        <Text style={[styles.detailVal, { color: colors.textPrimary, flex: 1, textAlign: 'right' }]}>
+                          {selectedDayInfo.record.address_login}
                         </Text>
-                        <View style={{ marginTop: 6 }}>
-                          <StatusBadge status={selectedDayInfo.statusLabel} size="md" />
-                        </View>
                       </View>
-                    </View>
-
-                    <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-                      <View style={styles.detailBody}>
-                        {/* Holiday Info */}
-                        {selectedDayInfo.hol && (
-                          <View
-                            style={[
-                              styles.infoBanner,
-                              { backgroundColor: colors.primaryBlueLight, borderColor: colors.primaryBlueBorder },
-                            ]}
-                          >
-                            <Feather name="calendar" size={15} color={colors.primaryBlue} style={{ marginRight: 8 }} />
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.infoBannerTitle, { color: colors.textPrimary }]}>
-                                {selectedDayInfo.hol.holiday_title || selectedDayInfo.hol.name || 'Holiday'}
-                              </Text>
-                              <Text style={[styles.infoBannerSub, { color: colors.textSecondary }]}>
-                                {selectedDayInfo.hol.holiday_type || 'Company Holiday'}
-                                {selectedDayInfo.hol.holiday_note ? ` — ${selectedDayInfo.hol.holiday_note}` : ''}
-                              </Text>
-                            </View>
-                          </View>
-                        )}
-
-                        {/* Paid Leave Info */}
-                        {selectedDayInfo.pl && (
-                          <View
-                            style={[
-                              styles.infoBanner,
-                              { backgroundColor: colors.tealBg, borderColor: colors.tealBorder },
-                            ]}
-                          >
-                            <Feather name="briefcase" size={15} color={colors.teal} style={{ marginRight: 8 }} />
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.infoBannerTitle, { color: colors.textPrimary }]}>
-                                Paid Leave ({selectedDayInfo.pl.reason_category || 'Approved'})
-                              </Text>
-                              {selectedDayInfo.pl.reason_notes ? (
-                                <Text style={[styles.infoBannerSub, { color: colors.textSecondary }]}>
-                                  {selectedDayInfo.pl.reason_notes}
-                                </Text>
-                              ) : null}
-                            </View>
-                          </View>
-                        )}
-
-                        {/* Attendance Matrix Details */}
-                        {selectedDayInfo.rec ? (
-                          <View
-                            style={[
-                              styles.matrixBox,
-                              { backgroundColor: colors.cardElevated, borderColor: colors.border },
-                            ]}
-                          >
-                            <DetailRow
-                              label="Check-In Time"
-                              value={
-                                selectedDayInfo.rec.login_time
-                                  ? format24To12Hour(selectedDayInfo.rec.login_time)
-                                  : '—'
-                              }
-                              colors={colors}
-                            />
-                            <DetailRow
-                              label="Check-Out Time"
-                              value={
-                                selectedDayInfo.rec.logout_time
-                                  ? `${format24To12Hour(selectedDayInfo.rec.logout_time)}${
-                                      selectedDayInfo.rec.is_auto_checkout ? ' (Auto)' : ''
-                                    }`
-                                  : '—'
-                              }
-                              colors={colors}
-                            />
-                            <DetailRow
-                              label="Working Hours"
-                              value={formatDecimalHoursToHrMin(
-                                selectedDayInfo.rec.total_working_hours ?? selectedDayInfo.rec.total_hours
-                              )}
-                              colors={colors}
-                            />
-                            {Number(selectedDayInfo.rec.late_minutes || 0) > 0 && (
-                              <DetailRow
-                                label="Late Duration"
-                                value={`${formatHoursMinutes(selectedDayInfo.rec.late_minutes)}${
-                                  totalPermMinsForSelected > 0
-                                    ? ` (Net: ${formatHoursMinutes(
-                                        Math.max(0, selectedDayInfo.rec.late_minutes - totalPermMinsForSelected)
-                                      )} after permission)`
-                                    : ''
-                                }`}
-                                valueColor={colors.warning}
-                                colors={colors}
-                              />
-                            )}
-                            {Number(selectedDayInfo.rec.early_minutes || 0) > 0 && (
-                              <DetailRow
-                                label="Early Check-Out"
-                                value={formatHoursMinutes(selectedDayInfo.rec.early_minutes)}
-                                valueColor={colors.purple}
-                                colors={colors}
-                              />
-                            )}
-                            {selectedDayInfo.rec.absent_reason ? (
-                              <DetailRow
-                                label="Remarks / Reason"
-                                value={selectedDayInfo.rec.absent_reason}
-                                colors={colors}
-                              />
-                            ) : null}
-                            {selectedDayInfo.rec.is_wfh ? (
-                              <DetailRow label="Mode" value="Work From Home" colors={colors} />
-                            ) : null}
-                          </View>
-                        ) : !selectedDayInfo.hol && selectedDayInfo.code !== 'S' ? (
-                          <Text style={[styles.noRecText, { color: colors.textSecondary }]}>
-                            {selectedDayInfo.isFuture
-                              ? 'Upcoming workday — no attendance logged yet.'
-                              : 'No check-in/check-out punch recorded for this date.'}
-                          </Text>
-                        ) : null}
-
-                        {/* Permission Details for this Date */}
-                        {selectedDayInfo.dayPerms && selectedDayInfo.dayPerms.length > 0 && (
-                          <View
-                            style={[
-                              styles.permSection,
-                              { backgroundColor: colors.purpleBg, borderColor: colors.purpleBorder },
-                            ]}
-                          >
-                            <View style={styles.permHeaderRow}>
-                              <Feather name="clock" size={14} color={colors.purple} style={{ marginRight: 6 }} />
-                              <Text style={[styles.permSectionTitle, { color: colors.purple }]}>
-                                Permissions Used ({formatHoursMinutes(totalPermMinsForSelected)})
-                              </Text>
-                            </View>
-                            {selectedDayInfo.dayPerms.map((p, idx) => (
-                              <View key={p.id || idx} style={styles.permItem}>
-                                <Text style={[styles.permTimeText, { color: colors.textPrimary }]}>
-                                  {format24To12Hour(p.from_time)} – {format24To12Hour(p.to_time)} ({formatHoursMinutes(p.duration_minutes)})
-                                </Text>
-                                {p.reason ? (
-                                  <Text style={[styles.permReasonText, { color: colors.textSecondary }]}>
-                                    {p.reason}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            ))}
-                          </View>
-                        )}
-                      </View>
-                    </ScrollView>
-
-                    <View style={[styles.detailFooter, { borderTopColor: colors.borderSubtle }]}>
-                      <Button title="Close" size="sm" onPress={() => setSelectedDayInfo(null)} />
-                    </View>
+                    ) : null}
                   </>
-                )}
+                ) : null}
               </View>
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
-    </ScrollView>
-  );
-}
-
-function DetailRow({ label, value, valueColor, colors }) {
-  return (
-    <View style={[styles.detailRow, { borderBottomColor: colors.borderSubtle }]}>
-      <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>{label}</Text>
-      <Text style={[styles.detailValue, { color: valueColor || colors.textPrimary }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: {
-    padding: 14,
-    paddingBottom: 28,
-  },
-  navRow: {
+  content: { paddingTop: 14, paddingBottom: 32, gap: 12 },
+  monthCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
   },
-  navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+  navBtn: { padding: 6 },
+  viewToggleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  monthTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-  },
-  summaryBox: {
-    flex: 1,
+  calCard: { padding: 12, gap: 8 },
+  calHeaderRow: { flexDirection: 'row' },
+  calHeaderTxt: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '700' },
+  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calCell: {
+    width: '14.285%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
     borderWidth: 1,
+    gap: 3,
+  },
+  calDayTxt: { fontSize: 12.5, fontWeight: '700' },
+  calDot: { width: 5, height: 5, borderRadius: 999 },
+  monthCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  monthText: { fontSize: 15, fontWeight: '700' },
+  kpiRow: { flexDirection: 'row', gap: 8 },
+  kpiPill: {
+    flex: 1,
     paddingVertical: 10,
     paddingHorizontal: 6,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
   },
-  summaryLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+  kpiVal: { fontSize: 15, fontWeight: '800' },
+  kpiLbl: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+  filterRow: { gap: 8, paddingVertical: 2 },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  summaryVal: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 2,
+  filterText: { fontSize: 12.5, fontWeight: '700' },
+  timelineList: { gap: 10 },
+  dayCard: { padding: 12 },
+  dayCardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dateBadge: {
+    width: 48,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  calendarCard: {
-    padding: 14,
+  dateDayNum: { fontSize: 17, fontWeight: '800', lineHeight: 20 },
+  dateWeekday: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase' },
+  dayMiddle: { flex: 1, gap: 6 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  wfhPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
   },
-  calendarTopRow: {
+  wfhText: { fontSize: 10.5, fontWeight: '700' },
+  punchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  punchText: { fontSize: 12.5, fontWeight: '600' },
+  progressTrack: { height: 4, borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: 4, borderRadius: 999 },
+  hoursCol: { alignItems: 'flex-end', gap: 4 },
+  hoursVal: { fontSize: 12.5, fontWeight: '700' },
+  emptyCard: { padding: 28, alignItems: 'center', gap: 8 },
+  emptyTitle: { fontSize: 15, fontWeight: '700' },
+  emptySub: { fontSize: 12.5, textAlign: 'center' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalBox: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    padding: 20,
+  },
+  modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
   },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  tapHint: {
-    fontSize: 10.5,
-    fontWeight: '500',
-  },
-  weekHeaderRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-  },
-  weekHeaderCell: {
-    width: '14.285%',
-    alignItems: 'center',
-  },
-  weekHeaderText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  gridWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  dayCellOuter: {
-    width: '14.285%',
-    padding: 2.5,
-  },
-  dayCellInner: {
-    height: 52,
-    borderRadius: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 3,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  dayNumText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  codeBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  permMiniTag: {
-    borderRadius: 3,
-    paddingHorizontal: 2.5,
-    paddingVertical: 0.5,
-  },
-  permMiniTagText: {
-    color: '#FFFFFF',
-    fontSize: 7,
-    fontWeight: '800',
-  },
-  centerContainer: {
-    paddingVertical: 32,
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 12,
-    marginTop: 8,
-  },
-  legendContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  legendBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  legendCode: {
-    fontSize: 9.5,
-    fontWeight: '800',
-  },
-  legendLabel: {
-    fontSize: 10.5,
-    fontWeight: '500',
-  },
-  modalOverlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 18,
-  },
-  detailDialog: {
-    width: '100%',
-    maxWidth: 400,
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  detailHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    padding: 16,
-    borderBottomWidth: 1,
-  },
-  detailDateTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  detailBody: {
-    padding: 16,
-    gap: 12,
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-  },
-  infoBannerTitle: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  infoBannerSub: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  matrixBox: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
+  modalTitle: { fontSize: 17, fontWeight: '800' },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-  },
-  detailLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  detailValue: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    flexShrink: 1,
-    textAlign: 'right',
-    marginLeft: 10,
-  },
-  noRecText: {
-    fontSize: 12.5,
-    textAlign: 'center',
     paddingVertical: 10,
+    borderBottomWidth: 1,
+    gap: 12,
   },
-  permSection: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-  },
-  permHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  permSectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  permItem: {
-    marginTop: 4,
-  },
-  permTimeText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  permReasonText: {
-    fontSize: 11,
-    marginTop: 1,
-  },
-  detailFooter: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    alignItems: 'flex-end',
-  },
+  detailLbl: { fontSize: 13, fontWeight: '600' },
+  detailVal: { fontSize: 13, fontWeight: '700' },
 });

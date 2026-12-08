@@ -8,11 +8,11 @@ import {
   FiHome, FiUsers, FiCalendar, FiLogOut, FiUser, FiClock,
   FiSettings, FiShield, FiMenu, FiX, FiLock, FiKey,
   FiAlertCircle, FiUmbrella, FiChevronRight, FiChevronDown, FiSmartphone, FiActivity, FiLayers, FiGrid,
-  FiDollarSign, FiTrendingUp, FiPieChart, FiClipboard, FiUserX, FiSun, FiMoon, FiFileText, FiSidebar, FiCamera, FiUserCheck
+  FiDollarSign, FiTrendingUp, FiPieChart, FiClipboard, FiUserX, FiSun, FiMoon, FiFileText, FiSidebar, FiCamera, FiUserCheck, FiVolume2
 } from 'react-icons/fi';
 
 const adminSections = [
-  { label: 'Overview',         items: [{ path: '/admin/dashboard', icon: FiHome, label: 'Dashboard', pageKey: 'dashboard' }] },
+  { label: 'Overview',         items: [{ path: '/admin/dashboard', icon: FiHome, label: 'Dashboard', pageKey: 'dashboard' }, { path: '/admin/announcements', icon: FiVolume2, label: 'Announcements', pageKey: 'announcements' }] },
   { label: 'People',           items: [{ path: '/admin/employees', icon: FiUsers, label: 'Employees', pageKey: 'employees' }, { path: '/admin/employee-requests', icon: FiUserCheck, label: 'Employee Requests', pageKey: 'profile_update_requests' }, { path: '/admin/employee-requests/logs', icon: FiFileText, label: 'Request Logs', pageKey: 'profile_update_requests' }, { path: '/admin/offer-letters', icon: FiFileText, label: 'Official Letters', pageKey: 'offer_letters' }, { path: '/admin/departments', icon: FiLayers, label: 'Departments', pageKey: 'departments' }, { path: '/admin/management', icon: FiShield, label: 'Admin Management', pageKey: 'admin_management' }] },
   { label: 'Time & Attendance',items: [{ path: '/admin/attendance', icon: FiCalendar, label: 'Attendance', pageKey: 'attendance' }, { path: '/admin/permissions', icon: FiClock, label: 'Permissions', pageKey: 'permissions' }, { path: '/admin/manual-attendance', icon: FiClipboard, label: 'Manual Attendance', pageKey: 'manual_attendance' }, { path: '/admin/smart-attendance', icon: FiCamera, label: 'Smart Attendance', pageKey: 'attendance_scanner' }, { path: '/admin/absent-reasons', icon: FiUserX, label: 'Leaves & Exceptions', pageKey: 'absent_reasons' }, { path: '/admin/holidays', icon: FiUmbrella, label: 'Holidays', pageKey: 'holidays' }] },
   { label: 'HR & Finance',     items: [{ path: '/admin/payroll', icon: FiDollarSign, label: 'Payroll', pageKey: 'payroll' }, { path: '/admin/expenses', icon: FiTrendingUp, label: 'Expenses', pageKey: 'expenses' }, { path: '/admin/reports', icon: FiPieChart, label: 'Reports', pageKey: 'reports' }] },
@@ -137,7 +137,7 @@ const Sidebar = () => {
     .map(section => ({
       ...section,
       items: section.items.filter(item =>
-        item.pageKey === 'profile_update_requests' ? (isAdmin || isHr) : hasPageAccess(item.pageKey)
+        ['profile_update_requests', 'announcements'].includes(item.pageKey) ? (isAdmin || isHr) : hasPageAccess(item.pageKey)
       )
     }))
     .filter(section => section.items.length > 0);

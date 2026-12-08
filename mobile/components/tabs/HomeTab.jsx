@@ -23,6 +23,7 @@ import {
   checkIn,
   checkOut,
   getAllHolidays,
+  getActiveAnnouncements,
   getSettings,
   getMonthlyAttendance,
   isOfflineNetworkError,
@@ -45,8 +46,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
   const [todayRecord, setTodayRecord] = useState(null);
   const [monthStats, setMonthStats] = useState(null);
-  const [paidLeaveBalance, setPaidLeaveBalance] = useState(null);
-  const [paidLeaveType, setPaidLeaveType] = useState('yearly');
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementOffset, setAnnouncementOffset] = useState(0);
   const [holidays, setHolidays] = useState([]);
   const [checkinCheckoutAllowed, setCheckinCheckoutAllowed] = useState(true);
   const [checkInEnabled, setCheckInEnabled] = useState(true);
@@ -67,18 +68,25 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     }
     setTodayRecord(d.today_attendance || null);
     setMonthStats(d.this_month || null);
-    const remainingPL =
-      d.paid_leave_summary?.remaining !== undefined
-        ? d.paid_leave_summary.remaining
-        : d.paid_leave_balance;
-    setPaidLeaveBalance(remainingPL !== undefined ? remainingPL : null);
-    setPaidLeaveType(d.paid_leave_summary?.paid_leave_type === 'monthly' ? 'monthly' : 'yearly');
+    if (Array.isArray(d.announcements)) {
+      setAnnouncements(d.announcements);
+    }
     setHolidays(d.upcoming_holidays || []);
     setCheckinCheckoutAllowed(d.checkin_checkout_allowed !== false);
     setCheckInEnabled(d.check_in_enabled !== false);
     setCheckOutEnabled(d.check_out_enabled !== false);
     setWfhEnabled(d.wfh_enabled === true);
   };
+
+  // Auto-scroll announcements when there are more than 2 active announcements
+  useEffect(() => {
+    setAnnouncementOffset(0);
+    if (announcements.length <= 2) return;
+    const timer = setInterval(() => {
+      setAnnouncementOffset((prev) => (prev + 2 >= announcements.length ? 0 : prev + 2));
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [announcements.length]);
 
   useEffect(() => {
     let active = true;
@@ -137,9 +145,10 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
       // 2. Fallback path
       const now = new Date();
-      const [todayRes, holRes, setRes, monthRes] = await Promise.all([
+      const [todayRes, holRes, annRes, setRes, monthRes] = await Promise.all([
         getTodayAttendance().catch(() => ({ data: { attendance: null } })),
         getAllHolidays().catch(() => ({ data: { holidays: [] } })),
+        getActiveAnnouncements().catch(() => ({ data: { announcements: [] } })),
         getSettings().catch(() => ({ data: {} })),
         getMonthlyAttendance({ month: now.getMonth() + 1, year: now.getFullYear() }).catch(() => ({ data: {} })),
       ]);
@@ -168,6 +177,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
       const rawHol = holRes.data?.holidays || (Array.isArray(holRes.data) ? holRes.data : []);
       setHolidays(rawHol);
+      if (annRes?.data?.success && Array.isArray(annRes.data.announcements)) {
+        setAnnouncements(annRes.data.announcements);
+      }
 
       if (monthRes.data?.dashboardStats) {
         const ds = monthRes.data.dashboardStats;
@@ -333,6 +345,16 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const pct = Math.min(100, Math.max(0, monthStats?.attendance_percentage ?? 0));
   const ringRadius = 36;
   const ringCircumference = 2 * Math.PI * ringRadius;
+
+  // Auto-scroll announcements when there are more than 2 active announcements
+  useEffect(() => {
+    setAnnouncementOffset(0);
+    if (announcements.length <= 2) return;
+    const timer = setInterval(() => {
+      setAnnouncementOffset((prev) => (prev + 2 >= announcements.length ? 0 : prev + 2));
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [announcements.length]);
 
   useEffect(() => {
     if (refreshing || monthStats === null) return;
@@ -642,17 +664,6 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                 </Text>
                 <Text style={[styles.miniPillLabel, { color: colors.textSecondary }]} numberOfLines={1}>Half Day</Text>
               </View>
-              <View style={[styles.miniPillFull, { backgroundColor: colors.primaryBlueLight }]}>
-                <Text
-                  style={[styles.miniPillLabel, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                >
-                  Paid Leave Left{paidLeaveType === 'monthly' ? ' (Month)' : ''}
-                </Text>
-                <Text style={[styles.miniPillVal, { color: colors.primaryBlue }]}>
-                  {paidLeaveBalance !== null ? `${paidLeaveBalance} Remaining` : '—'}
-                </Text>
-              </View>
             </View>
           </View>
         </View>
@@ -673,7 +684,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Monthly calendar</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Monthly timeline</Text>
             </View>
           </TouchableOpacity>
 
@@ -742,6 +753,84 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           <Feather name="chevron-right" size={16} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
+
+      {/* Announcements Widget (2 visible at once, auto-scrolls if > 2) */}
+      <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/announcements')}>
+        <Card style={styles.compactCard}>
+          <View style={styles.sectionHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Announcements</Text>
+              {announcements.length > 2 ? (
+                <Text style={[styles.linkText, { color: colors.textMuted, fontSize: 11 }]}>
+                  ({Math.floor(announcementOffset / 2) + 1}/{Math.ceil(announcements.length / 2)})
+                </Text>
+              ) : null}
+            </View>
+            <TouchableOpacity
+              onPress={() => router.push('/announcements')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={[styles.linkText, { color: colors.primaryBlue }]}>View All →</Text>
+            </TouchableOpacity>
+          </View>
+
+          {announcements.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              No announcements right now.
+            </Text>
+          ) : (
+            announcements.slice(announcementOffset, announcementOffset + 2).map((a, idx) => {
+              const cat = String(a.category || 'General').toLowerCase();
+              const isUrgent = cat === 'urgent';
+              const aDate = a.announcement_date ? new Date(a.announcement_date) : new Date();
+              const dayNum = !isNaN(aDate.getDate()) ? aDate.getDate() : '--';
+              const monthStr = !isNaN(aDate.getTime())
+                ? aDate.toLocaleDateString('en-US', { month: 'short' })
+                : '--';
+              return (
+                <View
+                  key={a.id || idx}
+                  style={[styles.holidayRow, { borderBottomColor: colors.borderSubtle }]}
+                >
+                  <View style={styles.holidayDateBox}>
+                    <Text style={[styles.holidayDay, { color: isUrgent ? colors.danger : colors.primaryBlue }]}>
+                      {dayNum}
+                    </Text>
+                    <Text style={[styles.holidayMonth, { color: colors.textSecondary }]}>{monthStr}</Text>
+                  </View>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={[styles.holidayName, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {a.title}
+                    </Text>
+                    <Text style={[styles.holidayType, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {a.message}
+                    </Text>
+                  </View>
+                  <View
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 999,
+                      backgroundColor: isUrgent ? colors.dangerBg : colors.primaryBlueLight,
+                      alignSelf: 'center',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: '700',
+                        color: isUrgent ? colors.danger : colors.primaryBlue,
+                      }}
+                    >
+                      {a.category || 'General'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </Card>
+      </TouchableOpacity>
 
       {/* Upcoming Holidays Widget */}
       <Card style={styles.compactCard}>

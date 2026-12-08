@@ -544,6 +544,12 @@ export const checkHolidayStatus = (date) =>
   api.get('/holidays/check', { params: { date } });
 
 /* -------------------------------------------------------------
+   Announcements API
+------------------------------------------------------------- */
+export const getActiveAnnouncements = () =>
+  api.get('/announcements/active');
+
+/* -------------------------------------------------------------
    Settings & Public Config API
 ------------------------------------------------------------- */
 export const getSettings = () =>

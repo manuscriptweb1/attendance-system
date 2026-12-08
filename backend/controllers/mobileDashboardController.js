@@ -34,7 +34,8 @@ const getMobileDashboard = async (req, res) => {
       holidaysRes,
       monthAttRes,
       pinLockRes,
-      unreadNotifRes
+      unreadNotifRes,
+      announcementsRes
     ] = await Promise.all([
       getSettingsFromDB().catch(() => ({})),
       pool.query(
@@ -81,7 +82,20 @@ const getMobileDashboard = async (req, res) => {
           `SELECT COUNT(*)::int AS cnt FROM mobile_notifications WHERE employee_id = $1 AND is_read = FALSE`,
           [employeeId]
         )
-        .catch(() => ({ rows: [{ cnt: 0 }] }))
+        .catch(() => ({ rows: [{ cnt: 0 }] })),
+      pool
+        .query(
+          `SELECT id, title, message, category,
+                  TO_CHAR(announcement_date, 'YYYY-MM-DD') AS announcement_date,
+                  TO_CHAR(expires_at, 'YYYY-MM-DD') AS expires_at,
+                  created_by_name, created_by_role, created_at
+           FROM announcements
+           WHERE is_active = TRUE
+             AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+           ORDER BY announcement_date DESC, created_at DESC
+           LIMIT 20`
+        )
+        .catch(() => ({ rows: [] }))
     ]);
 
     if (empRes.rows.length === 0) {
@@ -94,14 +108,22 @@ const getMobileDashboard = async (req, res) => {
 
     const rows = monthAttRes.rows || [];
     let presentDays = 0;
+    let lateDays = 0;
     let halfDays = 0;
     let absentDays = 0;
     let totalHours = 0;
     rows.forEach((r) => {
       const st = String(r.attendance_status || '').toLowerCase();
-      if (st === 'present' || st === 'late' || st === 'wfh') presentDays += 1;
-      else if (st === 'half day' || st === 'half_day') halfDays += 1;
-      else if (st === 'absent') absentDays += 1;
+      if (st === 'late') {
+        lateDays += 1;
+        presentDays += 1;
+      } else if (st === 'present' || st === 'wfh') {
+        presentDays += 1;
+      } else if (st === 'half day' || st === 'half_day') {
+        halfDays += 1;
+      } else if (st === 'absent') {
+        absentDays += 1;
+      }
       if (r.total_working_hours) totalHours += Number(r.total_working_hours) || 0;
     });
 
@@ -111,33 +133,38 @@ const getMobileDashboard = async (req, res) => {
     const checkInEnabled = settings?.attendance?.checkInEnabled !== false;
     const checkOutEnabled = settings?.attendance?.checkOutEnabled !== false;
 
-    return res.json({
-      success: true,
+    const payload = {
       serverToday: today,
-      companyTimezone: 'Asia/Kolkata',
+      company_timezone: 'Asia/Kolkata',
       user: emp,
-      todayAttendance: todayAttRes.rows[0] || null,
-      wfhEnabled: Boolean(wfhRes.rows[0]?.is_enabled),
-      checkInEnabled,
-      checkOutEnabled,
-      checkinCheckoutAllowed: true,
+      today_attendance: todayAttRes.rows[0] || null,
+      wfh_enabled: Boolean(wfhRes.rows[0]?.is_enabled),
+      check_in_enabled: checkInEnabled,
+      check_out_enabled: checkOutEnabled,
+      checkin_checkout_allowed: true,
       settings,
-      holidays: holidaysRes.rows || [],
-      monthStats: {
-        presentDays,
-        halfDays,
-        absentDays,
-        totalWorkingHours: Number(totalHours.toFixed(2)),
-        totalRecords: rows.length
+      upcoming_holidays: holidaysRes.rows || [],
+      announcements: announcementsRes.rows || [],
+      this_month: {
+        present: presentDays,
+        late: lateDays,
+        half_day: halfDays,
+        absent: absentDays,
+        total_hours: Number(totalHours.toFixed(2)),
+        total_records: rows.length
       },
-      paidLeaveBalance: Number(emp.paid_leave_balance ?? 0),
-      paidLeaveType: 'yearly',
-      unreadNotificationCount: unreadNotifRes.rows[0]?.cnt || 0,
-      pinLockout: {
+      unread_notification_count: unreadNotifRes.rows[0]?.cnt || 0,
+      pin_lockout: {
         isBlocked: isPinLocked,
         failedAttempts: lockRow?.failed_attempts || 0,
         lockedUntil: lockRow?.locked_until || null
       }
+    };
+
+    return res.json({
+      success: true,
+      data: payload,
+      ...payload
     });
   } catch (error) {
     console.error('getMobileDashboard error:', error);

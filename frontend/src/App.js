@@ -59,6 +59,7 @@ const DeveloperTestingSandbox = lazy(() => import('./pages/DeveloperTestingSandb
 const AdminOfferLetters = lazy(() => import('./pages/AdminOfferLetters'));
 const AdminEmployeeRequests = lazy(() => import('./pages/AdminEmployeeRequests'));
 const AdminEmployeeRequestLogs = lazy(() => import('./pages/AdminEmployeeRequestLogs'));
+const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
 const EmployeeProfileEditShare = lazy(() => import('./pages/EmployeeProfileEditShare'));
 const AdminSmartAttendance = lazy(() => import('./pages/AdminSmartAttendance'));
 // Smart Attendance: HR Scanner mobile app (PWA) & entrance kiosk
@@ -128,7 +129,7 @@ const ProtectedRoute = ({ children, requiredRole, requiredPageKey }) => {
     return <Navigate to="/admin/login" replace />;
   }
 
-  if (requiredRole === 'admin' && !isAdmin && !(requiredPageKey === 'profile_update_requests' && isHr)) {
+  if (requiredRole === 'admin' && !isAdmin && !(['profile_update_requests', 'announcements'].includes(requiredPageKey) && isHr)) {
     return <AccessDeniedPage message="You need administrator privileges to access this portal." />;
   }
 
@@ -136,7 +137,7 @@ const ProtectedRoute = ({ children, requiredRole, requiredPageKey }) => {
     return <AccessDeniedPage message="You need employee credentials to access this portal." />;
   }
 
-  if (requiredRole === 'admin' && requiredPageKey && !hasPageAccess(requiredPageKey) && !(requiredPageKey === 'profile_update_requests' && (isAdmin || isHr))) {
+  if (requiredRole === 'admin' && requiredPageKey && !hasPageAccess(requiredPageKey) && !(['profile_update_requests', 'announcements'].includes(requiredPageKey) && (isAdmin || isHr))) {
     return <AccessDeniedPage pageKey={requiredPageKey} />;
   }
 
@@ -297,6 +298,10 @@ function App() {
               <Route
                 path="/admin/employee-requests/logs"
                 element={<ProtectedRoute requiredRole="admin" requiredPageKey="profile_update_requests"><AdminEmployeeRequestLogs /></ProtectedRoute>}
+              />
+              <Route
+                path="/admin/announcements"
+                element={<ProtectedRoute requiredRole="admin" requiredPageKey="announcements"><AdminAnnouncements /></ProtectedRoute>}
               />
               <Route
                 path="/employee/profile-edit/:token"

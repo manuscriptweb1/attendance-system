@@ -38,7 +38,7 @@ const validateLocation = async (employeeLat, employeeLon, isWFH = false) => {
   const settings = await getSettingsFromDB();
   const companyLat = settings.companyLocation.latitude;
   const companyLon = settings.companyLocation.longitude;
-  const allowedRadius = Math.min(Number(settings.companyLocation.allowedRadius) || 10, 10);
+  const allowedRadius = Number(settings.companyLocation.allowedRadius) || 30;
 
   if (!Number.isFinite(companyLat) || !Number.isFinite(companyLon)) {
     return {

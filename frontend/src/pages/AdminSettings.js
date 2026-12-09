@@ -192,7 +192,7 @@ const AdminSettings = () => {
     <div className="flex h-screen bg-admin-bg dark-scroll relative">
       <Sidebar />
       <div className="flex-1 overflow-y-auto min-w-0 dark-scroll pb-24">
-        <div className="px-5 py-6 lg:px-8 lg:py-8 max-w-4xl mx-auto pt-16 lg:pt-8">
+        <div className="px-5 py-6 lg:px-8 lg:py-8 max-w-6xl mx-auto pt-16 lg:pt-8">
           
           <div className="mb-8 animate-fadeInUp stagger-1">
             <h1 className="text-2xl lg:text-3xl font-extrabold text-admin-heading tracking-tight">System Configuration</h1>
@@ -230,32 +230,32 @@ const AdminSettings = () => {
                 <Field label="Late After Time" hint="Flagged as late after this"><input type="time" name="lateAfterTime" value={settings.lateAfterTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Auto Checkout Time" hint="System sweeps at this time"><input type="time" name="autoCheckoutTime" value={settings.autoCheckoutTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Allow Check-In From" hint="Select None to enforce Office Start Time, or set an earlier allowed time (e.g. 08:30 AM) marked as On-Time">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <select
                       value={settings.allowCheckInFrom ? 'custom' : 'none'}
                       onChange={(e) => setSettings(s => ({ ...s, allowCheckInFrom: e.target.value === 'none' ? '' : (s.allowCheckInFrom || '08:30') }))}
-                      className="admin-select py-2.5 text-sm w-28"
+                      className="admin-select py-2.5 px-3 text-sm min-w-[115px] shrink-0"
                     >
-                      <option value="none">None</option>
-                      <option value="custom">Custom</option>
+                      <option value="none" className="text-slate-900">None</option>
+                      <option value="custom" className="text-slate-900">Custom</option>
                     </select>
                     {settings.allowCheckInFrom ? (
-                      <input type="time" name="allowCheckInFrom" value={settings.allowCheckInFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1" />
+                      <input type="time" name="allowCheckInFrom" value={settings.allowCheckInFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1 min-w-0" />
                     ) : null}
                   </div>
                 </Field>
                 <Field label="Allow Check-Out From" hint="Select None to enforce Office End Time, or set an earlier allowed time (e.g. 05:55 PM) marked as On-Time">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <select
                       value={settings.allowCheckOutFrom ? 'custom' : 'none'}
                       onChange={(e) => setSettings(s => ({ ...s, allowCheckOutFrom: e.target.value === 'none' ? '' : (s.allowCheckOutFrom || '17:55') }))}
-                      className="admin-select py-2.5 text-sm w-28"
+                      className="admin-select py-2.5 px-3 text-sm min-w-[115px] shrink-0"
                     >
-                      <option value="none">None</option>
-                      <option value="custom">Custom</option>
+                      <option value="none" className="text-slate-900">None</option>
+                      <option value="custom" className="text-slate-900">Custom</option>
                     </select>
                     {settings.allowCheckOutFrom ? (
-                      <input type="time" name="allowCheckOutFrom" value={settings.allowCheckOutFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1" />
+                      <input type="time" name="allowCheckOutFrom" value={settings.allowCheckOutFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1 min-w-0" />
                     ) : null}
                   </div>
                 </Field>
@@ -431,7 +431,7 @@ const AdminSettings = () => {
       
       {/* ═══ FIXED SAVE ACTION BAR ═══ */}
       <div className="fixed bottom-0 left-0 lg:left-64 right-0 p-4 bg-admin-bg backdrop-blur-xl border-t border-admin-border z-40 animate-slideUp">
-        <div className="max-w-4xl mx-auto flex items-center justify-between px-4">
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-admin-secondary">
             <FiCheckCircle size={14} className="text-emerald-500" /> All systems operational
           </div>

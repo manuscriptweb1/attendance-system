@@ -7,6 +7,8 @@ const { parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinute
 const { logDeviceFingerprint, registerTrustedDevice, isTrustedDeviceApproved, generateFingerprint, validateTrustedDevice, parseDeviceInfo } = require('../services/deviceFingerprintService');
 const { getClientIP, validateNetwork } = require('../services/networkValidationService');
 const { logAudit, AUDIT_ACTIONS, AUDIT_STATUS } = require('../services/auditService');
+const { enqueue: enqueueBackgroundJob } = require('../services/backgroundQueue');
+const { createMobileNotification } = require('./mobileNotificationController');
 const { isElectronRequest, verifyElectronSignature } = require('../utils/electronDeviceVerifier');
 const { validateLocation, validateGPSAccuracy } = require('../utils/locationValidator');
 
@@ -547,21 +549,33 @@ const checkIn = async (req, res) => {
       );
     }
 
-    // Log successful check-in
-    await logAudit({
-      userId: employeeCode,
-      userType: 'employee',
-      action: AUDIT_ACTIONS.CHECKIN_SUCCESS,
-      status: AUDIT_STATUS.SUCCESS,
-      ipAddress: clientIP,
-      userAgent: req.headers['user-agent'],
-      deviceFingerprint: deviceData ? deviceData.fingerprint : null,
-      details: { 
-        attendanceStatus,
-        validationMethod: validationResult.method,
-        isWFH,
-        gpsAccuracy: accuracy
-      }
+    // Queue audit log + mobile notification asynchronously (no email, non-blocking)
+    const checkinUserAgent = req.headers['user-agent'];
+    enqueueBackgroundJob(`checkin-${employeeCode}`, async () => {
+      await Promise.all([
+        logAudit({
+          userId: employeeCode,
+          userType: 'employee',
+          action: AUDIT_ACTIONS.CHECKIN_SUCCESS,
+          status: AUDIT_STATUS.SUCCESS,
+          ipAddress: clientIP,
+          userAgent: checkinUserAgent,
+          deviceFingerprint: deviceData ? deviceData.fingerprint : null,
+          details: {
+            attendanceStatus,
+            validationMethod: validationResult.method,
+            isWFH,
+            gpsAccuracy: accuracy
+          }
+        }),
+        createMobileNotification({
+          employeeId: employeeCode,
+          title: 'Check-In Recorded',
+          body: `Checked in for ${today} (${attendanceStatus}).`,
+          type: 'attendance',
+          data: { date: today, status: attendanceStatus }
+        })
+      ]);
     });
 
     return res.json({
@@ -573,6 +587,12 @@ const checkIn = async (req, res) => {
     });
 
   } catch (error) {
+    if (error && error.code === '23505') {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already checked in today'
+      });
+    }
     console.error('Check-in error:', error);
     
     // Log error
@@ -957,21 +977,33 @@ const checkOut = async (req, res) => {
        validationMethod, checkout_status, early_minutes, totalHours, totalMinutes]
     );
 
-    // Log successful check-out
-    await logAudit({
-      userId: employeeCode,
-      userType: 'employee',
-      action: AUDIT_ACTIONS.CHECKOUT_SUCCESS,
-      status: AUDIT_STATUS.SUCCESS,
-      ipAddress: clientIP,
-      userAgent: req.headers['user-agent'],
-      deviceFingerprint: deviceValidation.fingerprint || null,
-      details: { 
-        finalStatus,
-        workingHours: parseFloat(workingHours),
-        earlyCheckout: hasEarlyCheckoutPermission,
-        validationMethod: validationMethod
-      }
+    // Queue audit log + mobile notification asynchronously (no email, non-blocking)
+    const checkoutUserAgent = req.headers['user-agent'];
+    enqueueBackgroundJob(`checkout-${employeeCode}`, async () => {
+      await Promise.all([
+        logAudit({
+          userId: employeeCode,
+          userType: 'employee',
+          action: AUDIT_ACTIONS.CHECKOUT_SUCCESS,
+          status: AUDIT_STATUS.SUCCESS,
+          ipAddress: clientIP,
+          userAgent: checkoutUserAgent,
+          deviceFingerprint: deviceValidation.fingerprint || null,
+          details: {
+            finalStatus,
+            workingHours: parseFloat(workingHours),
+            earlyCheckout: hasEarlyCheckoutPermission,
+            validationMethod: validationMethod
+          }
+        }),
+        createMobileNotification({
+          employeeId: employeeCode,
+          title: 'Check-Out Recorded',
+          body: `Checked out for ${today} (${finalStatus}).`,
+          type: 'attendance',
+          data: { date: today, status: finalStatus, workingHours: parseFloat(workingHours) }
+        })
+      ]);
     });
 
     res.json({

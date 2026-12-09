@@ -212,7 +212,7 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
           permissions: res.data.permissions || [],
           paidLeaves: res.data.paidLeaves || [],
           joiningDate: res.data.joiningDate || user?.joining_date || null,
-          todayDate: res.data.todayDate || null,
+          todayDate: res.data.todayDate || toYMD(new Date()),
         };
         setRecords(nextData.attendance);
         setHolidays(nextData.holidays);
@@ -225,6 +225,28 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
         setLoadError(false);
         lastFetchedMetaRef.current = { key: targetCacheKey, at: Date.now() };
         setCachedData(user, targetCacheKey, nextData).catch(() => {});
+
+        // Silently prefetch previous month into cache so switching months feels instant
+        const prevMonth = targetMonth === 1 ? 12 : targetMonth - 1;
+        const prevYear = targetMonth === 1 ? targetYear - 1 : targetYear;
+        const prevKey = `attendance_${prevYear}_${prevMonth}`;
+        getCachedData(user, prevKey)
+          .then((prevCached) => {
+            if (prevCached && Array.isArray(prevCached.attendance)) return;
+            return getMonthlyAttendance({ month: prevMonth, year: prevYear }).then((pRes) => {
+              if (pRes.data?.success) {
+                setCachedData(user, prevKey, {
+                  attendance: pRes.data.attendance || [],
+                  holidays: pRes.data.holidays || [],
+                  permissions: pRes.data.permissions || [],
+                  paidLeaves: pRes.data.paidLeaves || [],
+                  joiningDate: pRes.data.joiningDate || user?.joining_date || null,
+                  todayDate: pRes.data.todayDate || toYMD(new Date()),
+                }).catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
       } else if (Array.isArray(res.data)) {
         setRecords(res.data);
         setHolidays([]);

@@ -1,16 +1,13 @@
 const pool = require('../config/database');
 
-// Cache settings in memory to avoid frequent DB queries
+// Cache settings in memory until Admin/HR updates settings (clearSettingsCache)
 let cachedSettings = null;
-let lastFetch = null;
-const CACHE_DURATION = 60000; // 1 minute
 
-// Get settings from database (with caching)
+// Get settings from database (with persistent in-memory caching)
 async function getSettingsFromDB() {
   try {
-    // Return cached settings if still valid
-    const now = Date.now();
-    if (cachedSettings && lastFetch && (now - lastFetch < CACHE_DURATION)) {
+    // Return cached settings if already loaded (invalidated only when Admin/HR updates settings)
+    if (cachedSettings) {
       return cachedSettings;
     }
 
@@ -74,7 +71,6 @@ async function getSettingsFromDB() {
       }
     };
 
-    lastFetch = now;
     return cachedSettings;
   } catch (error) {
     console.error('Error fetching settings from database:', error);
@@ -85,7 +81,6 @@ async function getSettingsFromDB() {
 // Clear settings cache (call this after updating settings)
 function clearSettingsCache() {
   cachedSettings = null;
-  lastFetch = null;
 }
 
 module.exports = {

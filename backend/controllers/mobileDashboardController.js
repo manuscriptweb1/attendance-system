@@ -105,7 +105,7 @@ const getMobileDashboard = async (req, res) => {
            WHERE is_active = TRUE
              AND announcement_date >= CURRENT_DATE
              AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
-           ORDER BY announcement_date DESC, created_at DESC
+           ORDER BY created_at DESC
            LIMIT 20`
         )
         .catch(() => ({ rows: [] }))

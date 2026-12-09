@@ -54,6 +54,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const [checkOutEnabled, setCheckOutEnabled] = useState(true);
   const [wfhEnabled, setWfhEnabled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [animTrigger, setAnimTrigger] = useState(0);
   const ringAnim = useRef(new Animated.Value(0)).current;
@@ -198,6 +199,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         });
       }
     } finally {
+      setInitialLoading(false);
       setRefreshing(false);
       if (animateFromZeroNextRef.current) {
         setAnimTrigger((n) => n + 1);
@@ -429,7 +431,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     });
   }, [holidays, todayYmd]);
 
-  if (refreshing && !todayRecord && !monthStats && holidays.length === 0) {
+  if (initialLoading || (refreshing && !todayRecord && !monthStats && holidays.length === 0)) {
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
@@ -780,11 +782,6 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           <View style={styles.sectionHeader}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Announcements</Text>
-              {announcements.length > 2 ? (
-                <Text style={[styles.linkText, { color: colors.textMuted, fontSize: 11 }]}>
-                  ({Math.floor(announcementOffset / 2) + 1}/{Math.ceil(announcements.length / 2)})
-                </Text>
-              ) : null}
             </View>
             <TouchableOpacity
               onPress={() => router.push('/announcements')}
@@ -813,7 +810,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                   style={[styles.holidayRow, { borderBottomColor: colors.borderSubtle }]}
                 >
                   <View style={styles.holidayDateBox}>
-                    <Text style={[styles.holidayDay, { color: isUrgent ? colors.danger : colors.primaryBlue }]}>
+                    <Text style={[styles.holidayDay, { color: colors.textPrimary }]}>
                       {dayNum}
                     </Text>
                     <Text style={[styles.holidayMonth, { color: colors.textSecondary }]}>{monthStr}</Text>

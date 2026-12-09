@@ -229,6 +229,12 @@ const deleteAnnouncement = async (req, res) => {
     if (r.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Announcement not found.' });
     }
+    await pool
+      .query(
+        `DELETE FROM mobile_notifications WHERE type = 'announcement' AND data->>'announcementId' = $1`,
+        [String(id)]
+      )
+      .catch(() => {});
     return res.json({ success: true, message: 'Announcement deleted.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to delete announcement.' });

@@ -63,6 +63,13 @@ const getHolidayByDate = async (req, res) => {
         message: 'Holiday not found'
       });
     }
+
+    await pool
+      .query(
+        `DELETE FROM mobile_notifications WHERE type = 'holiday' AND (data->>'holidayId' = $1 OR data->>'holiday_id' = $1)`,
+        [String(id)]
+      )
+      .catch(() => {});
     
     res.json({
       success: true,
@@ -209,6 +216,13 @@ const updateHoliday = async (req, res) => {
       });
     }
 
+    await pool
+      .query(
+        `DELETE FROM mobile_notifications WHERE type = 'holiday' AND (data->>'holidayId' = $1 OR data->>'holiday_id' = $1)`,
+        [String(id)]
+      )
+      .catch(() => {});
+
     // Log activity
     await logAdminActivity({
       adminId: req.user.id,
@@ -272,6 +286,13 @@ const toggleHolidayStatus = async (req, res) => {
       });
     }
 
+    await pool
+      .query(
+        `DELETE FROM mobile_notifications WHERE type = 'holiday' AND (data->>'holidayId' = $1 OR data->>'holiday_id' = $1)`,
+        [String(id)]
+      )
+      .catch(() => {});
+
     // Log activity
     await logAdminActivity({
       adminId: req.user.id,
@@ -315,6 +336,13 @@ const deleteHoliday = async (req, res) => {
         message: 'Holiday not found'
       });
     }
+
+    await pool
+      .query(
+        `DELETE FROM mobile_notifications WHERE type = 'holiday' AND (data->>'holidayId' = $1 OR data->>'holiday_id' = $1)`,
+        [String(id)]
+      )
+      .catch(() => {});
 
     // Log activity
     await logAdminActivity({

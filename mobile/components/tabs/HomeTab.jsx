@@ -375,7 +375,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     ringAnim.setValue(0);
     const anim = Animated.timing(ringAnim, {
       toValue: pct,
-      duration: 650,
+      duration: 1400,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     });
@@ -392,6 +392,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     extrapolate: 'clamp',
   });
   const displayPct = Math.round(pct);
+  const ringColor =
+    displayPct >= 80 ? colors.success : displayPct >= 40 ? '#EAB308' : colors.danger;
   const currentMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
 
   const todayYmd = toYMD(new Date());
@@ -612,7 +614,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                 cy="45"
                 r={ringRadius}
                 fill="none"
-                stroke={colors.primaryBlue}
+                stroke={ringColor}
                 strokeWidth="8"
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}

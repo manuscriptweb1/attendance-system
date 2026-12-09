@@ -59,6 +59,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const ringAnim = useRef(new Animated.Value(0)).current;
   const hasAnimatedInitialRef = useRef(false);
   const animateFromZeroNextRef = useRef(false);
+  const isAnimatingRingRef = useRef(false);
   const AnimatedCircle = useMemo(() => Animated.createAnimatedComponent(Circle), []);
 
   const applyDashboardPayload = (d, isActiveCheck = () => true) => {
@@ -363,6 +364,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       !hasAnimatedInitialRef.current || animateFromZeroNextRef.current;
 
     if (!shouldAnimateFromZero) {
+      if (isAnimatingRingRef.current) return undefined;
       // Silently keep value up to date without re-running loader animation during navigation
       ringAnim.setValue(pct);
       return undefined;
@@ -370,6 +372,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
     hasAnimatedInitialRef.current = true;
     animateFromZeroNextRef.current = false;
+    isAnimatingRingRef.current = true;
 
     ringAnim.stopAnimation();
     ringAnim.setValue(0);
@@ -379,9 +382,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       easing: Easing.inOut(Easing.ease),
       useNativeDriver: false,
     });
-    anim.start();
+    anim.start(() => {
+      isAnimatingRingRef.current = false;
+    });
 
     return () => {
+      isAnimatingRingRef.current = false;
       anim.stop();
     };
   }, [pct, monthStats, refreshing, animTrigger, ringAnim]);

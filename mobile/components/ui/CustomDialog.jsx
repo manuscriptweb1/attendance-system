@@ -12,10 +12,8 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 /**
- * Reusable CustomDialog — Unified Option A enterprise mobile dialog matching Web:
- * - 3px semantic top accent + crisp 1px border
- * - Left 36x36 soft-tinted icon badge + title + aligned message/callout column
- * - Dark slate primary OK CTA (reserving rose for destructive confirm actions)
+ * Reusable CustomDialog — Clean flat 2D mobile dialog matching our app's Card & Surface tokens
+ * (zero heavy elevation/shine glow, crisp 1px border, centered mobile icon & pill actions).
  */
 export default function CustomDialog({
   visible,
@@ -29,7 +27,7 @@ export default function CustomDialog({
   onSecondary,
   dismissible = true,
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
@@ -54,81 +52,48 @@ export default function CustomDialog({
 
   if (!visible) return null;
 
-  const neutralBtnBg = isDark ? '#F8FAFC' : '#0F172A';
-  const neutralBtnText = isDark ? '#0F172A' : '#FFFFFF';
-
   const typeConfig = {
     success: {
       icon: 'check-circle',
-      topAccent: colors.success,
       iconColor: colors.success,
-      iconBg: colors.successBg,
-      iconBorder: colors.successBorder,
-      calloutBg: null,
-      calloutBorder: null,
-      calloutText: colors.textSecondary,
-      btnColor: neutralBtnBg,
-      btnTextColor: neutralBtnText,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
+      btnColor: colors.primary,
     },
     error: {
       icon: 'alert-circle',
-      topAccent: colors.danger,
       iconColor: colors.danger,
-      iconBg: colors.dangerBg,
-      iconBorder: colors.dangerBorder,
-      calloutBg: colors.dangerBg,
-      calloutBorder: colors.dangerBorder,
-      calloutText: colors.danger,
-      btnColor: neutralBtnBg,
-      btnTextColor: neutralBtnText,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
+      btnColor: colors.danger,
     },
     danger: {
       icon: 'alert-triangle',
-      topAccent: colors.danger,
       iconColor: colors.danger,
-      iconBg: colors.dangerBg,
-      iconBorder: colors.dangerBorder,
-      calloutBg: colors.dangerBg,
-      calloutBorder: colors.dangerBorder,
-      calloutText: colors.danger,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
       btnColor: colors.danger,
-      btnTextColor: '#FFFFFF',
     },
     warning: {
       icon: 'alert-triangle',
-      topAccent: colors.warning,
       iconColor: colors.warning,
-      iconBg: colors.warningBg,
-      iconBorder: colors.warningBorder,
-      calloutBg: colors.warningBg,
-      calloutBorder: colors.warningBorder,
-      calloutText: colors.warning,
-      btnColor: secondaryText ? colors.warning : neutralBtnBg,
-      btnTextColor: secondaryText ? '#FFFFFF' : neutralBtnText,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
+      btnColor: colors.primary,
     },
     confirm: {
       icon: 'help-circle',
-      topAccent: colors.primaryBlue,
       iconColor: colors.primaryBlue,
-      iconBg: colors.primaryBlueLight,
-      iconBorder: colors.primaryBlueBorder,
-      calloutBg: null,
-      calloutBorder: null,
-      calloutText: colors.textSecondary,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
       btnColor: colors.primary,
-      btnTextColor: '#FFFFFF',
     },
     info: {
-      icon: 'info',
-      topAccent: colors.primaryBlue,
-      iconColor: colors.primaryBlue,
-      iconBg: colors.primaryBlueLight,
-      iconBorder: colors.primaryBlueBorder,
-      calloutBg: null,
-      calloutBorder: null,
-      calloutText: colors.textSecondary,
-      btnColor: neutralBtnBg,
-      btnTextColor: neutralBtnText,
+      icon: 'bell',
+      iconColor: colors.textPrimary,
+      iconBg: colors.cardElevated,
+      iconBorder: colors.border,
+      btnColor: colors.primary,
     },
   };
 
@@ -166,86 +131,60 @@ export default function CustomDialog({
                 },
               ]}
             >
-              {/* 3px Semantic Top Accent */}
-              <View style={[styles.topAccent, { backgroundColor: cfg.topAccent }]} />
+              {/* Centered Flat Icon Badge */}
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: cfg.iconBg, borderColor: cfg.iconBorder },
+                ]}
+              >
+                <Feather name={cfg.icon} size={22} color={cfg.iconColor} />
+              </View>
 
-              <View style={styles.cardBody}>
-                {/* Left Icon Badge + Aligned Title & Message Column */}
-                <View style={styles.headerRow}>
-                  <View
-                    style={[
-                      styles.iconBadge,
-                      { backgroundColor: cfg.iconBg, borderColor: cfg.iconBorder },
-                    ]}
-                  >
-                    <Feather name={cfg.icon} size={18} color={cfg.iconColor} />
-                  </View>
+              {/* Title & Message */}
+              <Text style={[styles.title, { color: colors.textPrimary }]}>
+                {title}
+              </Text>
 
-                  <View style={styles.contentCol}>
-                    <Text style={[styles.title, { color: colors.textPrimary }]}>
-                      {title}
-                    </Text>
+              {!!message && (
+                <Text style={[styles.message, { color: colors.textSecondary }]}>
+                  {message}
+                </Text>
+              )}
 
-                    {!!message && (
-                      cfg.calloutBg ? (
-                        <View
-                          style={[
-                            styles.calloutBox,
-                            {
-                              backgroundColor: cfg.calloutBg,
-                              borderColor: cfg.calloutBorder,
-                            },
-                          ]}
-                        >
-                          <Text style={[styles.calloutText, { color: cfg.calloutText }]}>
-                            {message}
-                          </Text>
-                        </View>
-                      ) : (
-                        <Text style={[styles.message, { color: colors.textSecondary }]}>
-                          {message}
-                        </Text>
-                      )
-                    )}
-                  </View>
-                </View>
-
-                {/* Action Buttons */}
-                <View style={[styles.actionsRow, secondaryText && styles.actionsRowSplit]}>
-                  {secondaryText ? (
-                    <TouchableOpacity
-                      activeOpacity={0.78}
-                      onPress={handleSecondary}
-                      style={[
-                        styles.actionBtn,
-                        styles.secondaryBtn,
-                        {
-                          backgroundColor: colors.cardElevated,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.secondaryBtnText, { color: colors.textPrimary }]}>
-                        {secondaryText}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : null}
-
+              {/* Action Buttons */}
+              <View style={[styles.actionsRow, secondaryText && styles.actionsRowSplit]}>
+                {secondaryText ? (
                   <TouchableOpacity
-                    activeOpacity={0.82}
-                    onPress={handlePrimary}
+                    activeOpacity={0.78}
+                    onPress={handleSecondary}
                     style={[
                       styles.actionBtn,
-                      styles.primaryBtn,
-                      { backgroundColor: cfg.btnColor },
-                      !secondaryText && styles.fullWidthBtn,
+                      styles.secondaryBtn,
+                      {
+                        backgroundColor: colors.cardElevated,
+                        borderColor: colors.border,
+                      },
                     ]}
                   >
-                    <Text style={[styles.primaryBtnText, { color: cfg.btnTextColor }]}>
-                      {primaryText}
+                    <Text style={[styles.secondaryBtnText, { color: colors.textPrimary }]}>
+                      {secondaryText}
                     </Text>
                   </TouchableOpacity>
-                </View>
+                ) : null}
+
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  onPress={handlePrimary}
+                  style={[
+                    styles.actionBtn,
+                    styles.primaryBtn,
+                    { backgroundColor: cfg.btnColor },
+                    !secondaryText && styles.fullWidthBtn,
+                  ]}
+                >
+                  <Text style={styles.primaryBtnText}>{primaryText}</Text>
+                </TouchableOpacity>
               </View>
             </Animated.View>
           </TouchableWithoutFeedback>
@@ -260,83 +199,57 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 26,
   },
   dialogCard: {
     width: '100%',
-    maxWidth: 360,
-    borderRadius: 18,
+    maxWidth: 340,
+    borderRadius: 14,
     borderWidth: 1,
-    overflow: 'hidden',
+    paddingTop: 22,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
+    alignItems: 'center',
     elevation: 0,
     shadowOpacity: 0,
     shadowRadius: 0,
   },
-  topAccent: {
-    height: 3,
-    width: '100%',
-  },
-  cardBody: {
-    padding: 20,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  iconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
-  },
-  contentCol: {
-    flex: 1,
+    marginBottom: 12,
   },
   title: {
-    fontSize: 15.5,
+    fontSize: 17,
     fontWeight: '700',
-    textAlign: 'left',
+    textAlign: 'center',
     letterSpacing: -0.2,
-    lineHeight: 21,
+    marginBottom: 6,
   },
   message: {
-    marginTop: 6,
     fontSize: 13.5,
-    lineHeight: 19.5,
-    textAlign: 'left',
-  },
-  calloutBox: {
-    marginTop: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  calloutText: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '500',
-    textAlign: 'left',
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 20,
   },
   actionsRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 18,
   },
   actionsRowSplit: {
     gap: 10,
   },
   actionBtn: {
-    height: 44,
-    borderRadius: 12,
+    height: 42,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
   },
   secondaryBtn: {
     flex: 1,
@@ -353,6 +266,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   primaryBtnText: {
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
   },

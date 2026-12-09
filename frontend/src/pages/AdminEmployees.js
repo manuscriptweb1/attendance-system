@@ -552,13 +552,13 @@ const AdminEmployees = () => {
                 <thead className="bg-admin-bg sticky top-0 z-10 shadow-sm">
                   {activeTab === 'active' ? (
                     <tr>
-                      {['Emp ID','Name','Department','Job Role','Monthly Salary','Mobile','Email','Status','Joining Date','WFH','Early CO','Actions'].map(h => (
+                      {['Employee','Department / Role','Monthly Salary','Contact','Status','Joining Date','WFH','Early CO','Actions'].map(h => (
                         <th key={h} className="px-4 py-3 text-left text-[10px] font-bold text-admin-secondary uppercase tracking-widest whitespace-nowrap bg-admin-bg sticky top-0 z-10">{h}</th>
                       ))}
                     </tr>
                   ) : (
                     <tr>
-                      {['Emp ID','Name','Department','Job Role','Monthly Salary','Mobile','Email','Status','Joining Date','Resigned / Quit Date','Actions'].map(h => (
+                      {['Employee','Department / Role','Monthly Salary','Contact','Status','Joining Date','Resigned / Quit Date','Actions'].map(h => (
                         <th key={h} className="px-4 py-3 text-left text-[10px] font-bold text-admin-secondary uppercase tracking-widest whitespace-nowrap bg-admin-bg sticky top-0 z-10">{h}</th>
                       ))}
                     </tr>
@@ -568,36 +568,44 @@ const AdminEmployees = () => {
                   {activeTab === 'active' ? (
                     filteredEmployees.length > 0 ? filteredEmployees.map(emp => (
                       <tr key={emp.id} className="admin-table-row">
-                        <td className="px-4 py-3.5 text-sm font-mono whitespace-nowrap">
-                          <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="text-blue-500 hover:text-blue-400 font-bold hover:underline cursor-pointer" title="View 360° Full Profile">
-                            {emp.employee_id}
-                          </button>
-                        </td>
-                        <td className="px-4 py-3.5 text-sm font-semibold whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="employee-name-clickable text-left" title="View 360° Full Profile">
-                              {emp.name}
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-2">
+                              <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="employee-name-clickable text-sm font-semibold text-left" title="View 360° Full Profile">
+                                {emp.name}
+                              </button>
+                              {emp.is_profile_incomplete && (
+                                <span
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                                  title={`Missing ${emp.missing_fields_count || 1} profile field(s)`}
+                                >
+                                  Profile Incomplete
+                                </span>
+                              )}
+                            </div>
+                            <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="text-xs font-mono text-blue-500 hover:text-blue-400 font-bold hover:underline cursor-pointer text-left w-fit" title="View 360° Full Profile">
+                              {emp.employee_id}
                             </button>
-                            {emp.is_profile_incomplete && (
-                              <span
-                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                                title={`Missing ${emp.missing_fields_count || 1} profile field(s)`}
-                              >
-                                Profile Incomplete
-                              </span>
-                            )}
                           </div>
                         </td>
-                        <td className="hidden md:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.department_name}</td>
-                        <td className="hidden lg:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.job_role}</td>
+                        <td className="hidden md:table-cell px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm font-medium text-admin-text">{emp.department_name || '—'}</span>
+                            <span className="text-xs text-slate-400">{emp.job_role || '—'}</span>
+                          </div>
+                        </td>
                         <td className="px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">
                           {(() => {
                             const monthlySalary = getMonthlySalaryValue(emp);
                             return monthlySalary ? formatCurrency(monthlySalary) : '-';
                           })()}
                         </td>
-                        <td className="hidden xl:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.mobile}</td>
-                        <td className="hidden xl:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.email}</td>
+                        <td className="hidden xl:table-cell px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm text-admin-text">{emp.email || '—'}</span>
+                            <span className="text-xs text-slate-400">{emp.mobile || '—'}</span>
+                          </div>
+                        </td>
                         <td className="px-4 py-3.5 whitespace-nowrap"><StatusBadge status={emp.status} dark /></td>
                         <td className="px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{formatDate(emp.joining_date)}</td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
@@ -638,37 +646,45 @@ const AdminEmployees = () => {
                         </td>
                       </tr>
                     )) : (
-                      <tr><td colSpan={12} className="px-4 py-16 text-center">
+                      <tr><td colSpan={9} className="px-4 py-16 text-center">
                         <div className="flex flex-col items-center gap-3"><FiUsers size={28} className="text-[#475569]" /><p className="text-sm font-medium text-admin-secondary">{searchTerm ? 'No employees match your search' : 'No active employees yet'}</p></div>
                       </td></tr>
                     )
                   ) : (
                     filteredResigned.length > 0 ? filteredResigned.map(emp => (
                       <tr key={emp.id} className="admin-table-row">
-                        <td className="px-4 py-3.5 text-sm font-mono whitespace-nowrap">
-                          <button 
-                            onClick={() => navigate(`/admin/employees/${emp.employee_id || emp.original_id || emp.id}`)} 
-                            className="text-blue-500 hover:text-blue-400 font-bold hover:underline cursor-pointer" 
-                            title="View 360° Full Profile"
-                          >
-                            {emp.employee_id}
-                          </button>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <button onClick={() => navigate(`/admin/employees/${emp.employee_id || emp.original_id || emp.id}`)} className="employee-name-clickable text-sm font-semibold text-left" title="View 360° Full Profile">
+                              {emp.name}
+                            </button>
+                            <button 
+                              onClick={() => navigate(`/admin/employees/${emp.employee_id || emp.original_id || emp.id}`)} 
+                              className="text-xs font-mono text-blue-500 hover:text-blue-400 font-bold hover:underline cursor-pointer text-left w-fit" 
+                              title="View 360° Full Profile"
+                            >
+                              {emp.employee_id}
+                            </button>
+                          </div>
                         </td>
-                        <td className="px-4 py-3.5 text-sm font-semibold whitespace-nowrap">
-                          <button onClick={() => navigate(`/admin/employees/${emp.employee_id || emp.original_id || emp.id}`)} className="employee-name-clickable text-left" title="View 360° Full Profile">
-                            {emp.name}
-                          </button>
+                        <td className="hidden md:table-cell px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm font-medium text-admin-text">{emp.department_name || '—'}</span>
+                            <span className="text-xs text-slate-400">{emp.job_role || '—'}</span>
+                          </div>
                         </td>
-                        <td className="hidden md:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.department_name || '—'}</td>
-                        <td className="hidden lg:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.job_role}</td>
                         <td className="px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">
                           {(() => {
                             const monthlySalary = getMonthlySalaryValue(emp);
                             return monthlySalary ? formatCurrency(monthlySalary) : '-';
                           })()}
                         </td>
-                        <td className="hidden xl:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.mobile || '—'}</td>
-                        <td className="hidden xl:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.email || '—'}</td>
+                        <td className="hidden xl:table-cell px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm text-admin-text">{emp.email || '—'}</span>
+                            <span className="text-xs text-slate-400">{emp.mobile || '—'}</span>
+                          </div>
+                        </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/20">
                             Resigned

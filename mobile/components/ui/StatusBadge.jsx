@@ -36,7 +36,7 @@ export const StatusBadge = ({ status, size = 'sm', style }) => {
       return { bg: colors.purpleBg, border: colors.purpleBorder, text: colors.purple };
     }
     if (key.includes('holiday')) {
-      return { bg: colors.tealBg, border: colors.tealBorder, text: colors.teal };
+      return { bg: colors.skyBg, border: colors.skyBorder, text: colors.sky };
     }
 
     // TEAL: Paid Leave

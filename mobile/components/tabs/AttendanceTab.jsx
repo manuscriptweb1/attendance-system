@@ -374,9 +374,9 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
         return {
           code: isGov ? 'GH' : 'OH',
           statusLabel: isGov ? 'Government Holiday' : 'Office Holiday',
-          bg: isGov ? colors.purpleBg : colors.tealBg,
-          border: isGov ? colors.purpleBorder : colors.tealBorder,
-          text: isGov ? colors.purple : colors.teal,
+          bg: isGov ? colors.purpleBg : colors.skyBg,
+          border: isGov ? colors.purpleBorder : colors.skyBorder,
+          text: isGov ? colors.purple : colors.sky,
           rec: null,
           hol,
           dayPerms,
@@ -417,9 +417,9 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
       return {
         code: isGov ? 'GH' : 'OH',
         statusLabel: isGov ? 'Government Holiday' : 'Office Holiday',
-        bg: isGov ? colors.purpleBg : colors.tealBg,
-        border: isGov ? colors.purpleBorder : colors.tealBorder,
-        text: isGov ? colors.purple : colors.teal,
+        bg: isGov ? colors.purpleBg : colors.skyBg,
+        border: isGov ? colors.purpleBorder : colors.skyBorder,
+        text: isGov ? colors.purple : colors.sky,
         rec,
         hol,
         dayPerms,
@@ -767,9 +767,8 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
             { code: 'L', label: 'Late', color: colors.orange, bg: colors.orangeBg },
             { code: 'A', label: 'Absent', color: colors.danger, bg: colors.dangerBg },
             { code: 'HD', label: 'Half Day', color: colors.gold, bg: colors.goldBg },
-            { code: 'PL', label: 'Paid Leave', color: colors.teal, bg: colors.tealBg },
             { code: 'S', label: 'Sunday', color: colors.sunday, bg: colors.sundayBg },
-            { code: 'OH', label: 'Office Holiday', color: colors.primaryBlue, bg: colors.primaryBlueLight },
+            { code: 'OH', label: 'Office Holiday', color: colors.sky, bg: colors.skyBg },
             { code: 'GH', label: 'Govt Holiday', color: colors.purple, bg: colors.purpleBg },
           ].map((lg) => (
             <View key={lg.code} style={styles.legendItem}>

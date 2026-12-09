@@ -225,7 +225,7 @@ function HolidayRow({ item, isUpcoming, colors }) {
       ]}
     >
       <View style={styles.dateBox}>
-        <Text style={[styles.dateDay, { color: isGov ? colors.purple : colors.teal }]}>{dayNum}</Text>
+        <Text style={[styles.dateDay, { color: isGov ? colors.purple : colors.sky }]}>{dayNum}</Text>
         <Text style={[styles.dateMonth, { color: colors.textSecondary }]}>{monthName}</Text>
       </View>
 

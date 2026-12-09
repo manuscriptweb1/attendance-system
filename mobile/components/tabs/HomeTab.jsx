@@ -382,11 +382,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       easing: Easing.inOut(Easing.ease),
       useNativeDriver: false,
     });
-    anim.start(() => {
-      isAnimatingRingRef.current = false;
-    });
+    const delayTimer = setTimeout(() => {
+      anim.start(() => {
+        isAnimatingRingRef.current = false;
+      });
+    }, 350);
 
     return () => {
+      clearTimeout(delayTimer);
       isAnimatingRingRef.current = false;
       anim.stop();
     };

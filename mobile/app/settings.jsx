@@ -595,7 +595,7 @@ export default function SettingsScreen() {
             <View style={[styles.permIcon, { backgroundColor: colors.primaryBlueLight }]}>
               <Feather name="map-pin" size={16} color={colors.primaryBlue} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, flexShrink: 1, paddingRight: 10 }}>
               <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Location Access</Text>
               <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
                 Required for office geofence check-in/out

@@ -164,11 +164,9 @@ const getMyIdCard = async (req, res) => {
       });
     }
 
-    const qrPayload = JSON.stringify({
-      type: 'MTM_EMPLOYEE_ID',
-      employee_id: emp.employee_id,
-      name: emp.name
-    });
+    const { getOrCreateBadge, badgePayload } = require('../services/scanAttendanceService');
+    const badge = await getOrCreateBadge(emp.employee_id);
+    const qrPayload = badgePayload(badge.badge_code);
 
     const qrRaw = QRCode.create(qrPayload, { errorCorrectionLevel: 'M' });
     const size = qrRaw.modules.size;

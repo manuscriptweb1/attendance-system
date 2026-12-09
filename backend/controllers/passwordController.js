@@ -275,7 +275,7 @@ const completePasswordChange = async (req, res) => {
     }
 
     // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     // Update password
     await pool.query(
@@ -283,18 +283,18 @@ const completePasswordChange = async (req, res) => {
       [hashedPassword, employeeId]
     );
 
-    // Invalidate all OTPs
-    await invalidateOTPs(employeeId);
-
-    // Log successful password change
-    await logAudit({
-      userId,
-      userType: 'employee',
-      action: AUDIT_ACTIONS.PASSWORD_CHANGED,
-      status: AUDIT_STATUS.SUCCESS,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent']
-    });
+    // Invalidate OTPs and log audit without blocking response
+    Promise.all([
+      invalidateOTPs(employeeId),
+      logAudit({
+        userId,
+        userType: 'employee',
+        action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+        status: AUDIT_STATUS.SUCCESS,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      })
+    ]).catch((bgErr) => console.warn('Password change post-update warning:', bgErr.message));
 
     res.json({
       success: true,
@@ -825,8 +825,8 @@ const verifyPinReset = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Employee ID and OTP are required.' });
     }
     const verifyRes = await verifyOTPCode(employeeId, String(otp).trim(), 'pin_reset');
-    if (!verifyRes.valid) {
-      return res.status(400).json({ success: false, message: verifyRes.message || 'Invalid or expired OTP.' });
+    if (!verifyRes.success) {
+      return res.status(400).json({ success: false, message: verifyRes.error || 'Invalid or expired OTP.' });
     }
     await pool.query(
       `UPDATE app_pin_lockouts SET failed_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE employee_id = $1`,

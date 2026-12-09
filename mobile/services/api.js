@@ -223,12 +223,12 @@ api.interceptors.request.use(
       if (deviceId) {
         config.headers['X-Mobile-Device-Id'] = deviceId;
       }
-      // Fail fast on hung Wi-Fi NAT HTTP/2 sockets (8s) so automatic retry opens a fresh socket quickly
+      // Allow up to 20s for GET requests on cloud-hosted Render/Supabase before failing
       if (
         String(config.method || 'get').toLowerCase() === 'get' &&
         (!config.timeout || config.timeout === 45000)
       ) {
-        config.timeout = 8000;
+        config.timeout = 20000;
       }
     } catch (e) {
       console.warn('Error reading token from SecureStore:', e);

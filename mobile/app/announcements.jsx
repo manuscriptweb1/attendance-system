@@ -11,36 +11,62 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import useResponsive from '../utils/responsive';
 import { getActiveAnnouncements } from '../services/api';
+import { getCachedData, setCachedData } from '../utils/cache';
 import { formatDate } from '../utils/dateUtils';
 import Card from '../components/ui/Card';
 import Skeleton from '../components/ui/Skeleton';
 
 export default function AnnouncementsScreen() {
   const { colors } = useTheme();
+  const { user } = useAuth();
   const router = useRouter();
   const { horizontalPadding, containerStyle } = useResponsive();
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadAnnouncements = useCallback(async () => {
+  const loadAnnouncements = useCallback(async ({ silent = false } = {}) => {
     try {
+      if (!silent) setLoading(true);
       const res = await getActiveAnnouncements();
       if (res.data?.success) {
-        setAnnouncements(res.data.announcements || []);
+        const list = res.data.announcements || [];
+        setAnnouncements(list);
+        setCachedData(user, 'announcements_list', list).catch(() => {});
       }
     } catch {
       // Keep existing state on error
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    loadAnnouncements();
-  }, [loadAnnouncements]);
+    let active = true;
+    (async () => {
+      const cached = await getCachedData(user, 'announcements_list').catch(() => null);
+      if (active && Array.isArray(cached) && cached.length > 0) {
+        setAnnouncements(cached);
+        setLoading(false);
+        loadAnnouncements({ silent: true });
+      } else {
+        const dashCache = await getCachedData(user, 'dashboard').catch(() => null);
+        if (active && Array.isArray(dashCache?.announcements) && dashCache.announcements.length > 0) {
+          setAnnouncements(dashCache.announcements);
+          setLoading(false);
+          loadAnnouncements({ silent: true });
+        } else if (active) {
+          loadAnnouncements({ silent: false });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadAnnouncements, user]);
 
   const onRefresh = async () => {
     setRefreshing(true);

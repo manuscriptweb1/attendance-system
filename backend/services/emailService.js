@@ -13,6 +13,9 @@ function getTransporter() {
   const isSecure = process.env.SMTP_SECURE === "true" || port === 465;
 
   transporter = nodemailer.createTransport({
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
     host: process.env.SMTP_HOST || "smtp.gmail.com",
     port: port,
     secure: isSecure,
@@ -22,10 +25,10 @@ function getTransporter() {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASSWORD,
     },
-    connectionTimeout: 25000,
-    greetingTimeout: 20000,
-    socketTimeout: 30000,
-    dnsTimeout: 10000
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 12000,
+    dnsTimeout: 5000
   });
 
   return transporter;

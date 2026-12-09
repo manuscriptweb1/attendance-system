@@ -1161,44 +1161,47 @@ const getEmployeeMonthlyAttendance = async (req, res) => {
 
     let query;
     let values;
+    let holidayQuery;
+    let holidayValues;
 
     if (month && year) {
+      const mInt = parseInt(month, 10);
+      const yInt = parseInt(year, 10);
+      const startDate = `${yInt}-${String(mInt).padStart(2, '0')}-01`;
+      const lastDay = new Date(yInt, mInt, 0).getDate();
+      const endDate = `${yInt}-${String(mInt).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
       query = `SELECT * FROM attendance 
                WHERE employee_id = $1 
-               AND EXTRACT(MONTH FROM attendance_date) = $2 
-               AND EXTRACT(YEAR FROM attendance_date) = $3
+               AND attendance_date >= $2 
+               AND attendance_date <= $3
                ORDER BY attendance_date DESC`;
-      values = [employeeCode, month, year];
+      values = [employeeCode, startDate, endDate];
+
+      holidayQuery = `SELECT * FROM holidays 
+                      WHERE holiday_date >= $1 
+                      AND holiday_date <= $2
+                      AND (is_enabled IS NULL OR is_enabled = true)
+                      ORDER BY holiday_date`;
+      holidayValues = [startDate, endDate];
     } else {
       query = `SELECT * FROM attendance 
                WHERE employee_id = $1 
                ORDER BY attendance_date DESC 
                LIMIT 30`;
       values = [employeeCode];
-    }
 
-    const result = await pool.query(query, values);
-
-    // Fetch holidays for the same period
-    let holidayQuery;
-    let holidayValues;
-    
-    if (month && year) {
       holidayQuery = `SELECT * FROM holidays 
-                      WHERE EXTRACT(MONTH FROM holiday_date) = $1 
-                      AND EXTRACT(YEAR FROM holiday_date) = $2
-                      AND is_enabled = true
-                      ORDER BY holiday_date`;
-      holidayValues = [month, year];
-    } else {
-      holidayQuery = `SELECT * FROM holidays 
-                      WHERE is_enabled = true
+                      WHERE (is_enabled IS NULL OR is_enabled = true)
                       ORDER BY holiday_date DESC
                       LIMIT 30`;
       holidayValues = [];
     }
 
-    const holidayResult = await pool.query(holidayQuery, holidayValues);
+    const [result, holidayResult] = await Promise.all([
+      pool.query(query, values),
+      pool.query(holidayQuery, holidayValues)
+    ]);
 
     // --- Calculate Dashboard Stats ---
     const now = new Date();

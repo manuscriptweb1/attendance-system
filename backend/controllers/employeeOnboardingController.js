@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const pool = require('../config/database');
 const { getNextEmployeeId } = require('../utils/employeeIdGenerator');
-const { promoteTempFileToEmployeeFolder } = require('../services/s3StorageService');
+const { ensureEmployeeFolder, promoteTempFileToEmployeeFolder } = require('../services/s3StorageService');
 
 const TEMP_ONBOARD_DIR = path.join(__dirname, '..', 'uploads', 'onboarding-temp');
 if (!fs.existsSync(TEMP_ONBOARD_DIR)) {
@@ -343,7 +343,10 @@ const activateOnboardingEmployee = async (req, res) => {
       ? Number(special_allowance)
       : Number((salaryNum - calcBasic - calcHra).toFixed(2));
 
-    // Promote photo & documents into AWS S3 (or local) folder `employees/<employee_id>/`
+    // Ensure flat employee folder `employees/<employee_id>/` exists in Supabase Storage
+    await ensureEmployeeFolder(employeeId).catch(() => {});
+
+    // Promote photo & documents into flat `employees/<employee_id>/` folder
     const finalPhotoUrl = await promoteTempFileToEmployeeFolder({
       tempUrl: app.photo_temp_path,
       employeeId,

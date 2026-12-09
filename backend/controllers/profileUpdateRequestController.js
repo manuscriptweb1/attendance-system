@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const pool = require('../config/database');
 const { isHrRole } = require('../middleware/auth');
 const { createMobileNotification } = require('./mobileNotificationController');
+const { uploadEmployeeFile } = require('../services/s3StorageService');
 
 const PROOF_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'profile-requests');
 if (!fs.existsSync(PROOF_UPLOAD_DIR)) {
@@ -166,11 +167,14 @@ const createUpdateRequest = async (req, res) => {
     let proofUrl = null;
     let proofName = null;
     if (req.file) {
-      const ext = path.extname(req.file.originalname || '.pdf') || '.pdf';
-      const safeEmp = String(employeeId).replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `${safeEmp}_${Date.now()}${ext}`;
-      fs.writeFileSync(path.join(PROOF_UPLOAD_DIR, filename), req.file.buffer);
-      proofUrl = `/uploads/profile-requests/${filename}`;
+      const uploaded = await uploadEmployeeFile({
+        employeeId: emp.employee_id,
+        subFolder: 'proof',
+        filename: req.file.originalname || 'proof.pdf',
+        buffer: req.file.buffer,
+        contentType: req.file.mimetype || 'application/pdf'
+      });
+      proofUrl = uploaded.url;
       proofName = req.file.originalname;
     }
 

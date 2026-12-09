@@ -6,6 +6,7 @@ const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
 const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
+const { uploadEmployeeFile } = require('../services/s3StorageService');
 
 const EMPLOYEE_PHOTOS_DIR = path.join(__dirname, '..', 'uploads', 'employees');
 if (!fs.existsSync(EMPLOYEE_PHOTOS_DIR)) {
@@ -65,13 +66,14 @@ const uploadMyPhoto = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No photo file provided.' });
     }
 
-    const ext = path.extname(req.file.originalname || '.jpg') || '.jpg';
-    const safeEmpId = String(employeeId).replace(/[^a-zA-Z0-9_-]/g, '_');
-    const filename = `${safeEmpId}_${Date.now()}${ext}`;
-    const destPath = path.join(EMPLOYEE_PHOTOS_DIR, filename);
-
-    fs.writeFileSync(destPath, req.file.buffer);
-    const relativeUrl = `/uploads/employees/${filename}`;
+    const uploaded = await uploadEmployeeFile({
+      employeeId,
+      subFolder: 'photo',
+      filename: req.file.originalname || 'photo.jpg',
+      buffer: req.file.buffer,
+      contentType: req.file.mimetype || 'image/jpeg'
+    });
+    const relativeUrl = uploaded.url;
 
     // Update whichever photo column exists in employees table
     const colCheck = await pool.query(

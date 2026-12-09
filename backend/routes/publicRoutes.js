@@ -5,11 +5,34 @@ const {
   getPublicHolidayInfo 
 } = require('../controllers/publicController');
 const { getSharedEmployeeProfile } = require('../controllers/mobileEmployeeController');
+const { fetchSupabaseObject } = require('../services/s3StorageService');
 
 // Public endpoints (no authentication required)
 router.get('/attendance-matrix', getPublicAttendanceMatrix);
 router.get('/holiday-info', getPublicHolidayInfo);
 router.get('/shared-profile/:token', getSharedEmployeeProfile);
+
+// Stream private Supabase Storage object safely by key
+router.get('/storage/file', async (req, res) => {
+  try {
+    const key = String(req.query.key || '').trim();
+    if (!key || key.includes('..') || !key.startsWith('employees/')) {
+      return res.status(400).json({ success: false, message: 'Invalid storage key.' });
+    }
+    const supaRes = await fetchSupabaseObject(key);
+    if (!supaRes.ok) {
+      return res.status(supaRes.status === 404 ? 404 : 502).json({ success: false, message: 'File not found.' });
+    }
+    const contentType = supaRes.headers.get('content-type') || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    const arrayBuf = await supaRes.arrayBuffer();
+    return res.send(Buffer.from(arrayBuf));
+  } catch (err) {
+    console.error('storage/file proxy error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to load file.' });
+  }
+});
 
 router.get('/storage-limits', (req, res) => {
   res.json({

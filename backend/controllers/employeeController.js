@@ -271,6 +271,10 @@ const addEmployee = async (req, res) => {
       browserInfo: req.headers['user-agent']
     });
 
+    // Ensure flat employee folder exists in Supabase Storage
+    const { ensureEmployeeFolder } = require('../services/s3StorageService');
+    void ensureEmployeeFolder(employee_id).catch(() => {});
+
     res.status(201).json({
       success: true,
       message: 'Employee added successfully',

@@ -360,7 +360,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   }, [announcements.length]);
 
   useEffect(() => {
-    if (refreshing || monthStats === null) return;
+    if (initialLoading || refreshing || monthStats === null) return;
 
     const shouldAnimateFromZero =
       !hasAnimatedInitialRef.current || animateFromZeroNextRef.current;
@@ -395,7 +395,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       isAnimatingRingRef.current = false;
       anim.stop();
     };
-  }, [pct, monthStats, refreshing, animTrigger, ringAnim]);
+  }, [pct, monthStats, initialLoading, refreshing, animTrigger, ringAnim]);
 
   const ringOffset = ringAnim.interpolate({
     inputRange: [0, 100],
@@ -431,7 +431,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     });
   }, [holidays, todayYmd]);
 
-  if (initialLoading || (refreshing && !todayRecord && !monthStats && holidays.length === 0)) {
+  if (initialLoading || refreshing) {
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}

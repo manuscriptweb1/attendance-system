@@ -48,7 +48,6 @@ const AdminAbsentReasons = lazy(() => import('./pages/AdminAbsentReasons'));
 const AdminPaidLeave = lazy(() => import('./pages/AdminPaidLeave'));
 const AdminOTPSettings = lazy(() => import('./pages/AdminOTPSettings'));
 const AdminSecurityLogs = lazy(() => import('./pages/AdminSecurityLogs'));
-const AdminTrustedDevices = lazy(() => import('./pages/AdminTrustedDevices'));
 const AdminActivityLogs = lazy(() => import('./pages/AdminActivityLogs'));
 const AdminPayroll = lazy(() => import('./pages/AdminPayroll'));
 const AdminExpenses = lazy(() => import('./pages/AdminExpenses'));
@@ -361,10 +360,6 @@ function App() {
               <Route
                 path="/admin/database-monitor"
                 element={<ProtectedRoute requiredRole="admin" requiredPageKey="database_monitor"><AdminDatabaseMonitor /></ProtectedRoute>}
-              />
-              <Route
-                path="/admin/trusted-devices"
-                element={<ProtectedRoute requiredRole="admin" requiredPageKey="trusted_devices"><AdminTrustedDevices /></ProtectedRoute>}
               />
               <Route
                 path="/admin/activity-logs"

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Sidebar from '../components/Sidebar';
 import StatusBadge from '../components/ui/StatusBadge';
 import { Spinner } from '../components/Loader';
-import { getDashboardStats, getAllAttendance, getTrustedDeviceStats, getAdminActivityStats, getAdminActivityLogs, getAllHolidays, getSystemHealth, getDatabaseMonitor } from '../services/api';
+import { getDashboardStats, getAllAttendance, getAdminActivityStats, getAdminActivityLogs, getAllHolidays, getSystemHealth, getDatabaseMonitor } from '../services/api';
 import { formatTime, formatWorkingHours, formatDate } from '../utils/formatTime';
 import { formatIndianCurrency } from '../utils/formatCurrency';
 import {
@@ -145,7 +145,6 @@ const AdminDashboard = () => {
       const results = await Promise.allSettled([
         getDashboardStats(), 
         getAllAttendance({ date: localDate }), 
-        getTrustedDeviceStats(),
         getAdminActivityStats(),
         getAdminActivityLogs({ limit: 5 }),
         getAllHolidays(now.getFullYear(), now.getMonth() + 1),
@@ -153,11 +152,10 @@ const AdminDashboard = () => {
         getDatabaseMonitor()
       ]);
       
-      const [statsRes, attendanceRes, deviceRes, activityRes, logsRes, holidaysRes, healthRes, dbRes] = results;
+      const [statsRes, attendanceRes, activityRes, logsRes, holidaysRes, healthRes, dbRes] = results;
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.data?.success) setStats(statsRes.value.data.stats);
       if (attendanceRes.status === 'fulfilled' && attendanceRes.value?.data?.success) setAttendanceRecords(attendanceRes.value.data.attendance || []);
-      if (deviceRes.status === 'fulfilled' && deviceRes.value?.data?.success) setDeviceStats(deviceRes.value.data.stats);
       if (activityRes.status === 'fulfilled' && activityRes.value?.data?.success) setActivityStats(activityRes.value.data.stats);
       if (logsRes.status === 'fulfilled' && logsRes.value?.data?.success) setRecentActivities(logsRes.value.data.logs.slice(0, 5));
       if (holidaysRes.status === 'fulfilled' && holidaysRes.value?.data?.success) {
@@ -384,48 +382,6 @@ const AdminDashboard = () => {
               </div>
             </div>
 
-            {/* Trusted Device Summary */}
-            <div>
-              <div className="flex items-center justify-between mb-3 px-1">
-                <h2 className="text-[10px] font-bold text-admin-secondary uppercase tracking-widest">Trusted Device Summary</h2>
-                {deviceStats.pendingDevices > 0 && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/30 text-[10px] font-bold text-amber-400 uppercase tracking-widest animate-pulse">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                    Requires Approval
-                  </span>
-                )}
-              </div>
-              <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 shadow-clay-admin h-[calc(100%-28px)] flex flex-col justify-between">
-                <div className="flex justify-between items-end mb-6">
-                  <div>
-                    <p className="text-xs font-semibold text-admin-muted mb-1">Total Registered</p>
-                    <p className="text-3xl font-extrabold text-admin-heading">{deviceStats.totalDevices}</p>
-                  </div>
-                  <Link to="/admin/trusted-devices" className="w-10 h-10 rounded-xl bg-admin-elevated border border-admin-border flex items-center justify-center text-admin-muted hover:bg-[#3B82F6] hover:border-[#3B82F6] hover:text-white transition-all shadow-sm">
-                    <FiSmartphone size={18} />
-                  </Link>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-admin-elevated rounded-xl p-3 border border-admin-border">
-                    <p className="text-[10px] font-bold text-admin-secondary uppercase tracking-wider mb-1">Pending</p>
-                    <p className="text-lg font-bold text-amber-400">{deviceStats.pendingDevices}</p>
-                  </div>
-                  <div className="bg-admin-elevated rounded-xl p-3 border border-admin-border">
-                    <p className="text-[10px] font-bold text-admin-secondary uppercase tracking-wider mb-1">Approved</p>
-                    <p className="text-lg font-bold text-emerald-400">{deviceStats.approvedDevices}</p>
-                  </div>
-                  <div className="bg-admin-elevated rounded-xl p-3 border border-admin-border">
-                    <p className="text-[10px] font-bold text-admin-secondary uppercase tracking-wider mb-1">Rejected</p>
-                    <p className="text-lg font-bold text-red-400">{deviceStats.rejectedDevices}</p>
-                  </div>
-                  <div className="bg-admin-elevated rounded-xl p-3 border border-admin-border">
-                    <p className="text-[10px] font-bold text-admin-secondary uppercase tracking-wider mb-1">Blocked</p>
-                    <p className="text-lg font-bold text-gray-500">{deviceStats.blockedDevices}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
           </div>
 
           {/* 5 & 6. CHARTS & ADMIN ACTIVITY */}
@@ -614,22 +570,6 @@ const AdminDashboard = () => {
                   <div className="py-6 text-center text-sm font-medium text-admin-secondary">No upcoming holidays this month.</div>
                 )}
               </div>
-
-              {/* Pending Approvals Compact */}
-              <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 border border-amber-500/20 rounded-2xl p-5 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-amber-500 mb-1">Pending Approvals</h3>
-                  <p className="text-xs font-semibold text-amber-500/70">{deviceStats.pendingDevices} Trusted Devices require review</p>
-                </div>
-                {deviceStats.pendingDevices > 0 ? (
-                  <Link to="/admin/trusted-devices" className="px-4 py-2 bg-amber-500 text-amber-950 text-xs font-bold rounded-xl shadow-[0_4px_12px_rgba(245,158,11,0.2)] hover:bg-amber-400 transition-colors">
-                    Review
-                  </Link>
-                ) : (
-                  <span className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500"><FiCheckCircle size={14} /></span>
-                )}
-              </div>
-
             </div>
           </div>
 
@@ -643,7 +583,7 @@ const AdminDashboard = () => {
                 {[
                   { label:'Add Employee', icon:FiPlus,        to:'/admin/employees', color:'bg-indigo-500/20 text-indigo-400 border-indigo-500/20' },
                   { label:'Add Holiday',  icon:FiCalendar,    to:'/admin/holidays',  color:'bg-emerald-500/20 text-emerald-400 border-emerald-500/20' },
-                  { label:'Trust Devices',icon:FiSmartphone,  to:'/admin/trusted-devices', color:'bg-amber-500/20 text-amber-400 border-amber-500/20' },
+                  { label:'Announcements',icon:FiSmartphone,  to:'/admin/announcements', color:'bg-amber-500/20 text-amber-400 border-amber-500/20' },
                   { label:'Attendance',   icon:FiClock,       to:'/admin/attendance', color:'bg-blue-500/20 text-blue-400 border-blue-500/20' },
                   { label:'Settings',     icon:FiSettings,    to:'/admin/settings',   color:'bg-slate-500/20 text-slate-400 border-slate-500/20' },
                   { label:'Activity Logs',icon:FiActivity,    to:'/admin/activity-logs', color:'bg-purple-500/20 text-purple-400 border-purple-500/20' }

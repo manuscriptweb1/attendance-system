@@ -363,45 +363,6 @@ const checkIn = async (req, res) => {
       
       return res.json({ success: true, message: 'Check-in successful (Electron)', attendance: result.rows[0], validationMethod: electronMode, sessionId });
 
-    } else {
-      // Browser logic
-      deviceValidation = await validateTrustedDevice(employeeCode, employeeName, req, validationEnabled, { screenResolution, timezone });
-
-      if (!deviceValidation.valid) {
-        await logAudit({ userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKIN_FAILED, status: AUDIT_STATUS.FAILED, ipAddress: clientIP, userAgent: req.headers['user-agent'], deviceFingerprint: deviceValidation.fingerprint, details: { reason: deviceValidation.message, deviceStatus: deviceValidation.deviceStatus, isNewDevice: deviceValidation.isNewDevice } });
-        return res.status(403).json(deviceValidation);
-      }
-
-      if (validationEnabled) {
-        console.log('✅ Trusted device APPROVED - Allowing attendance, skipping location/network validation');
-        await ensureDailyAttendanceRecords(today);
-        const existingAttendance = await pool.query('SELECT * FROM attendance WHERE employee_id = $1 AND attendance_date = $2', [employeeCode, today]);
-        
-        if (existingAttendance.rows.length > 0 && existingAttendance.rows[0].login_time) {
-          await logAudit({ userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKIN_FAILED, status: AUDIT_STATUS.FAILED, ipAddress: clientIP, userAgent: req.headers['user-agent'], details: { reason: 'Already checked in' } });
-          return res.status(400).json({ success: false, message: 'You have already checked in today' });
-        }
-        
-        const attendanceStatus = await calculateAttendanceStatus(isWFH);
-        const sessionId = crypto.randomUUID();
-        
-        let result;
-        if (existingAttendance.rows.length > 0) {
-          result = await pool.query(
-            `UPDATE attendance SET login_time = CURRENT_TIMESTAMP, latitude_login = $1, longitude_login = $2, address_login = $3, attendance_status = $4, is_wfh = $5, device_info = $6, browser_info = $7, ip_address = $8, gps_accuracy = $9, device_fingerprint = $10, validation_method = $11, session_id = $12, trusted_device_id = $13, device_source = $14, desktop_public_key_hash = $15, updated_at = CURRENT_TIMESTAMP WHERE employee_id = $16 AND attendance_date = $17 RETURNING *`,
-            [latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint, 'trusted_device', sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash, employeeCode, today]
-          );
-        } else {
-          result = await pool.query(
-            `INSERT INTO attendance (employee_id, attendance_date, login_time, latitude_login, longitude_login, address_login, attendance_status, is_wfh, device_info, browser_info, ip_address, gps_accuracy, device_fingerprint, validation_method, session_id, trusted_device_id, device_source, desktop_public_key_hash) VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
-            [employeeCode, today, latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint, 'trusted_device', sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash]
-          );
-        }
-        
-        await logAudit({ userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKIN_SUCCESS, status: AUDIT_STATUS.SUCCESS, ipAddress: clientIP, userAgent: req.headers['user-agent'], deviceFingerprint: deviceValidation.fingerprint, details: { attendanceStatus, validationMethod: 'trusted_device', isWFH, gpsAccuracy: accuracy } });
-        
-        return res.json({ success: true, message: 'Check-in successful (Trusted Device)', attendance: result.rows[0], validationMethod: 'trusted_device', sessionId });
-      }
     }
     // === END TRUSTED DEVICE VALIDATION ===
     
@@ -880,28 +841,13 @@ const checkOut = async (req, res) => {
         locationPassed = true;
       }
     } else {
-      // Browser logic
-      deviceValidation = await validateTrustedDevice(employeeCode, employeeName, req, validationEnabled, { screenResolution, timezone });
-      if (!deviceValidation.valid) {
-        await logAudit({
-          userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKOUT_FAILED, status: AUDIT_STATUS.FAILED, ipAddress: clientIP, userAgent: userAgent, deviceFingerprint: deviceValidation.fingerprint,
-          details: { reason: deviceValidation.message, deviceStatus: deviceValidation.deviceStatus, isNewDevice: deviceValidation.isNewDevice, validationResult: 'denied' }
-        });
-        return res.status(403).json(deviceValidation);
+      // Perform normal network/location validation for checkout
+      const locValidationResult = await validateAttendance(req, latitude, longitude, req.body.accuracy || 100, isWFH);
+      if (!locValidationResult.valid) {
+        await logAudit({ userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKOUT_FAILED, status: AUDIT_STATUS.FAILED, ipAddress: clientIP, userAgent: userAgent, details: { reason: locValidationResult.message, validationMethod: locValidationResult.method } });
+        return res.status(403).json(locValidationResult);
       }
-      
-      if (validationEnabled) {
-        validationMethod = 'trusted_device';
-      } else {
-         // Perform normal network/location validation for checkout if needed
-         // Using multi-mode validator
-         const locValidationResult = await validateAttendance(req, latitude, longitude, req.body.accuracy || 100, isWFH);
-         if (!locValidationResult.valid) {
-           await logAudit({ userId: employeeCode, userType: 'employee', action: AUDIT_ACTIONS.CHECKOUT_FAILED, status: AUDIT_STATUS.FAILED, ipAddress: clientIP, userAgent: userAgent, details: { reason: locValidationResult.message, validationMethod: locValidationResult.method } });
-           return res.status(403).json(locValidationResult);
-         }
-         validationMethod = locValidationResult.method;
-      }
+      validationMethod = locValidationResult.method;
     }
     // === END VALIDATION MODE LOGIC ===
 
@@ -1121,12 +1067,6 @@ const getTodayAttendance = async (req, res) => {
           message
         });
       }
-    } else {
-      const deviceValidation = await validateTrustedDevice(employeeCode, employeeName, req, validationEnabled, {});
-
-      if (!deviceValidation.valid) {
-        return res.status(403).json(deviceValidation);
-      }
     }
     // === END TRUSTED DEVICE VALIDATION ===
 
@@ -1215,12 +1155,6 @@ const getEmployeeMonthlyAttendance = async (req, res) => {
           title,
           message
         });
-      }
-    } else {
-      const deviceValidation = await validateTrustedDevice(employeeCode, employeeName, req, validationEnabled, {});
-
-      if (!deviceValidation.valid) {
-        return res.status(403).json(deviceValidation);
       }
     }
     // === END TRUSTED DEVICE VALIDATION ===

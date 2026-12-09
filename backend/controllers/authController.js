@@ -3,7 +3,6 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pool = require('../config/database');
 const { logAdminActivity, ADMIN_ACTION_TYPES, MODULE_NAMES } = require('../services/adminActivityService');
-const { validateTrustedDevice } = require('../services/deviceFingerprintService');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { isElectronRequest, verifyElectronSignature } = require('../utils/electronDeviceVerifier');
 const {
@@ -408,18 +407,6 @@ const employeeLogin = async (req, res) => {
         [device.id]
       );
 
-    } else {
-      // NORMAL BROWSER LOGIN FLOW
-      // Always check for Blocked status, even during login
-      const settings = await getSettingsFromDB();
-      const validationEnabled = settings.trustedDevice ? settings.trustedDevice.validationEnabled : false;
-      
-      const deviceValidation = await validateTrustedDevice(employee.employee_id, employee.name, req, validationEnabled, {});
-
-      if (!deviceValidation.valid) {
-        // If validation fails (either explicitly blocked, or it's enabled and not approved)
-        return res.status(403).json(deviceValidation);
-      }
     }
 
 

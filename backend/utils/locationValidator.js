@@ -38,10 +38,18 @@ const validateLocation = async (employeeLat, employeeLon, isWFH = false) => {
   const settings = await getSettingsFromDB();
   const companyLat = settings.companyLocation.latitude;
   const companyLon = settings.companyLocation.longitude;
-  const allowedRadius = settings.companyLocation.allowedRadius;
+  const allowedRadius = Math.min(Number(settings.companyLocation.allowedRadius) || 10, 10);
+
+  if (!Number.isFinite(companyLat) || !Number.isFinite(companyLon)) {
+    return {
+      valid: false,
+      distance: null,
+      message: 'Office location coordinates are not configured. Please contact admin.'
+    };
+  }
 
   console.log('Company Location (from database):', { lat: companyLat, lon: companyLon });
-  console.log('Allowed Radius:', allowedRadius, 'meters');
+  console.log('Strict Allowed Radius:', allowedRadius, 'meters');
 
   const distance = calculateDistance(
     companyLat,

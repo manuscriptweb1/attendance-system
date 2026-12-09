@@ -33,6 +33,8 @@ const getSettings = async (req, res) => {
         officeStartTime: dbSettings.office_start_time ? dbSettings.office_start_time.substring(0, 5) : '09:00',  // Format: HH:MM
         officeEndTime: dbSettings.office_end_time ? dbSettings.office_end_time.substring(0, 5) : '18:00',  // Format: HH:MM
         autoCheckoutTime: dbSettings.auto_checkout_time ? dbSettings.auto_checkout_time.substring(0, 5) : '18:32',  // Format: HH:MM
+        allowCheckInFrom: dbSettings.allow_checkin_from ? dbSettings.allow_checkin_from.substring(0, 5) : '',
+        allowCheckOutFrom: dbSettings.allow_checkout_from ? dbSettings.allow_checkout_from.substring(0, 5) : '',
         checkInEnabled: dbSettings.check_in_enabled,
         checkOutEnabled: dbSettings.check_out_enabled
       },
@@ -112,6 +114,8 @@ const updateSettings = async (req, res) => {
       officeStartTime,
       officeEndTime,
       autoCheckoutTime,
+      allowCheckInFrom,
+      allowCheckOutFrom,
       checkInEnabled,
       checkOutEnabled,
       halfDayThreshold,
@@ -250,6 +254,8 @@ const updateSettings = async (req, res) => {
         evening_shift_end_time = $26,
         admin_assistant_enabled = $27,
         monthly_permission_limit_minutes = COALESCE($28, monthly_permission_limit_minutes),
+        allow_checkin_from = $29,
+        allow_checkout_from = $30,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = (SELECT id FROM settings ORDER BY id LIMIT 1)
       RETURNING *
@@ -283,7 +289,9 @@ const updateSettings = async (req, res) => {
       eveningLateAfterTime || '14:00',
       eveningShiftEndTime || '17:30',
       isAssistantEnabled,
-      permissionLimitVal
+      permissionLimitVal,
+      allowCheckInFrom && timeRegex.test(allowCheckInFrom) ? allowCheckInFrom : null,
+      allowCheckOutFrom && timeRegex.test(allowCheckOutFrom) ? allowCheckOutFrom : null
     ];
 
     const result = await pool.query(updateQuery, values);

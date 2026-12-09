@@ -34,6 +34,8 @@ async function getSettingsFromDB() {
         halfDayThreshold: parseFloat(dbSettings.half_day_threshold),
         officeStartTime: dbSettings.office_start_time ? dbSettings.office_start_time.substring(0, 5) : '09:00',
         officeEndTime: dbSettings.office_end_time ? dbSettings.office_end_time.substring(0, 5) : '18:00',
+        allowCheckInFrom: dbSettings.allow_checkin_from ? dbSettings.allow_checkin_from.substring(0, 5) : null,
+        allowCheckOutFrom: dbSettings.allow_checkout_from ? dbSettings.allow_checkout_from.substring(0, 5) : null,
         checkInEnabled: dbSettings.check_in_enabled,
         checkOutEnabled: dbSettings.check_out_enabled
       },
@@ -59,10 +61,6 @@ async function getSettingsFromDB() {
       },
       trustedDevice: {
         validationEnabled: dbSettings.trusted_device_validation_enabled || false
-      },
-      electronDesktop: {
-        enabled: dbSettings.electron_desktop_enabled !== false,
-        validationMode: dbSettings.electron_desktop_validation_mode || 'trusted_device_and_network'
       },
       permissions: {
         monthlyPermissionLimitMinutes: dbSettings.monthly_permission_limit_minutes != null 

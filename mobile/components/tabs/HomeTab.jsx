@@ -392,8 +392,17 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     extrapolate: 'clamp',
   });
   const displayPct = Math.round(pct);
+  const [animatedPct, setAnimatedPct] = useState(0);
+
+  useEffect(() => {
+    const id = ringAnim.addListener(({ value }) => {
+      setAnimatedPct(Math.round(value));
+    });
+    return () => ringAnim.removeListener(id);
+  }, [ringAnim]);
+
   const ringColor =
-    displayPct >= 80 ? colors.success : displayPct >= 40 ? '#EAB308' : colors.danger;
+    animatedPct >= 80 ? colors.success : animatedPct >= 40 ? '#EAB308' : colors.danger;
   const currentMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
 
   const todayYmd = toYMD(new Date());
@@ -623,7 +632,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               />
             </Svg>
             <View style={styles.ringCenterText}>
-              <Text style={[styles.ringPercent, { color: colors.textPrimary }]}>{displayPct}%</Text>
+              <Text style={[styles.ringPercent, { color: colors.textPrimary }]}>{animatedPct}%</Text>
               <Text style={[styles.ringMonth, { color: colors.textMuted }]}>{currentMonthShort}</Text>
             </View>
           </View>

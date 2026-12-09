@@ -206,8 +206,15 @@ const checkIn = async (req, res) => {
     const endTimeInMinutes = officeTimes.endTime;
     const lateTimeInMinutes = officeTimes.lateTime;
 
-    // Check if before office start time
-    if (currentTimeInMinutes < startTimeInMinutes) {
+    const allowCheckInFrom = settings.workingHours.allowCheckInFrom;
+    let effectiveCheckInMinutes = startTimeInMinutes;
+    if (allowCheckInFrom && /^\d{2}:\d{2}$/.test(allowCheckInFrom)) {
+      const [ah, am] = allowCheckInFrom.split(':').map(Number);
+      effectiveCheckInMinutes = ah * 60 + am;
+    }
+
+    // Check if before allowed check-in / office start time
+    if (currentTimeInMinutes < effectiveCheckInMinutes) {
       await logAudit({
         userId: employeeCode,
         userType: 'employee',
@@ -221,7 +228,9 @@ const checkIn = async (req, res) => {
       return res.status(403).json({
         success: false,
         errorCode: 'EARLY_CHECKIN',
-        message: `Check-in is not allowed before office start time (${format24To12Hour(settings.workingHours.officeStartTime)})`
+        message: settings.workingHours.allowCheckInFrom
+          ? `Check-in is not allowed before ${format24To12Hour(settings.workingHours.allowCheckInFrom)}`
+          : `Office starts at ${format24To12Hour(settings.workingHours.officeStartTime)}. Check-in is not allowed before office start time.`
       });
     }
 
@@ -900,11 +909,18 @@ const checkOut = async (req, res) => {
     console.log('Office End Time (minutes):', endTimeInMinutes);
     console.log('Has Early Checkout Permission:', hasEarlyCheckoutPermission);
 
-    // Check if current time is before office end time
+    const allowCheckOutFrom = settings.workingHours.allowCheckOutFrom;
+    let effectiveCheckOutMinutes = endTimeInMinutes;
+    if (allowCheckOutFrom && /^\d{2}:\d{2}$/.test(allowCheckOutFrom)) {
+      const [ah, am] = allowCheckOutFrom.split(':').map(Number);
+      effectiveCheckOutMinutes = ah * 60 + am;
+    }
+
+    // Check if current time is before allowed check-out / office end time
     if (!hasEarlyCheckoutPermission) {
 
-      if (currentTimeInMinutes < endTimeInMinutes) {
-        console.log('❌ Check-out BLOCKED - Before office end time');
+      if (currentTimeInMinutes < effectiveCheckOutMinutes) {
+        console.log('❌ Check-out BLOCKED - Before allowed check-out / office end time');
         
         // Log failed checkout attempt
         await logAudit({
@@ -917,14 +933,16 @@ const checkOut = async (req, res) => {
           details: { 
             reason: 'Before office end time',
             currentTime: `${currentHour}:${currentMinute}`,
-            officeEndTime: settings.workingHours.officeEndTime
+            officeEndTime: allowCheckOutFrom || settings.workingHours.officeEndTime
           }
         });
         
         return res.status(403).json({
           success: false,
           errorCode: 'EARLY_CHECKOUT',
-          message: `Check-out is not allowed before office end time (${format24To12Hour(settings.workingHours.officeEndTime)}). Contact admin for early checkout permission.`
+          message: allowCheckOutFrom
+            ? `Check-out is not allowed before ${format24To12Hour(allowCheckOutFrom)}. Contact admin for early checkout permission.`
+            : `Office ends at ${format24To12Hour(settings.workingHours.officeEndTime)}. You cannot check out before office end time.`
         });
       }
       
@@ -946,12 +964,12 @@ const checkOut = async (req, res) => {
       finalStatus = 'Half Day';
     }
 
-    // Calculate Early Status
+    // Calculate Early Status (On-Time if checked out at or after effectiveCheckOutMinutes)
     let checkout_status = 'normal';
     let early_minutes = 0;
-    if (currentTimeInMinutes < endTimeInMinutes) {
+    if (currentTimeInMinutes < effectiveCheckOutMinutes) {
       checkout_status = 'early';
-      early_minutes = endTimeInMinutes - currentTimeInMinutes;
+      early_minutes = effectiveCheckOutMinutes - currentTimeInMinutes;
     }
 
     // Update attendance (include device fingerprint and validation method from checkout)

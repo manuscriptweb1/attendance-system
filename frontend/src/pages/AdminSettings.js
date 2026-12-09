@@ -229,6 +229,36 @@ const AdminSettings = () => {
                 <Field label="Office End Time"><input type="time" name="officeEndTime" value={settings.officeEndTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Late After Time" hint="Flagged as late after this"><input type="time" name="lateAfterTime" value={settings.lateAfterTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Auto Checkout Time" hint="System sweeps at this time"><input type="time" name="autoCheckoutTime" value={settings.autoCheckoutTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
+                <Field label="Allow Check-In From" hint="Select None to enforce Office Start Time, or set an earlier allowed time (e.g. 08:30 AM) marked as On-Time">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={settings.allowCheckInFrom ? 'custom' : 'none'}
+                      onChange={(e) => setSettings(s => ({ ...s, allowCheckInFrom: e.target.value === 'none' ? '' : (s.allowCheckInFrom || '08:30') }))}
+                      className="admin-select py-2.5 text-sm w-28"
+                    >
+                      <option value="none">None</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                    {settings.allowCheckInFrom ? (
+                      <input type="time" name="allowCheckInFrom" value={settings.allowCheckInFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1" />
+                    ) : null}
+                  </div>
+                </Field>
+                <Field label="Allow Check-Out From" hint="Select None to enforce Office End Time, or set an earlier allowed time (e.g. 05:55 PM) marked as On-Time">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={settings.allowCheckOutFrom ? 'custom' : 'none'}
+                      onChange={(e) => setSettings(s => ({ ...s, allowCheckOutFrom: e.target.value === 'none' ? '' : (s.allowCheckOutFrom || '17:55') }))}
+                      className="admin-select py-2.5 text-sm w-28"
+                    >
+                      <option value="none">None</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                    {settings.allowCheckOutFrom ? (
+                      <input type="time" name="allowCheckOutFrom" value={settings.allowCheckOutFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1" />
+                    ) : null}
+                  </div>
+                </Field>
               </div>
             </SectionCard></div>
 
@@ -276,33 +306,6 @@ const AdminSettings = () => {
                     <ToggleSwitch checked={settings[field]} onChange={() => handleToggle(field)} />
                   </div>
                 ))}
-              </div>
-            </SectionCard></div>
-
-            {/* Electron Desktop Configuration */}
-            <div className="stagger-5"><SectionCard icon={FiSliders} iconBg="bg-blue-500/10" iconColor="text-blue-400" title="Electron Desktop Attendance Validation">
-              <div className="space-y-1 divide-y divide-white/[0.04] bg-admin-elevated border border-admin-border rounded-2xl mb-6">
-                <div className="flex items-center justify-between p-4 hover:bg-admin-elevated/[0.02] transition-colors rounded-xl">
-                  <div>
-                    <p className="text-sm font-bold text-admin-text mb-0.5">Enable Electron Desktop Attendance</p>
-                    <p className="text-xs font-medium text-admin-secondary">Allow employees to check in using the desktop app</p>
-                  </div>
-                  <ToggleSwitch checked={settings.electronDesktopEnabled} onChange={() => handleToggle('electronDesktopEnabled')} />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-6">
-                <Field label="Electron Desktop Validation Mode" hint="Recommended for office desktop systems: Trusted Device AND Network/IP. Use Location options only if Electron GPS works correctly on that system.">
-                  <select name="electronDesktopValidationMode" value={settings.electronDesktopValidationMode} onChange={handleChange} className="admin-select py-2.5 text-sm" required>
-                    <option value="trusted_device_only">Trusted Device Only</option>
-                    <option value="network_only">Network/IP Only</option>
-                    <option value="trusted_device_or_network">Trusted Device OR Network/IP</option>
-                    <option value="trusted_device_and_network">Trusted Device AND Network/IP</option>
-                    <option value="location_only">Location Only</option>
-                    <option value="location_and_trusted_device">Location AND Trusted Device</option>
-                    <option value="location_and_network">Location AND Network/IP</option>
-                    <option value="location_and_trusted_device_and_network">Location AND Trusted Device AND Network/IP</option>
-                  </select>
-                </Field>
               </div>
             </SectionCard></div>
 

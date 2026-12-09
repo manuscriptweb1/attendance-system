@@ -16,11 +16,18 @@ function getFirebaseMessaging() {
 
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
       serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
+      const decoded = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8');
+      serviceAccount = JSON.parse(decoded);
     } else {
       const localKeyPath = path.join(__dirname, '..', 'config', 'firebase-service-account.json');
       if (fs.existsSync(localKeyPath)) {
         serviceAccount = JSON.parse(fs.readFileSync(localKeyPath, 'utf8'));
       }
+    }
+
+    if (serviceAccount && typeof serviceAccount.private_key === 'string') {
+      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
     }
 
     if (!serviceAccount) {

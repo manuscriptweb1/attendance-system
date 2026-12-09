@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const { verifyToken, isAdmin, isEmployee, isAdminOrHr, requirePermission } = require('../middleware/auth');
-const { getMyProfile, uploadMyPhoto, toggleEmployeeAttendancePrivilege, shareEmployeeProfile } = require('../controllers/mobileEmployeeController');
+const { getMyProfile, uploadMyPhoto, toggleEmployeeAttendancePrivilege, shareEmployeeProfile, sendProfileCompletionLink } = require('../controllers/mobileEmployeeController');
 
 const photoUpload = multer({
   storage: multer.memoryStorage(),
@@ -17,9 +17,10 @@ const photoUpload = multer({
 router.get('/my-profile', verifyToken, isEmployee, getMyProfile);
 router.post('/photo', verifyToken, isEmployee, photoUpload.single('photo'), uploadMyPhoto);
 
-// Admin & HR 3-state attendance privilege & 15-min read-only share link
+// Admin & HR 3-state attendance privilege & 15-min read-only share link & profile completion link
 router.put('/:id/attendance-privilege', verifyToken, isAdminOrHr, toggleEmployeeAttendancePrivilege);
 router.post('/:id/share-profile', verifyToken, isAdminOrHr, shareEmployeeProfile);
+router.post('/:id/send-profile-completion', verifyToken, isAdminOrHr, sendProfileCompletionLink);
 
 // Next auto-generated Employee ID (Admin & HR)
 router.get('/next-id', verifyToken, isAdminOrHr, async (req, res) => {

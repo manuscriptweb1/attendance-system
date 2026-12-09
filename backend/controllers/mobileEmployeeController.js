@@ -5,6 +5,7 @@ const QRCode = require('qrcode');
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
+const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 
 const EMPLOYEE_PHOTOS_DIR = path.join(__dirname, '..', 'uploads', 'employees');
 if (!fs.existsSync(EMPLOYEE_PHOTOS_DIR)) {
@@ -123,7 +124,7 @@ const getMyIdCard = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Employee context missing.' });
     }
 
-    const [empRes, brandRes] = await Promise.all([
+    const [empRes, brandRes, faceRes] = await Promise.all([
       pool.query(
         `SELECT e.*, d.name AS department_name
          FROM employees e
@@ -132,7 +133,8 @@ const getMyIdCard = async (req, res) => {
          LIMIT 1`,
         [employeeId]
       ),
-      pool.query(`SELECT * FROM pdf_template_settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] }))
+      pool.query(`SELECT * FROM pdf_template_settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] })),
+      pool.query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [employeeId]).catch(() => ({ rows: [] }))
     ]);
 
     if (empRes.rows.length === 0) {
@@ -141,6 +143,26 @@ const getMyIdCard = async (req, res) => {
 
     const emp = empRes.rows[0];
     const brand = brandRes.rows[0] || {};
+    const face = faceRes.rows[0] || {};
+    const resolvedPhoto = emp.photo_url || emp.profile_photo || face.card_photo || face.photo_data || null;
+
+    const completeness = checkEmployeeProfileCompleteness(emp, {
+      hasFacePhoto: Boolean(face.card_photo || face.photo_data)
+    });
+
+    if (!completeness.isComplete) {
+      return res.json({
+        success: true,
+        idCard: {
+          eligible: false,
+          status: 'pending',
+          is_profile_incomplete: true,
+          pending_badge: 'Profile Incomplete',
+          missing_fields: completeness.missingFields,
+          error_message: 'You have not completed the profile details. Please contact the HR department.'
+        }
+      });
+    }
 
     const qrPayload = JSON.stringify({
       type: 'MTM_EMPLOYEE_ID',
@@ -185,7 +207,7 @@ const getMyIdCard = async (req, res) => {
           date_of_birth: emp.date_of_birth || null,
           emergency_contact_name: emp.emergency_contact_name || null,
           emergency_contact_phone: emp.emergency_contact_phone || null,
-          profile_photo_url: emp.photo_url || emp.profile_photo || null,
+          profile_photo_url: resolvedPhoto,
           status: emp.status || 'Active'
         },
         qr_modules: { size, rows }
@@ -405,11 +427,134 @@ const getSharedEmployeeProfile = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/employees/:id/send-profile-completion
+ * Sends an OTP-protected profile completion link to the employee's office email.
+ * Once completed & submitted by the employee, HR reviews and approves in one click.
+ */
+const sendProfileCompletionLink = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const empRes = await pool.query(
+      `SELECT e.*, d.name AS department_name
+       FROM employees e
+       LEFT JOIN departments d ON e.department_id = d.id
+       WHERE e.id::text = $1 OR UPPER(e.employee_id) = UPPER($1)
+       LIMIT 1`,
+      [id]
+    );
+    if (empRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' });
+    }
+    const emp = empRes.rows[0];
+    if (!emp.email) {
+      return res.status(400).json({ success: false, message: 'Employee does not have an office email configured.' });
+    }
+
+    const shareToken = crypto.randomBytes(24).toString('hex');
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const requestNumber = `PUR-${datePart}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+    const hrCheck = await pool.query(
+      `SELECT EXISTS(SELECT 1 FROM admins WHERE LOWER(role) IN ('hr', 'hr scanner') AND (status IS NULL OR LOWER(status) = 'active')) AS has_hr`
+    );
+    const assignedRole = hrCheck.rows[0]?.has_hr ? 'hr' : 'admin';
+
+    const ins = await pool.query(
+      `INSERT INTO profile_update_requests
+       (request_number, employee_id, employee_name, card_type, card_label, category, reason, status, assigned_to_role,
+        share_token, share_token_expires_at, share_otp_hash, share_otp_expires_at, share_verified, shared_at, shared_by_admin_id, shared_by_name)
+       VALUES ($1, $2, $3, 'completion', 'Profile Completion', 'Profile Completion',
+               'HR requested completion of pending employee profile details', 'Shared', $4,
+               $5, NOW() + INTERVAL '48 hours', $6, NOW() + INTERVAL '15 minutes', FALSE, NOW(), $7, $8)
+       RETURNING id, request_number`,
+      [
+        requestNumber,
+        emp.employee_id,
+        emp.name,
+        assignedRole,
+        shareToken,
+        otpHash,
+        req.user?.id || null,
+        req.user?.username || req.user?.role || 'HR'
+      ]
+    );
+
+    const frontendBase = (process.env.FRONTEND_URL || 'https://hr.mstm.app').replace(/\/$/, '');
+    const shareUrl = `${frontendBase}/employee/profile-edit/${shareToken}`;
+
+    let emailSent = false;
+    try {
+      const nodemailer = require('nodemailer');
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST || 'smtp.gmail.com',
+        port: parseInt(process.env.SMTP_PORT || '587', 10),
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+      });
+      await transporter.sendMail({
+        from: `"${process.env.MAIL_FROM_NAME || 'MTM Attendance'}" <${process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL}>`,
+        to: emp.email,
+        subject: `Action Required: Complete Your Employee Profile (${emp.employee_id})`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #0f172a; margin-top: 0;">Complete Your Employee Profile</h2>
+            <p>Hello <strong>${emp.name}</strong>,</p>
+            <p>HR has requested you to complete your pending profile details. Use the OTP below to unlock the secure form:</p>
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; text-align: center; margin: 20px 0;">
+              <div style="font-size: 12px; color: #64748b; text-transform: uppercase;">Your One-Time Password (OTP)</div>
+              <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #2563eb; margin-top: 6px;">${otp}</div>
+              <div style="font-size: 12px; color: #64748b; margin-top: 6px;">Valid for 15 minutes</div>
+            </div>
+            <p style="text-align: center; margin: 24px 0;">
+              <a href="${shareUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Complete Profile Form</a>
+            </p>
+            <p style="font-size: 12px; color: #64748b;">Or copy link: ${shareUrl}</p>
+          </div>
+        `
+      });
+      emailSent = true;
+    } catch (mailErr) {
+      console.warn('sendProfileCompletionLink mail warning:', mailErr.message);
+    }
+
+    await pool.query(
+      `INSERT INTO profile_update_request_logs
+       (request_id, request_number, employee_id, action, actor_type, actor_id, actor_name, notes)
+       VALUES ($1, $2, $3, 'PROFILE_COMPLETION_SHARED', 'hr', $4, $5, $6)`,
+      [
+        ins.rows[0].id,
+        requestNumber,
+        emp.employee_id,
+        req.user?.id ? String(req.user.id) : null,
+        req.user?.username || 'HR',
+        `Sent OTP-protected profile completion link to ${emp.email}`
+      ]
+    ).catch(() => {});
+
+    return res.status(201).json({
+      success: true,
+      message: emailSent
+        ? `OTP-protected profile completion link sent to ${emp.email}`
+        : `Completion link generated for ${emp.email} (email failed; copy link manually).`,
+      shareUrl,
+      officeEmail: emp.email,
+      emailSent
+    });
+  } catch (error) {
+    console.error('sendProfileCompletionLink error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send profile completion link.' });
+  }
+};
+
 module.exports = {
   getMyProfile,
   uploadMyPhoto,
   getMyIdCard,
   toggleEmployeeAttendancePrivilege,
   shareEmployeeProfile,
-  getSharedEmployeeProfile
+  getSharedEmployeeProfile,
+  sendProfileCompletionLink
 };

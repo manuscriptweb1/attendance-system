@@ -10,6 +10,7 @@ import EmployeePermissionsTab from '../components/employee/EmployeePermissionsTa
 import EmployeePayrollTab from '../components/employee/EmployeePayrollTab';
 import EmployeeDocumentsTab from '../components/employee/EmployeeDocumentsTab';
 import EmployeeDetailsFormModal from '../components/EmployeeDetailsFormModal';
+import EmployeeIdCard from '../components/common/EmployeeIdCard';
 import api, {
   getEmployeeFullProfile,
   getAllDepartments,
@@ -82,6 +83,32 @@ const AdminEmployeeProfile = () => {
   const [showSensitiveIds, setShowSensitiveIds] = useState(false);
   const [sharingProfile, setSharingProfile] = useState(false);
   const [shareModalData, setShareModalData] = useState(null);
+  const [sendingCompletion, setSendingCompletion] = useState(false);
+
+  const handleSendProfileCompletion = async () => {
+    if (!profileData?.employee) return;
+    try {
+      setSendingCompletion(true);
+      const res = await api.post(`/employees/${encodeURIComponent(profileData.employee.employee_id)}/send-profile-completion`);
+      if (res.data?.success) {
+        setAlertDialog({
+          isOpen: true,
+          title: 'Profile Completion Link Sent',
+          message: res.data.message,
+          type: 'success'
+        });
+      }
+    } catch (err) {
+      setAlertDialog({
+        isOpen: true,
+        title: 'Send Failed',
+        message: err.response?.data?.message || 'Failed to send profile completion link.',
+        type: 'error'
+      });
+    } finally {
+      setSendingCompletion(false);
+    }
+  };
 
   const maskLast4 = (val) => {
     const s = String(val || '').trim();
@@ -423,12 +450,28 @@ const AdminEmployeeProfile = () => {
                             <span>{employee.mobile}</span>
                           </span>
                         )}
+                        {employee.is_profile_incomplete && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            Profile Incomplete
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
                   {/* Right: Quick Action Buttons */}
                   <div className="flex items-center gap-2.5 flex-wrap md:self-center">
+                    {employee.is_profile_incomplete && (
+                      <button
+                        onClick={handleSendProfileCompletion}
+                        disabled={sendingCompletion}
+                        className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer disabled:opacity-50"
+                        title="Send OTP-protected Profile Completion Link to Employee's Office Email"
+                      >
+                        <FiMail size={14} />
+                        <span>{sendingCompletion ? 'Sending...' : 'Send Completion Link'}</span>
+                      </button>
+                    )}
                     <button
                       onClick={handleOpenEditModal}
                       className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-admin-accent hover:bg-admin-accent-hover text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
@@ -593,6 +636,7 @@ const AdminEmployeeProfile = () => {
               <div className="flex items-center gap-2 border-b border-admin-border pb-1 overflow-x-auto dark-scroll">
                 {[
                   { id: 'overview', label: '360° Profile & HR Master', icon: FiUser },
+                  { id: 'id_card', label: 'ID Card', icon: FiCreditCard },
                   { id: 'attendance', label: `Attendance History (${stats?.attendance?.total_days_recorded || 0})`, icon: FiCalendar },
                   { id: 'permissions', label: `Permissions & Leaves (${(stats?.total_permissions || 0) + (stats?.total_leaves || 0)})`, icon: FiClock },
                   { id: 'payroll', label: `Payroll & Payslips (${stats?.recent_payrolls?.length || 0})`, icon: FiDollarSign },
@@ -621,6 +665,31 @@ const AdminEmployeeProfile = () => {
                   );
                 })}
               </div>
+
+              {/* TAB: Official Employee ID Card */}
+              {activeTab === 'id_card' && (
+                <div className="max-w-3xl mx-auto">
+                  {profileData?.id_card ? (
+                    <EmployeeIdCard
+                      idCard={profileData.id_card}
+                      mode="admin"
+                      employeeDbId={employee?.id}
+                      onToast={(msg, type = 'success') =>
+                        setAlertDialog({
+                          isOpen: true,
+                          title: type === 'error' ? 'Download Error' : 'Employee ID Card',
+                          message: msg,
+                          type: type === 'error' ? 'danger' : 'success'
+                        })
+                      }
+                    />
+                  ) : (
+                    <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500">
+                      ID Card details are unavailable for this employee.
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* TAB 1: 360° Profile & HR Details */}
               {activeTab === 'overview' && (

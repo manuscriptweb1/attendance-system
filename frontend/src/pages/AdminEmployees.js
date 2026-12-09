@@ -574,9 +574,19 @@ const AdminEmployees = () => {
                           </button>
                         </td>
                         <td className="px-4 py-3.5 text-sm font-semibold whitespace-nowrap">
-                          <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="employee-name-clickable text-left" title="View 360° Full Profile">
-                            {emp.name}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => navigate(`/admin/employees/${emp.id}`)} className="employee-name-clickable text-left" title="View 360° Full Profile">
+                              {emp.name}
+                            </button>
+                            {emp.is_profile_incomplete && (
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                                title={`Missing ${emp.missing_fields_count || 1} profile field(s)`}
+                              >
+                                Profile Incomplete
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="hidden md:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.department_name}</td>
                         <td className="hidden lg:table-cell px-4 py-3.5 text-sm text-slate-400 whitespace-nowrap">{emp.job_role}</td>

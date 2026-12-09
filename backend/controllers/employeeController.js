@@ -23,20 +23,38 @@ function parseMoney(value, fieldName) {
 // Get all employees
 const getAllEmployees = async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT e.*, d.name as department_name, 
-              w.is_enabled as wfh_enabled,
-              ec.is_enabled as early_checkout_enabled
-       FROM employees e
-       LEFT JOIN departments d ON e.department_id = d.id
-       LEFT JOIN wfh_permissions w ON e.employee_id = w.employee_id
-       LEFT JOIN early_checkout_permissions ec ON e.employee_id = ec.employee_id
-       ORDER BY e.employee_id ASC`
-    );
+    const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
+    const [result, faceRes] = await Promise.all([
+      pool.query(
+        `SELECT e.*, d.name as department_name, 
+                w.is_enabled as wfh_enabled,
+                ec.is_enabled as early_checkout_enabled
+         FROM employees e
+         LEFT JOIN departments d ON e.department_id = d.id
+         LEFT JOIN wfh_permissions w ON e.employee_id = w.employee_id
+         LEFT JOIN early_checkout_permissions ec ON e.employee_id = ec.employee_id
+         ORDER BY e.employee_id ASC`
+      ),
+      pool.query(`SELECT employee_id, (card_photo IS NOT NULL OR photo_data IS NOT NULL) AS has_face_photo FROM employee_face_profiles`).catch(() => ({ rows: [] }))
+    ]);
+
+    const faceMap = {};
+    (faceRes.rows || []).forEach((f) => {
+      faceMap[f.employee_id] = Boolean(f.has_face_photo);
+    });
+
+    const enriched = (result.rows || []).map((emp) => {
+      const comp = checkEmployeeProfileCompleteness(emp, { hasFacePhoto: Boolean(faceMap[emp.employee_id]) });
+      return {
+        ...emp,
+        is_profile_incomplete: !comp.isComplete,
+        missing_fields_count: comp.missingFields.length
+      };
+    });
 
     res.json({
       success: true,
-      employees: result.rows
+      employees: enriched
     });
 
   } catch (error) {
@@ -1188,9 +1206,59 @@ const getEmployeeFullProfile = async (req, res) => {
     employee.global_checkin_enabled = access.globalCheckInEnabled;
     employee.global_checkout_enabled = access.globalCheckOutEnabled;
 
+    const [brandRes, faceRes] = await Promise.all([
+      pool.query(`SELECT * FROM pdf_template_settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] })),
+      pool.query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [empCode]).catch(() => ({ rows: [] }))
+    ]);
+    const brand = brandRes.rows[0] || {};
+    const face = faceRes.rows[0] || {};
+    const idCardPhoto = employee.photo_url || employee.profile_photo || face.card_photo || face.photo_data || null;
+
+    const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
+    const completeness = checkEmployeeProfileCompleteness(employee, {
+      hasFacePhoto: Boolean(face.card_photo || face.photo_data)
+    });
+    employee.is_profile_incomplete = !completeness.isComplete;
+    employee.missing_fields = completeness.missingFields;
+
+    const id_card = completeness.isComplete
+      ? {
+          eligible: true,
+          status: 'issued',
+          issued_at: employee.joining_date || employee.created_at || new Date().toISOString(),
+          company: {
+            name: brand.company_name || 'Manuscript Technomedia LLP',
+            logo_url: brand.logo_path || '/favicon/apple-touch-icon.png',
+            address: brand.registered_office_address || 'Manuscript Technomedia LLP, Reg. Office. No. 22, 3rd Cross, Vivekananda Nagar, Bangalore-33, Karnataka, India.',
+            primary_color: '#0F172A'
+          },
+          employee: {
+            id: employee.id,
+            employee_id: employee.employee_id,
+            name: employee.name,
+            job_role: employee.job_role,
+            department_name: employee.department_name || employee.department || 'General',
+            profile_photo_url: idCardPhoto,
+            blood_group: employee.blood_group || null,
+            mobile: employee.mobile,
+            email: employee.email,
+            emergency_contact_phone: employee.emergency_contact_phone || null,
+            joining_date: employee.joining_date || null
+          }
+        }
+      : {
+          eligible: false,
+          status: 'pending',
+          is_profile_incomplete: true,
+          pending_badge: 'Profile Incomplete',
+          missing_fields: completeness.missingFields,
+          error_message: 'You have not completed the profile details. Please contact the HR department.'
+        };
+
     res.json({
       success: true,
       employee,
+      id_card,
       milestones,
       tenure,
       letters: {

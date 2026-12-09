@@ -14,6 +14,7 @@ import { setOnNetworkError, wakeUpBackend } from '../services/api';
 import {
   configureNotificationHandler,
   ensureAndroidNotificationChannel,
+  registerForPushNotificationsAsync,
 } from '../utils/pushNotifications';
 import CustomSplash from '../components/common/CustomSplash';
 import AppLockScreen from '../components/common/AppLockScreen';
@@ -123,6 +124,10 @@ function RootNavigation() {
   // Listen for foreground push arrivals & notification taps (including cold start)
   useEffect(() => {
     if (!isAuthenticated) return;
+
+    if (backendReady) {
+      void registerForPushNotificationsAsync().catch(() => {});
+    }
 
     const navigateFromNotification = (response) => {
       const reqId = response?.notification?.request?.identifier || null;

@@ -116,7 +116,7 @@ export default function LoginScreen() {
         ? 'Server is waking up or took too long to respond. Please tap Sign In again.'
         : err.response?.data?.message ||
           rawMsg ||
-          'Sign in failed. Please check your credentials.';
+          'Invalid username or password';
       if (isNetworkDown) {
         setErrorMsg('');
       } else {

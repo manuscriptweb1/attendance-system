@@ -6,6 +6,13 @@ const { logAdminActivity, ADMIN_ACTION_TYPES, MODULE_NAMES } = require('../servi
 const { validateTrustedDevice } = require('../services/deviceFingerprintService');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { isElectronRequest, verifyElectronSignature } = require('../utils/electronDeviceVerifier');
+const {
+  checkLoginRateLimit,
+  recordLoginFailure,
+  resetLoginRateLimit
+} = require('../services/loginRateLimitService');
+
+const UNIFORM_LOGIN_ERROR = 'Invalid username or password';
 
 // Admin Login
 const adminLogin = async (req, res) => {
@@ -21,6 +28,16 @@ const adminLogin = async (req, res) => {
 
     const identifier = String(req.body.username || req.body.email || req.body.identifier || "").trim();
     const enteredPassword = String(password || "");
+
+    const lockCheck = await checkLoginRateLimit(identifier, 'admin');
+    if (lockCheck.blocked) {
+      return res.status(429).json({
+        success: false,
+        code: 'ACCOUNT_LOCKED',
+        lockedUntil: lockCheck.lockedUntil,
+        message: `Too many failed login attempts. Your account is locked for ${lockCheck.remainingText}. Please try again later.`
+      });
+    }
 
     async function tryEmergencyAdminLogin(ident, pass) {
       if (process.env.EMERGENCY_ADMIN_ENABLED !== "true") {
@@ -84,12 +101,21 @@ const adminLogin = async (req, res) => {
     if (!result || !result.rows || result.rows.length === 0) {
       const emergencyAdmin = await tryEmergencyAdminLogin(identifier, enteredPassword);
       if (emergencyAdmin) {
+        await resetLoginRateLimit(identifier, 'admin');
         return sendEmergencyAdminLoginResponse(res, emergencyAdmin);
+      }
+      const failState = await recordLoginFailure(identifier, 'admin');
+      if (failState.blocked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: failState.lockedUntil,
+          message: `Too many failed login attempts. Your account is locked for ${failState.remainingText}. Please try again later.`
+        });
       }
       return res.status(401).json({ 
         success: false, 
-        message: 'Invalid username',
-        field: 'username'
+        message: UNIFORM_LOGIN_ERROR
       });
     }
 
@@ -101,14 +127,25 @@ const adminLogin = async (req, res) => {
     if (!isValidPassword) {
       const emergencyAdmin = await tryEmergencyAdminLogin(identifier, enteredPassword);
       if (emergencyAdmin) {
+        await resetLoginRateLimit(identifier, 'admin');
         return sendEmergencyAdminLoginResponse(res, emergencyAdmin);
+      }
+      const failState = await recordLoginFailure(identifier, 'admin');
+      if (failState.blocked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: failState.lockedUntil,
+          message: `Too many failed login attempts. Your account is locked for ${failState.remainingText}. Please try again later.`
+        });
       }
       return res.status(401).json({ 
         success: false, 
-        message: 'Invalid password',
-        field: 'password'
+        message: UNIFORM_LOGIN_ERROR
       });
     }
+
+    await resetLoginRateLimit(identifier, 'admin');
 
     // Generate JWT token
     const token = jwt.sign(
@@ -209,31 +246,59 @@ const employeeLogin = async (req, res) => {
       });
     }
 
+    const cleanEmployeeId = String(employee_id || '').trim();
+
+    const empLockCheck = await checkLoginRateLimit(cleanEmployeeId, 'employee');
+    if (empLockCheck.blocked) {
+      return res.status(429).json({
+        success: false,
+        code: 'ACCOUNT_LOCKED',
+        lockedUntil: empLockCheck.lockedUntil,
+        message: `Too many failed login attempts. Your account is locked for ${empLockCheck.remainingText}. Please try again later.`
+      });
+    }
+
     // Find employee with department info
     const result = await pool.query(
       `SELECT e.*, d.name as department_name 
        FROM employees e 
        LEFT JOIN departments d ON e.department_id = d.id 
-       WHERE e.employee_id = $1`,
-      [employee_id]
+       WHERE LOWER(e.employee_id) = LOWER($1)`,
+      [cleanEmployeeId]
     );
 
     if (result.rows.length === 0) {
+      const failState = await recordLoginFailure(cleanEmployeeId, 'employee');
+      if (failState.blocked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: failState.lockedUntil,
+          message: `Too many failed login attempts. Your account is locked for ${failState.remainingText}. Please try again later.`
+        });
+      }
       return res.status(401).json({ 
         success: false, 
-        message: 'Invalid employee ID',
-        field: 'employee_id'
+        message: UNIFORM_LOGIN_ERROR
       });
     }
 
     const employee = result.rows[0];
 
-    // Check if employee is active
+    // Check if employee is active (only Active accounts can log in; show uniform error)
     if (employee.status !== 'Active') {
-      return res.status(403).json({ 
+      const failState = await recordLoginFailure(cleanEmployeeId, 'employee');
+      if (failState.blocked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: failState.lockedUntil,
+          message: `Too many failed login attempts. Your account is locked for ${failState.remainingText}. Please try again later.`
+        });
+      }
+      return res.status(401).json({ 
         success: false, 
-        message: 'Your account is inactive. Please contact admin.',
-        field: 'status'
+        message: UNIFORM_LOGIN_ERROR
       });
     }
 
@@ -241,12 +306,22 @@ const employeeLogin = async (req, res) => {
     const isValidPassword = await bcrypt.compare(password, employee.password);
 
     if (!isValidPassword) {
+      const failState = await recordLoginFailure(cleanEmployeeId, 'employee');
+      if (failState.blocked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: failState.lockedUntil,
+          message: `Too many failed login attempts. Your account is locked for ${failState.remainingText}. Please try again later.`
+        });
+      }
       return res.status(401).json({ 
         success: false, 
-        message: 'Invalid password',
-        field: 'password'
+        message: UNIFORM_LOGIN_ERROR
       });
     }
+
+    await resetLoginRateLimit(cleanEmployeeId, 'employee');
 
     // === TRUSTED DEVICE VALIDATION ===
     const isElectron = isElectronRequest(req);

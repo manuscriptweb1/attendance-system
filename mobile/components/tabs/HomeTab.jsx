@@ -136,7 +136,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             return;
           }
           if (attempt === 0) {
-            await new Promise((resolve) => setTimeout(resolve, 1200));
+            await new Promise((resolve) => setTimeout(resolve, 250));
             continue;
           }
           // Fall through to multi-endpoint fallback
@@ -409,7 +409,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     });
   }, [holidays, todayYmd]);
 
-  if (refreshing) {
+  if (refreshing && !todayRecord && !monthStats && holidays.length === 0) {
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}

@@ -26,14 +26,13 @@ import Input from '../ui/Input';
  * Step 3: Set New 4-Digit PIN + Confirm 4-Digit PIN
  */
 export default function ForgotPinView({ onBack, onComplete }) {
-  const { saveAppPin, verifyAppPin } = useAuth();
+  const { user, saveAppPin, verifyAppPin } = useAuth();
   const { colors } = useTheme();
   const { showAlert } = useDialog();
   const { horizontalPadding, authContainerStyle } = useResponsive();
 
   const [step, setStep] = useState(1);
-  const [companyId, setCompanyId] = useState('');
-  const [employeeId, setEmployeeId] = useState('');
+  const [employeeId, setEmployeeId] = useState(user?.employee_id || '');
   const [otp, setOtp] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -62,26 +61,21 @@ export default function ForgotPinView({ onBack, onComplete }) {
   }, [countdown]);
 
   const handleRequestOtp = async () => {
-    const cleanComp = companyId.trim().toUpperCase();
     const cleanEmp = employeeId.trim().toUpperCase();
     const nextErrors = {};
-    if (!cleanComp) {
-      nextErrors.companyId = 'Please enter your Company ID.';
-    }
     if (!cleanEmp) {
       nextErrors.employeeId = 'Please enter your Employee ID.';
     }
     if (Object.keys(nextErrors).length > 0) {
-      const firstKey = nextErrors.companyId ? 'companyId' : 'employeeId';
       setFieldErrors(nextErrors);
-      scrollToField(firstKey);
+      scrollToField('employeeId');
       return;
     }
     setFieldErrors({});
 
     try {
       setLoading(true);
-      const res = await requestPinResetOtp(cleanComp, cleanEmp);
+      const res = await requestPinResetOtp(cleanEmp);
       if (res.data?.success) {
         setMaskedEmail(res.data.maskedEmail || 'your registered office email');
         setExpiryMinutes(res.data.expiresInMinutes || 5);
@@ -127,7 +121,6 @@ export default function ForgotPinView({ onBack, onComplete }) {
     try {
       setLoading(true);
       const res = await verifyPinResetOtp(
-        companyId.trim().toUpperCase(),
         employeeId.trim().toUpperCase(),
         otp.trim()
       );
@@ -220,28 +213,8 @@ export default function ForgotPinView({ onBack, onComplete }) {
                   Verify Employee Details
                 </Text>
                 <Text style={[styles.sectionDesc, { color: colors.textSecondary }]}>
-                  Enter your Company ID and Employee ID. We will send an OTP to your registered office email.
+                  Enter your Employee ID. We will send an OTP to your registered office email.
                 </Text>
-
-                <View
-                  onLayout={(e) => {
-                    fieldYRef.current.companyId = e.nativeEvent.layout.y;
-                  }}
-                >
-                  <Input
-                    compact
-                    label="Company ID"
-                    value={companyId}
-                    onChangeText={(v) => {
-                      setCompanyId(v.toUpperCase());
-                      if (fieldErrors.companyId) setFieldErrors((p) => ({ ...p, companyId: '' }));
-                    }}
-                    error={fieldErrors.companyId || undefined}
-                    placeholder="e.g. MTM-5231"
-                    autoCapitalize="characters"
-                    leftIcon={<Feather name="briefcase" size={14} color={colors.textMuted} />}
-                  />
-                </View>
 
                 <View
                   onLayout={(e) => {

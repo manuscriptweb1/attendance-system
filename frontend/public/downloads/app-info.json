@@ -1,9 +1,9 @@
-﻿{
-    "builtAt":  "2026-12-09 10.53.57",
-    "fileSizeMB":  84.16,
-    "appName":  "MTM Attendance",
-    "versionName":  "1.0.0",
-    "versionCode":  1,
-    "fileName":  "mtm-attendance.apk",
-    "packageName":  "com.mtm.officeattendance"
+{
+    "appName": "MTM Attendance",
+    "packageName": "com.mtm.officeattendance",
+    "versionName": "1.0.0",
+    "versionCode": 1,
+    "fileName": "mtm-attendance.apk",
+    "fileSizeMB": 84.16,
+    "builtAt": "2026-12-09 12:35:27"
 }

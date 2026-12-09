@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#1D4ED8',
+    backgroundColor: '#B91C1C',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   navItemActive: {
-    backgroundColor: '#1D4ED8', // Exact Admin Panel Sapphire Blue (#1D4ED8)
+    backgroundColor: '#B91C1C', // Exact Admin Panel Sapphire Blue (#1D4ED8)
   },
   navLabel: {
     color: '#CBD5E1',

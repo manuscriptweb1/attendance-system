@@ -121,10 +121,10 @@ const EmployeeLogin = () => {
         login(response.data.user, response.data.token);
         navigate('/employee/dashboard');
       } else {
-        setError(response.data.message || 'Invalid credentials. Please try again.');
+        setError(response.data.message || 'Invalid username or password');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid credentials. Please try again.');
+      setError(err.response?.data?.message || 'Invalid username or password');
     } finally {
       setLoading(false);
     }

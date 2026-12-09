@@ -33,6 +33,7 @@ const getMobileDashboard = async (req, res) => {
       wfhRes,
       todayAttRes,
       holidaysRes,
+      monthHolidaysRes,
       monthAttRes,
       pinLockRes,
       unreadNotifRes,
@@ -68,7 +69,17 @@ const getMobileDashboard = async (req, res) => {
         .catch(() => ({ rows: [] })),
       pool
         .query(
-          `SELECT attendance_date, attendance_status, total_working_hours, login_time, logout_time, is_wfh
+          `SELECT TO_CHAR(holiday_date, 'YYYY-MM-DD') AS holiday_date
+           FROM holidays
+           WHERE EXTRACT(YEAR FROM holiday_date) = $1
+             AND EXTRACT(MONTH FROM holiday_date) = $2
+             AND (is_enabled IS NULL OR is_enabled = true)`,
+          [currentYear, currentMonth]
+        )
+        .catch(() => ({ rows: [] })),
+      pool
+        .query(
+          `SELECT TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date, attendance_status, total_working_hours, login_time, logout_time, is_wfh
            FROM attendance
            WHERE employee_id = $1 AND attendance_date >= $2 AND attendance_date <= $3
            ORDER BY attendance_date DESC`,
@@ -108,25 +119,54 @@ const getMobileDashboard = async (req, res) => {
     emp.department = emp.department_name || null;
 
     const rows = monthAttRes.rows || [];
+    const holidaySet = new Set((monthHolidaysRes.rows || []).map((h) => h.holiday_date));
+    const recordByDate = new Map();
+    let totalHours = 0;
+    rows.forEach((r) => {
+      if (r.attendance_date) {
+        recordByDate.set(r.attendance_date, r);
+      }
+      if (r.total_working_hours) totalHours += Number(r.total_working_hours) || 0;
+    });
+
+    // Exact same monthly percentage & stats calculation as web employee portal (attendanceController.js)
+    const maxDay = now.getDate();
+    let eligibleDays = 0;
+    let attendedDays = 0;
     let presentDays = 0;
     let lateDays = 0;
     let halfDays = 0;
     let absentDays = 0;
-    let totalHours = 0;
-    rows.forEach((r) => {
-      const st = String(r.attendance_status || '').toLowerCase();
-      if (st === 'late') {
+
+    for (let d = 1; d <= maxDay; d++) {
+      const iterDate = new Date(currentYear, currentMonth - 1, d);
+      if (iterDate.getDay() === 0) continue; // Skip Sundays
+      const iterStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (holidaySet.has(iterStr)) continue; // Skip Holidays
+
+      const record = recordByDate.get(iterStr);
+      const status = record ? record.attendance_status : 'Not Mention';
+      if (iterStr === today && (status === 'Not Mention' || !status)) {
+        continue; // Today not counted until day ends
+      }
+
+      eligibleDays++;
+      const st = String(status || '').toLowerCase();
+      if (st === 'present' || st === 'work from home' || st === 'wfh') {
+        attendedDays += 1;
+        presentDays += 1;
+      } else if (st === 'late') {
+        attendedDays += 1;
         lateDays += 1;
-        presentDays += 1;
-      } else if (st === 'present' || st === 'wfh') {
-        presentDays += 1;
       } else if (st === 'half day' || st === 'half_day') {
+        attendedDays += 0.5;
         halfDays += 1;
-      } else if (st === 'absent') {
+      } else {
         absentDays += 1;
       }
-      if (r.total_working_hours) totalHours += Number(r.total_working_hours) || 0;
-    });
+    }
+
+    const attendancePercentage = eligibleDays > 0 ? Math.round((attendedDays / eligibleDays) * 100) : 0;
 
     const lockRow = pinLockRes.rows[0];
     const isPinLocked = Boolean(lockRow?.locked_until && new Date(lockRow.locked_until) > new Date());
@@ -153,6 +193,9 @@ const getMobileDashboard = async (req, res) => {
         late: lateDays,
         half_day: halfDays,
         absent: absentDays,
+        eligible_days: eligibleDays,
+        attended_days: attendedDays,
+        attendance_percentage: attendancePercentage,
         total_hours: Number(totalHours.toFixed(2)),
         total_records: rows.length
       },

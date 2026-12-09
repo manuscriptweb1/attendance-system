@@ -470,11 +470,11 @@ export const resetPassword = (email, otp, newPassword, confirmNewPassword) =>
 export const resendOTP = (email, purpose = 'password_reset') =>
   api.post('/auth/resend-otp', { email, purpose });
 
-export const requestPinResetOtp = (company_id, employee_id) =>
-  api.post('/auth/forgot-pin/request', { company_id, employee_id });
+export const requestPinResetOtp = (employee_id) =>
+  api.post('/auth/forgot-pin/request', { employee_id });
 
-export const verifyPinResetOtp = (company_id, employee_id, otp) =>
-  api.post('/auth/forgot-pin/verify', { company_id, employee_id, otp });
+export const verifyPinResetOtp = (employee_id, otp) =>
+  api.post('/auth/forgot-pin/verify', { employee_id, otp });
 
 /* -------------------------------------------------------------
    Employee Profile API

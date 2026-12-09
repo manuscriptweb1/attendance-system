@@ -158,7 +158,7 @@ export default function CustomSplash({
                   cx={ringSize / 2}
                   cy={ringSize / 2}
                   r={radius}
-                  stroke="#2563EB"
+                  stroke="#DC2626"
                   strokeWidth={strokeWidth}
                   strokeDasharray={`${circumference * 0.28} ${circumference}`}
                   strokeLinecap="round"
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#DC2626',
     paddingVertical: 10,
     borderRadius: 8,
   },

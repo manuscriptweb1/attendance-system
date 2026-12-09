@@ -34,7 +34,7 @@ const ROUTE_TO_INDEX = {
   profile: 2,
 };
 
-const PILL_WIDTH = 48;
+const PILL_WIDTH = 56;
 const PILL_HEIGHT = 30;
 
 export default function TabsLayout() {
@@ -408,7 +408,7 @@ export default function TabsLayout() {
             isTablet && { maxWidth: 580, alignSelf: 'center' },
           ]}
         >
-        {/* Sliding Blue Dot -> Expanding Full Pill Indicator (Behind icons) */}
+        {/* WhatsApp-style Smooth Sliding Capsule Indicator (Behind icons) */}
         <Animated.View
           pointerEvents="none"
           collapsable={false}
@@ -417,23 +417,11 @@ export default function TabsLayout() {
             { transform: [{ translateX: pillTranslateX }], zIndex: 0 },
           ]}
         >
-          <Animated.View
+          <View
             style={[
               styles.slidingPillShape,
               {
-                backgroundColor: colors.primaryActive,
-                opacity: pillOpacity,
-                transform: [{ scaleX: pillScaleX }, { scaleY: pillScaleY }],
-              },
-            ]}
-          />
-          <Animated.View
-            style={[
-              styles.slidingDotShape,
-              {
-                backgroundColor: colors.primaryActive,
-                opacity: dotOpacity,
-                transform: [{ scale: dotScale }],
+                backgroundColor: colors.primaryBlueLight,
               },
             ]}
           />
@@ -441,7 +429,6 @@ export default function TabsLayout() {
 
         {TABS.map((tab, idx) => {
           const isFocused = activeTabIndex === idx;
-          const isPillSettled = pillTabIndex === idx;
 
           return (
             <Pressable
@@ -458,14 +445,8 @@ export default function TabsLayout() {
               <View style={styles.tabIconWrap}>
                 <Feather
                   name={tab.icon}
-                  size={18}
-                  color={
-                    isPillSettled
-                      ? '#FFFFFF'
-                      : isFocused
-                      ? colors.primaryBlue
-                      : colors.textMuted
-                  }
+                  size={19}
+                  color={isFocused ? colors.primaryBlue : colors.textMuted}
                 />
 
                 {tab.key === 'requests' && pendingCount > 0 && (
@@ -581,7 +562,7 @@ const styles = StyleSheet.create({
   slidingPillShape: {
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
-    borderRadius: 12,
+    borderRadius: 15,
   },
   slidingDotShape: {
     position: 'absolute',

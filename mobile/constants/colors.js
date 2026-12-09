@@ -17,11 +17,11 @@ export const LightColors = {
   textMuted: '#94A3B8',        // slate-400
   textDisabled: '#CBD5E1',
 
-  primary: '#2563EB',          // Admin Blue CTA (#2563EB)
-  primaryActive: '#1D4ED8',    // Sidebar active sapphire blue (#1D4ED8)
-  primaryBlue: '#2563EB',      // blue-600
-  primaryBlueLight: '#EFF6FF', // blue-50
-  primaryBlueBorder: '#BFDBFE',// blue-200
+  primary: '#DC2626',          // MTM Brand Red CTA (#DC2626)
+  primaryActive: '#B91C1C',    // MTM Deep Red (#B91C1C)
+  primaryBlue: '#DC2626',      // MTM Brand Red
+  primaryBlueLight: '#FEF2F2', // red-50
+  primaryBlueBorder: '#FECACA',// red-200
 
   // Semantic Status Colors
   success: '#16A34A',          // green-600
@@ -91,11 +91,11 @@ export const DarkColors = {
   textMuted: '#64748B',        // slate-500
   textDisabled: '#475569',
 
-  primary: '#2563EB',          // Consistent Admin Blue CTA
-  primaryActive: '#1D4ED8',    // Active sapphire blue
-  primaryBlue: '#3B82F6',      // Brighter blue-500 for dark contrast
-  primaryBlueLight: 'rgba(37, 99, 235, 0.16)',
-  primaryBlueBorder: 'rgba(59, 130, 246, 0.35)',
+  primary: '#DC2626',          // Consistent MTM Brand Red CTA
+  primaryActive: '#B91C1C',    // Active deep red
+  primaryBlue: '#EF4444',      // Brighter red-500 for dark contrast
+  primaryBlueLight: 'rgba(220, 38, 38, 0.16)',
+  primaryBlueBorder: 'rgba(239, 68, 68, 0.35)',
 
   // Semantic Status Colors (tuned for dark mode legibility)
   success: '#4ADE80',          // green-400

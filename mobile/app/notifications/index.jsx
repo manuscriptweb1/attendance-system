@@ -23,12 +23,12 @@ import Skeleton from '../../components/ui/Skeleton';
 import { formatDateDMY, formatNotificationTextDates } from '../../utils/dateUtils';
 
 const TYPE_META = {
-  holiday: { icon: 'calendar', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)' },
+  holiday: { icon: 'calendar', color: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
   request: { icon: 'file-text', color: '#059669', bg: 'rgba(5, 150, 105, 0.12)' },
   attendance: { icon: 'clock', color: '#D97706', bg: 'rgba(217, 119, 6, 0.12)' },
   payroll: { icon: 'credit-card', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
   profile: { icon: 'user', color: '#0891B2', bg: 'rgba(8, 145, 178, 0.12)' },
-  general: { icon: 'bell', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)' },
+  general: { icon: 'bell', color: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
 };
 
 function formatSmsTimestamp(isoStr) {

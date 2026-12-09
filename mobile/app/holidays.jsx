@@ -39,8 +39,15 @@ export default function HolidaysScreen() {
         setHolidays(cached);
         setLoading(false);
         fetchHolidays({ silent: true });
-      } else if (active) {
-        fetchHolidays({ silent: false });
+      } else {
+        const dashCache = await getCachedData(user, 'dashboard').catch(() => null);
+        if (active && Array.isArray(dashCache?.upcoming_holidays) && dashCache.upcoming_holidays.length > 0) {
+          setHolidays(dashCache.upcoming_holidays);
+          setLoading(false);
+          fetchHolidays({ silent: true });
+        } else if (active) {
+          fetchHolidays({ silent: false });
+        }
       }
     })();
     return () => {
@@ -53,12 +60,14 @@ export default function HolidaysScreen() {
       if (!silent) setLoading(true);
       const res = await getAllHolidays();
       const rawList = res.data?.holidays || (Array.isArray(res.data) ? res.data : []);
-      const normalized = rawList.map((h) => ({
-        ...h,
-        date: h.holiday_date || h.date,
-        name: h.holiday_title || h.name || 'Holiday',
-        type: h.holiday_type || h.type || 'Office Holiday',
-      }));
+      const normalized = rawList
+        .filter((h) => h.is_enabled !== false)
+        .map((h) => ({
+          ...h,
+          date: h.holiday_date || h.date,
+          name: h.holiday_title || h.name || 'Holiday',
+          type: h.holiday_type || h.type || 'Office Holiday',
+        }));
       setHolidays(normalized);
       setCachedData(user, 'holidays', normalized).catch(() => {});
     } catch (e) {

@@ -103,6 +103,7 @@ const getMobileDashboard = async (req, res) => {
                   created_by_name, created_by_role, created_at
            FROM announcements
            WHERE is_active = TRUE
+             AND announcement_date >= CURRENT_DATE
              AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
            ORDER BY announcement_date DESC, created_at DESC
            LIMIT 20`

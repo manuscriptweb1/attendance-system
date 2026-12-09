@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import useResponsive from '../utils/responsive';
 import { getActiveAnnouncements } from '../services/api';
 import { getCachedData, setCachedData } from '../utils/cache';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, toYMD } from '../utils/dateUtils';
 import Card from '../components/ui/Card';
 import Skeleton from '../components/ui/Skeleton';
 
@@ -134,11 +134,21 @@ export default function AnnouncementsScreen() {
               Company updates from HR and Admin will appear here.
             </Text>
           </Card>
-        ) : (
-          announcements.map((item, idx) => {
+        ) : (() => {
+          const todayYmd = toYMD(new Date());
+          const upcomingList = announcements.filter((item) => {
+            const d = item.announcement_date ? String(item.announcement_date).slice(0, 10) : '';
+            return !d || d >= todayYmd;
+          });
+          const pastList = announcements.filter((item) => {
+            const d = item.announcement_date ? String(item.announcement_date).slice(0, 10) : '';
+            return Boolean(d && d < todayYmd);
+          });
+
+          const renderItem = (item, idx, isPast = false) => {
             const cat = getCategoryStyle(item.category);
             return (
-              <Card key={item.id || idx} style={styles.itemCard}>
+              <Card key={item.id || `${isPast ? 'past' : 'up'}-${idx}`} style={[styles.itemCard, isPast && { opacity: 0.72 }]}>
                 <View style={styles.topRow}>
                   <View style={[styles.catBadge, { backgroundColor: cat.bg }]}>
                     <Feather name={cat.icon} size={12} color={cat.text} />
@@ -161,8 +171,29 @@ export default function AnnouncementsScreen() {
                 ) : null}
               </Card>
             );
-          })
-        )}
+          };
+
+          return (
+            <>
+              {upcomingList.length > 0 && (
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 }}>
+                    Active & Upcoming ({upcomingList.length})
+                  </Text>
+                  {upcomingList.map((item, idx) => renderItem(item, idx, false))}
+                </View>
+              )}
+              {pastList.length > 0 && (
+                <View>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 }}>
+                    Past Announcements ({pastList.length})
+                  </Text>
+                  {pastList.map((item, idx) => renderItem(item, idx, true))}
+                </View>
+              )}
+            </>
+          );
+        })()}
       </ScrollView>
     </SafeAreaView>
   );

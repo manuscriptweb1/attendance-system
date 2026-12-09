@@ -375,8 +375,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     ringAnim.setValue(0);
     const anim = Animated.timing(ringAnim, {
       toValue: pct,
-      duration: 1400,
-      easing: Easing.out(Easing.cubic),
+      duration: 1800,
+      easing: Easing.inOut(Easing.ease),
       useNativeDriver: false,
     });
     anim.start();

@@ -66,6 +66,7 @@ const AdminSmartAttendance = lazy(() => import('./pages/AdminSmartAttendance'));
 // Smart Attendance: HR Scanner mobile app (PWA) & entrance kiosk
 const HrScannerApp = lazy(() => import('./pages/scanner/HrScannerApp'));
 const KioskPage = lazy(() => import('./pages/scanner/KioskPage'));
+const MobileAppDownload = lazy(() => import('./pages/MobileAppDownload'));
 
 // Employee Pages
 const EmployeeDashboard = lazy(() => import('./pages/EmployeeDashboard'));
@@ -208,6 +209,7 @@ function App() {
               <Route path="/public/employee-info" element={<PublicEmployeeInfo />} />
               <Route path="/public/employee" element={<PublicEmployeeInfo />} />
               <Route path="/public/employee/:employeeId" element={<PublicEmployeeInfo />} />
+              <Route path="/mobile/app" element={<MobileAppDownload />} />
               
               {/* System Error & Status Pages */}
               <Route path="/404" element={<NotFoundPage />} />

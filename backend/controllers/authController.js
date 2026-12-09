@@ -454,6 +454,7 @@ const employeeLogin = async (req, res) => {
         date_of_birth: employee.date_of_birth,
         joining_date: employee.joining_date || null,
         photo_url: employee.photo_url || employee.profile_photo || null,
+        profile_photo_url: employee.photo_url || employee.profile_photo || null,
         role: 'employee'
       }
     });

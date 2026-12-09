@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -93,14 +93,32 @@ export default function HolidaysScreen() {
     return isNaN(d.getTime()) ? null : toYMD(d);
   };
 
-  const upcomingHolidays = holidays.filter((h) => {
-    const ymd = getHolidayYmd(h.date);
-    return ymd ? ymd >= todayYmd : false;
-  });
-  const pastHolidays = holidays.filter((h) => {
-    const ymd = getHolidayYmd(h.date);
-    return ymd ? ymd < todayYmd : false;
-  });
+  const groupedHolidays = useMemo(() => {
+    const map = new Map();
+    const sorted = [...holidays].sort((a, b) => {
+      const ya = getHolidayYmd(a.date) || '';
+      const yb = getHolidayYmd(b.date) || '';
+      return yb.localeCompare(ya);
+    });
+    sorted.forEach((h) => {
+      const ymd = getHolidayYmd(h.date);
+      let key = '0000-00';
+      let label = 'Other';
+      if (ymd) {
+        key = ymd.slice(0, 7);
+        const [yr, mo] = key.split('-').map(Number);
+        const d = new Date(yr, (mo || 1) - 1, 1);
+        if (!isNaN(d.getTime())) {
+          label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        }
+      }
+      if (!map.has(key)) {
+        map.set(key, { key, label, items: [] });
+      }
+      map.get(key).items.push({ ...h, _ymd: ymd });
+    });
+    return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
+  }, [holidays]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -143,10 +161,10 @@ export default function HolidaysScreen() {
           </View>
         </Card>
 
-        {/* Upcoming Holidays */}
+        {/* Month-by-Month Holidays */}
         <Card>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 10 }]}>
-            Upcoming Holidays ({upcomingHolidays.length})
+            Holidays ({holidays.length})
           </Text>
 
           {loading || refreshing ? (
@@ -161,26 +179,27 @@ export default function HolidaysScreen() {
                 </View>
               ))}
             </View>
-          ) : upcomingHolidays.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>No upcoming holidays scheduled.</Text>
+          ) : groupedHolidays.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>No holidays scheduled.</Text>
           ) : (
-            upcomingHolidays.map((h, i) => (
-              <HolidayRow key={h.id || i} item={h} isUpcoming={true} colors={colors} />
+            groupedHolidays.map((group, gIdx) => (
+              <View key={group.key} style={gIdx > 0 ? { marginTop: 14 } : undefined}>
+                <View style={[styles.monthGroupHeader, { borderBottomColor: colors.borderSubtle }]}>
+                  <Text style={[styles.monthGroupTitle, { color: colors.textSecondary }]}>
+                    {group.label}
+                  </Text>
+                  <Text style={[styles.monthGroupCount, { color: colors.textMuted }]}>
+                    {group.items.length}
+                  </Text>
+                </View>
+                {group.items.map((h, i) => {
+                  const isUpcoming = h._ymd ? h._ymd >= todayYmd : true;
+                  return <HolidayRow key={h.id || `${group.key}-${i}`} item={h} isUpcoming={isUpcoming} colors={colors} />;
+                })}
+              </View>
             ))
           )}
         </Card>
-
-        {/* Past Holidays */}
-        {!loading && !refreshing && pastHolidays.length > 0 && (
-          <Card>
-            <Text style={[styles.sectionTitle, { color: colors.textSecondary, marginBottom: 10 }]}>
-              Past Holidays ({pastHolidays.length})
-            </Text>
-            {pastHolidays.map((h, i) => (
-              <HolidayRow key={h.id || i} item={h} isUpcoming={false} colors={colors} />
-            ))}
-          </Card>
-        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -206,7 +225,7 @@ function HolidayRow({ item, isUpcoming, colors }) {
       ]}
     >
       <View style={styles.dateBox}>
-        <Text style={[styles.dateDay, { color: isGov ? colors.purple : colors.primaryBlue }]}>{dayNum}</Text>
+        <Text style={[styles.dateDay, { color: isGov ? colors.purple : colors.teal }]}>{dayNum}</Text>
         <Text style={[styles.dateMonth, { color: colors.textSecondary }]}>{monthName}</Text>
       </View>
 
@@ -278,6 +297,24 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 13.5,
+    fontWeight: '700',
+  },
+  monthGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    marginBottom: 4,
+  },
+  monthGroupTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  monthGroupCount: {
+    fontSize: 11.5,
     fontWeight: '700',
   },
   centerContainer: {

@@ -117,6 +117,9 @@ const getMobileDashboard = async (req, res) => {
     const emp = { ...empRes.rows[0] };
     delete emp.password;
     emp.department = emp.department_name || null;
+    if (!emp.profile_photo_url) {
+      emp.profile_photo_url = emp.photo_url || emp.profile_photo || null;
+    }
 
     const rows = monthAttRes.rows || [];
     const holidaySet = new Set((monthHolidaysRes.rows || []).map((h) => h.holiday_date));

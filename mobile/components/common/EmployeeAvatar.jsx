@@ -10,7 +10,8 @@ export default function EmployeeAvatar({ user, size = 34, style }) {
   const { colors } = useTheme();
   const [imgErr, setImgErr] = useState(false);
 
-  const photoUrl = user?.profile_photo_url ? resolveStorageUrl(user.profile_photo_url) : null;
+  const rawPhoto = user?.profile_photo_url || user?.photo_url || user?.profile_photo || null;
+  const photoUrl = rawPhoto ? resolveStorageUrl(rawPhoto) : null;
   const name = user?.name || 'Employee';
   const initial = String(name).trim().charAt(0).toUpperCase() || 'E';
 

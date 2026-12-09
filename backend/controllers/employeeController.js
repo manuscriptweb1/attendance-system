@@ -127,7 +127,14 @@ const addEmployee = async (req, res) => {
       pan_card_number,
       aadhar_card_number,
       permanent_address,
-      alternate_phone_number
+      current_address,
+      alternate_phone_number,
+      emergency_contact_name,
+      emergency_contact_phone,
+      emergency_contact_relation,
+      blood_group,
+      gender,
+      marital_status
     } = req.body;
 
     let monthly_salary, basic_salary, hra, special_allowance, staff_advance, professional_tax, tds;
@@ -323,7 +330,14 @@ const updateEmployee = async (req, res) => {
       pan_card_number,
       aadhar_card_number,
       permanent_address,
-      alternate_phone_number
+      current_address,
+      alternate_phone_number,
+      emergency_contact_name,
+      emergency_contact_phone,
+      emergency_contact_relation,
+      blood_group,
+      gender,
+      marital_status
     } = req.body;
 
     let monthly_salary, basic_salary, hra, special_allowance, staff_advance, professional_tax, tds;
@@ -463,12 +477,15 @@ const updateEmployee = async (req, res) => {
                    special_allowance = $14, staff_advance = $15, professional_tax = $16, tds = $17,
                    bank_name = $18, bank_address = $19, account_holder_name = $20, account_number = $21,
                    ifsc_code = $22, pan_card_number = $23, aadhar_card_number = $24, permanent_address = $25,
-                   alternate_phone_number = $26, updated_at = CURRENT_TIMESTAMP 
-               WHERE id = $27 
+                   alternate_phone_number = $26, current_address = $27, emergency_contact_name = $28,
+                   emergency_contact_phone = $29, emergency_contact_relation = $30, blood_group = $31,
+                   gender = $32, marital_status = $33, updated_at = CURRENT_TIMESTAMP 
+               WHERE id = $34 
                RETURNING *`;
       values = [name, department_id, job_role, mobile, email, personal_email || null, status, hashedPassword, date_of_birth, joining_date || null,
                 monthly_salary, basic_salary, hra, special_allowance, staff_advance, professional_tax, tds,
-                bank_name || null, bank_address || null, account_holder_name || null, formatted_account, formatted_ifsc, formatted_pan, formatted_aadhar, permanent_address || null, formatted_alt_phone, targetId];
+                bank_name || null, bank_address || null, account_holder_name || null, formatted_account, formatted_ifsc, formatted_pan, formatted_aadhar, permanent_address || null, formatted_alt_phone,
+                current_address || null, emergency_contact_name || null, emergency_contact_phone || null, emergency_contact_relation || null, blood_group || null, gender || null, marital_status || null, targetId];
     } else {
       query = `UPDATE ${targetTable} 
                SET name = $1, department_id = $2, job_role = $3, 
@@ -477,12 +494,15 @@ const updateEmployee = async (req, res) => {
                    special_allowance = $13, staff_advance = $14, professional_tax = $15, tds = $16,
                    bank_name = $17, bank_address = $18, account_holder_name = $19, account_number = $20,
                    ifsc_code = $21, pan_card_number = $22, aadhar_card_number = $23, permanent_address = $24,
-                   alternate_phone_number = $25, updated_at = CURRENT_TIMESTAMP 
-               WHERE id = $26 
+                   alternate_phone_number = $25, current_address = $26, emergency_contact_name = $27,
+                   emergency_contact_phone = $28, emergency_contact_relation = $29, blood_group = $30,
+                   gender = $31, marital_status = $32, updated_at = CURRENT_TIMESTAMP 
+               WHERE id = $33 
                RETURNING *`;
       values = [name, department_id, job_role, mobile, email, personal_email || null, status, date_of_birth, joining_date || null,
                 monthly_salary, basic_salary, hra, special_allowance, staff_advance, professional_tax, tds,
-                bank_name || null, bank_address || null, account_holder_name || null, formatted_account, formatted_ifsc, formatted_pan, formatted_aadhar, permanent_address || null, formatted_alt_phone, targetId];
+                bank_name || null, bank_address || null, account_holder_name || null, formatted_account, formatted_ifsc, formatted_pan, formatted_aadhar, permanent_address || null, formatted_alt_phone,
+                current_address || null, emergency_contact_name || null, emergency_contact_phone || null, emergency_contact_relation || null, blood_group || null, gender || null, marital_status || null, targetId];
     }
 
     const result = await pool.query(query, values);

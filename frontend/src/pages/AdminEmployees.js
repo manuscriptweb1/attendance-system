@@ -872,9 +872,52 @@ const AdminEmployees = () => {
                       <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Alternate Phone Number</label>
                       <input type="tel" name="alternate_phone_number" value={formData.alternate_phone_number || ''} onChange={handleInputChange} className="admin-input" />
                     </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Blood Group</label>
+                      <select name="blood_group" value={formData.blood_group || ''} onChange={handleInputChange} className="admin-select">
+                        <option value="" className="text-slate-900">Select Blood Group</option>
+                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                          <option key={bg} value={bg} className="text-slate-900">{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Gender</label>
+                      <select name="gender" value={formData.gender || ''} onChange={handleInputChange} className="admin-select">
+                        <option value="" className="text-slate-900">Select Gender</option>
+                        {['Male', 'Female', 'Other'].map((g) => (
+                          <option key={g} value={g} className="text-slate-900">{g}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Marital Status</label>
+                      <select name="marital_status" value={formData.marital_status || ''} onChange={handleInputChange} className="admin-select">
+                        <option value="" className="text-slate-900">Select Status</option>
+                        {['Single', 'Married', 'Other'].map((m) => (
+                          <option key={m} value={m} className="text-slate-900">{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Emergency Contact Name</label>
+                      <input type="text" name="emergency_contact_name" value={formData.emergency_contact_name || ''} onChange={handleInputChange} className="admin-input" placeholder="e.g. Father / Spouse Name" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Emergency Contact Phone</label>
+                      <input type="tel" name="emergency_contact_phone" value={formData.emergency_contact_phone || ''} onChange={handleInputChange} className="admin-input" placeholder="10-digit mobile number" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Emergency Contact Relation</label>
+                      <input type="text" name="emergency_contact_relation" value={formData.emergency_contact_relation || ''} onChange={handleInputChange} className="admin-input" placeholder="e.g. Father, Mother, Spouse" />
+                    </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Bank Address</label>
                       <textarea name="bank_address" value={formData.bank_address || ''} onChange={handleInputChange} className="admin-input min-h-[60px]" rows="2" />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Current Address</label>
+                      <textarea name="current_address" value={formData.current_address || ''} onChange={handleInputChange} className="admin-input min-h-[60px]" rows="2" />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-admin-secondary uppercase tracking-wider mb-2">Permanent Address</label>

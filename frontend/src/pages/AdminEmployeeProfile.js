@@ -232,7 +232,14 @@ const AdminEmployeeProfile = () => {
       alternate_phone_number: employee.alternate_phone_number || '',
       email: employee.email || '',
       personal_email: employee.personal_email || '',
+      current_address: employee.current_address || '',
       permanent_address: employee.permanent_address || '',
+      emergency_contact_name: employee.emergency_contact_name || '',
+      emergency_contact_phone: employee.emergency_contact_phone || '',
+      emergency_contact_relation: employee.emergency_contact_relation || '',
+      blood_group: employee.blood_group || '',
+      gender: employee.gender || '',
+      marital_status: employee.marital_status || '',
       monthly_salary: employee.monthly_salary || 0,
       basic_salary: employee.basic_salary || 0,
       hra: employee.hra || 0,
@@ -405,9 +412,27 @@ const AdminEmployeeProfile = () => {
                 <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                   {/* Left: Avatar & Key Identifiers */}
                   <div className="flex items-center gap-4 sm:gap-5">
-                    {/* Big Avatar */}
+                    {/* Big Avatar / Employee Photo from Bucket */}
                     <div className="relative shrink-0">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#3B82F6] to-purple-600 flex items-center justify-center text-white text-xl sm:text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10">
+                      {(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? (
+                        <img
+                          src={employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url}
+                          alt={employee.name || 'Employee'}
+                          className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            if (e.currentTarget.nextSibling) {
+                              e.currentTarget.nextSibling.style.display = 'flex';
+                            }
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        style={{
+                          display: (employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? 'none' : 'flex'
+                        }}
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#3B82F6] to-purple-600 items-center justify-center text-white text-xl sm:text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10"
+                      >
                         {employee.name ? employee.name.charAt(0).toUpperCase() : 'E'}
                       </div>
                       <span
@@ -1231,6 +1256,88 @@ const AdminEmployeeProfile = () => {
                               type="text"
                               value={editFormData.bank_address || ''}
                               onChange={(e) => setEditFormData({ ...editFormData, bank_address: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Emergency Contact & Personal Details */}
+                      <div>
+                        <h4 className="text-[11px] font-bold text-admin-accent uppercase tracking-widest mb-3">Emergency Contact & Personal Details</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Emergency Contact Name</label>
+                            <input
+                              type="text"
+                              value={editFormData.emergency_contact_name || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, emergency_contact_name: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Emergency Contact Phone</label>
+                            <input
+                              type="tel"
+                              value={editFormData.emergency_contact_phone || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, emergency_contact_phone: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Relation</label>
+                            <input
+                              type="text"
+                              value={editFormData.emergency_contact_relation || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, emergency_contact_relation: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Blood Group</label>
+                            <select
+                              value={editFormData.blood_group || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, blood_group: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            >
+                              <option value="">Select</option>
+                              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                                <option key={bg} value={bg}>{bg}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Gender</label>
+                            <select
+                              value={editFormData.gender || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, gender: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            >
+                              <option value="">Select</option>
+                              {['Male', 'Female', 'Other'].map((g) => (
+                                <option key={g} value={g}>{g}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Marital Status</label>
+                            <select
+                              value={editFormData.marital_status || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, marital_status: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
+                            >
+                              <option value="">Select</option>
+                              {['Single', 'Married', 'Other'].map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-admin-secondary mb-1">Current Address</label>
+                            <input
+                              type="text"
+                              value={editFormData.current_address || ''}
+                              onChange={(e) => setEditFormData({ ...editFormData, current_address: e.target.value })}
                               className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent"
                             />
                           </div>

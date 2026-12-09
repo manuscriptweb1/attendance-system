@@ -31,7 +31,19 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
   const insets = useSafeAreaInsets();
   const { horizontalPadding, containerStyle } = useResponsive();
   const isActiveRef = useRef(isActive);
+  const wasActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
+
+  useEffect(() => {
+    if (isActive && !wasActiveRef.current) {
+      const now = new Date();
+      const curM = now.getMonth() + 1;
+      const curY = now.getFullYear();
+      setSelectedMonth(curM);
+      setSelectedYear(curY);
+    }
+    wasActiveRef.current = isActive;
+  }, [isActive]);
   const fetchInFlightKeyRef = useRef(null);
   const lastFetchedMetaRef = useRef({ key: '', at: 0 });
   const attendanceSyncEventRef = useRef(attendanceSyncEvent);

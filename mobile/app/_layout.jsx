@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
+import * as Updates from 'expo-updates';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { DialogProvider, useDialog } from '../context/DialogContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
@@ -93,6 +94,21 @@ function RootNavigation() {
     setOnNetworkError(() => {
       checkConnectivity({ fromUserRetry: false });
     });
+
+    if (!__DEV__ && Updates?.isEnabled) {
+      (async () => {
+        try {
+          const check = await Updates.checkForUpdateAsync();
+          if (check.isAvailable) {
+            await Updates.fetchUpdateAsync();
+            await Updates.reloadAsync();
+          }
+        } catch {
+          // Non-blocking OTA check
+        }
+      })();
+    }
+
     return () => setOnNetworkError(null);
   }, [checkConnectivity]);
 

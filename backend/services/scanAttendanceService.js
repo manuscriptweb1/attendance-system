@@ -367,6 +367,33 @@ const saveFaceProfile = async ({ employeeId, descriptors, photoData, cardPhotoDa
   );
   invalidateFaceCache();
 
+  // Sync portrait photo to Supabase Storage bucket (`employees/<employeeId>/`) and save URL in employees.photo_url
+  const rawBase64Img = cardPhotoData || photoData;
+  if (rawBase64Img && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(rawBase64Img)) {
+    try {
+      const match = rawBase64Img.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (match) {
+        const mime = match[1];
+        const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+        const buffer = Buffer.from(match[2], 'base64');
+        const { uploadEmployeeFile } = require('./s3StorageService');
+        const uploaded = await uploadEmployeeFile({
+          employeeId,
+          subFolder: 'photo',
+          filename: `smart_portrait.${ext}`,
+          buffer,
+          contentType: mime
+        });
+        await pool.query(
+          `UPDATE employees SET photo_url = $1, updated_at = NOW() WHERE employee_id = $2`,
+          [uploaded.url, employeeId]
+        );
+      }
+    } catch (syncErr) {
+      console.warn('Smart Attendance photo bucket sync warning:', syncErr.message);
+    }
+  }
+
   await logAdminActivity({
     adminId: actor?.adminId,
     adminName: actor?.name,
@@ -383,6 +410,33 @@ const deleteFaceProfile = async (employeeId, actor) => {
   await ensureScanTables();
   const result = await pool.query('DELETE FROM employee_face_profiles WHERE employee_id = $1 RETURNING employee_id', [employeeId]);
   invalidateFaceCache();
+
+  // Sync portrait photo to Supabase Storage bucket (`employees/<employeeId>/`) and save URL in employees.photo_url
+  const rawBase64Img = cardPhotoData || photoData;
+  if (rawBase64Img && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(rawBase64Img)) {
+    try {
+      const match = rawBase64Img.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (match) {
+        const mime = match[1];
+        const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+        const buffer = Buffer.from(match[2], 'base64');
+        const { uploadEmployeeFile } = require('./s3StorageService');
+        const uploaded = await uploadEmployeeFile({
+          employeeId,
+          subFolder: 'photo',
+          filename: `smart_portrait.${ext}`,
+          buffer,
+          contentType: mime
+        });
+        await pool.query(
+          `UPDATE employees SET photo_url = $1, updated_at = NOW() WHERE employee_id = $2`,
+          [uploaded.url, employeeId]
+        );
+      }
+    } catch (syncErr) {
+      console.warn('Smart Attendance photo bucket sync warning:', syncErr.message);
+    }
+  }
   if (result.rowCount > 0) {
     await logAdminActivity({
       adminId: actor?.adminId,

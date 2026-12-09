@@ -66,8 +66,28 @@ export default function EmployeeOnboardingForm() {
           fd.append(k, String(v).trim());
         }
       });
-      if (photoFile) fd.append('photo', photoFile);
-      Array.from(docFiles || []).forEach((f) => fd.append('documents', f));
+      if (photoFile) {
+        if (photoFile.size > 1 * 1024 * 1024) {
+          setError('Passport Photo must be 1 MB or less.');
+          setBusy(false);
+          return;
+        }
+        fd.append('photo', photoFile);
+      }
+      for (const f of Array.from(docFiles || [])) {
+        const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+        if (isPdf && f.size > 2 * 1024 * 1024) {
+          setError(`PDF "${f.name}" exceeds the 2 MB maximum limit.`);
+          setBusy(false);
+          return;
+        }
+        if (!isPdf && f.size > 1 * 1024 * 1024) {
+          setError(`Image "${f.name}" exceeds the 1 MB maximum limit.`);
+          setBusy(false);
+          return;
+        }
+        fd.append('documents', f);
+      }
 
       const res = await api.post(`/employee-onboarding/public/${token}/submit`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -240,15 +260,55 @@ export default function EmployeeOnboardingForm() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  <FiUpload className="inline mr-1" /> Passport Photo
+                  <FiUpload className="inline mr-1" /> Passport Photo (Max 1 MB)
                 </label>
-                <input type="file" accept="image/*" onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} className="text-xs" />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    if (f && f.size > 1 * 1024 * 1024) {
+                      setError('Passport Photo must be 1 MB or less.');
+                      e.target.value = '';
+                      setPhotoFile(null);
+                      return;
+                    }
+                    setError('');
+                    setPhotoFile(f);
+                  }}
+                  className="text-xs"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  <FiUpload className="inline mr-1" /> Identity / Education Documents
+                  <FiUpload className="inline mr-1" /> Documents (Images ≤ 1 MB, PDF ≤ 2 MB)
                 </label>
-                <input type="file" multiple accept="image/*,.pdf" onChange={(e) => setDocFiles(e.target.files || [])} className="text-xs" />
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp,.pdf"
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    for (const f of files) {
+                      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+                      if (isPdf && f.size > 2 * 1024 * 1024) {
+                        setError(`PDF "${f.name}" must be 2 MB or less.`);
+                        e.target.value = '';
+                        setDocFiles([]);
+                        return;
+                      }
+                      if (!isPdf && f.size > 1 * 1024 * 1024) {
+                        setError(`Image "${f.name}" must be 1 MB or less.`);
+                        e.target.value = '';
+                        setDocFiles([]);
+                        return;
+                      }
+                    }
+                    setError('');
+                    setDocFiles(files);
+                  }}
+                  className="text-xs"
+                />
               </div>
             </div>
 

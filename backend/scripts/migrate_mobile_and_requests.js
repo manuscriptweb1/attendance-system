@@ -1,8 +1,9 @@
 const pool = require('../config/database');
 
 const MIGRATION_SQL = `
--- 1. Employee Push Token Columns
+-- 1. Employee Push Token & Photo URL Columns
 ALTER TABLE employees
+  ADD COLUMN IF NOT EXISTS photo_url TEXT,
   ADD COLUMN IF NOT EXISTS push_token TEXT,
   ADD COLUMN IF NOT EXISTS push_token_updated_at TIMESTAMP;
 

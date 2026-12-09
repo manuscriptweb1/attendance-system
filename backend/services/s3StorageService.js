@@ -2,6 +2,28 @@ const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
 
+const MAX_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MB
+const MAX_PDF_BYTES = 2 * 1024 * 1024;   // 2 MB
+
+function validateFileSize({ mimetype = '', size = 0, originalname = '' }) {
+  const mime = String(mimetype || '').toLowerCase();
+  const ext = path.extname(String(originalname || '')).toLowerCase();
+  const isPdf = mime === 'application/pdf' || ext === '.pdf';
+  if (isPdf) {
+    if (size > MAX_PDF_BYTES) {
+      const err = new Error('PDF file size must be 2 MB or less.');
+      err.statusCode = 400;
+      throw err;
+    }
+    return;
+  }
+  if (size > MAX_IMAGE_BYTES) {
+    const err = new Error('Image file size must be 1 MB or less.');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 function isSupabaseStorageConfigured() {
   return Boolean(
     process.env.SUPABASE_URL &&
@@ -22,9 +44,6 @@ function sanitizeEmpFolder(employeeId) {
   return String(employeeId || 'TEMP').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-/**
- * Uploads a buffer directly to Supabase Storage (private bucket).
- */
 async function putSupabaseObject({ key, buffer, contentType = 'application/octet-stream' }) {
   const { url, key: apiKey, bucket } = getSupabaseConfig();
   const encodedKey = key.split('/').map(encodeURIComponent).join('/');
@@ -48,9 +67,22 @@ async function putSupabaseObject({ key, buffer, contentType = 'application/octet
   return key;
 }
 
-/**
- * Creates a flat folder marker `employees/<employeeId>/.keep` in Supabase Storage.
- */
+async function deleteSupabaseObjects(keys = []) {
+  const cleanKeys = (keys || []).filter(Boolean);
+  if (cleanKeys.length === 0 || !isSupabaseStorageConfigured()) return;
+  const { url, key: apiKey, bucket } = getSupabaseConfig();
+  const endpoint = `${url}/storage/v1/object/${encodeURIComponent(bucket)}`;
+  await fetch(endpoint, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ prefixes: cleanKeys })
+  }).catch((err) => console.warn('deleteSupabaseObjects warning:', err.message));
+}
+
 async function ensureEmployeeFolder(employeeId) {
   const safeEmp = sanitizeEmpFolder(employeeId);
   const key = `employees/${safeEmp}/.keep`;
@@ -68,16 +100,16 @@ async function ensureEmployeeFolder(employeeId) {
 }
 
 /**
- * Uploads an employee file directly into the flat folder:
- * `employees/<employeeId>/<prefix>_<timestamp>_<filename>` (no sub-folders).
+ * Uploads an employee file directly into `employees/<employeeId>/<prefix>_<timestamp>_<filename>`.
  */
 async function uploadEmployeeFile({
   employeeId,
-  subFolder = 'file', // used as filename prefix (e.g. 'photo', 'doc', 'proof')
+  subFolder = 'file',
   filename,
   buffer,
   contentType = 'application/octet-stream'
 }) {
+  validateFileSize({ mimetype: contentType, size: buffer?.length || 0, originalname: filename });
   const safeEmp = sanitizeEmpFolder(employeeId);
   const safePrefix = String(subFolder || 'file').replace(/[^a-zA-Z0-9_-]/g, '');
   const cleanOrig = String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -94,9 +126,7 @@ async function uploadEmployeeFile({
   }
 
   const localDir = path.join(__dirname, '..', 'uploads', 'employees', safeEmp);
-  if (!fs.existsSync(localDir)) {
-    fs.mkdirSync(localDir, { recursive: true });
-  }
+  if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
   fs.writeFileSync(path.join(localDir, finalName), buffer);
   return {
     storage: 'local',
@@ -106,34 +136,38 @@ async function uploadEmployeeFile({
 }
 
 /**
- * Moves a temporary onboarding file into `employees/<employeeId>/` in Supabase Storage.
+ * Uploads an onboarding file into `onboarding/<applicationId>/<prefix>_<timestamp>_<filename>`.
  */
-async function promoteTempFileToEmployeeFolder({
-  tempUrl,
-  employeeId,
-  subFolder = 'doc',
-  fallbackName = 'file.bin',
+async function uploadOnboardingFile({
+  applicationId,
+  prefix = 'file',
+  filename,
+  buffer,
   contentType = 'application/octet-stream'
 }) {
-  if (!tempUrl) return null;
-  try {
-    const rel = String(tempUrl).replace(/^\/+/, '');
-    const absPath = path.join(__dirname, '..', rel);
-    if (!fs.existsSync(absPath)) return tempUrl;
-    const buffer = fs.readFileSync(absPath);
-    const uploaded = await uploadEmployeeFile({
-      employeeId,
-      subFolder,
-      filename: path.basename(absPath) || fallbackName,
-      buffer,
-      contentType
-    });
-    try { fs.unlinkSync(absPath); } catch {}
-    return uploaded.url;
-  } catch (err) {
-    console.warn('promoteTempFileToEmployeeFolder warning:', err.message);
-    return tempUrl;
+  validateFileSize({ mimetype: contentType, size: buffer?.length || 0, originalname: filename });
+  const safeApp = sanitizeEmpFolder(applicationId);
+  const cleanOrig = String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const finalName = `${prefix}_${Date.now()}_${cleanOrig}`;
+  const storageKey = `onboarding/${safeApp}/${finalName}`;
+
+  if (isSupabaseStorageConfigured()) {
+    await putSupabaseObject({ key: storageKey, buffer, contentType });
+    return {
+      storage: 'supabase',
+      key: storageKey,
+      url: `/api/public/storage/file?key=${encodeURIComponent(storageKey)}`
+    };
   }
+
+  const localDir = path.join(__dirname, '..', 'uploads', 'onboarding', safeApp);
+  if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+  fs.writeFileSync(path.join(localDir, finalName), buffer);
+  return {
+    storage: 'local',
+    key: storageKey,
+    url: `/uploads/onboarding/${safeApp}/${finalName}`
+  };
 }
 
 /**
@@ -144,21 +178,105 @@ async function fetchSupabaseObject(storageKey) {
   const encodedKey = String(storageKey || '').split('/').map(encodeURIComponent).join('/');
   const endpoint = `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedKey}`;
 
-  const res = await fetch(endpoint, {
+  return fetch(endpoint, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       apikey: apiKey
     }
   });
-  return res;
+}
+
+/**
+ * Moves a file from `onboarding/<appId>/...` into `employees/<employeeId>/...`
+ * and deletes the old `onboarding/<appId>/...` object from Supabase Storage.
+ */
+async function moveOnboardingFileToEmployee({
+  sourceKeyOrUrl,
+  employeeId,
+  prefix = 'doc',
+  fallbackName = 'file.bin',
+  contentType = 'application/octet-stream'
+}) {
+  if (!sourceKeyOrUrl) return null;
+  try {
+    let storageKey = String(sourceKeyOrUrl);
+    if (storageKey.includes('key=')) {
+      storageKey = decodeURIComponent(storageKey.split('key=')[1]);
+    }
+
+    let buffer = null;
+    if (isSupabaseStorageConfigured() && storageKey.startsWith('onboarding/')) {
+      const dl = await fetchSupabaseObject(storageKey);
+      if (dl.ok) {
+        const ab = await dl.arrayBuffer();
+        buffer = Buffer.from(ab);
+        contentType = dl.headers.get('content-type') || contentType;
+      }
+    } else {
+      const absPath = path.join(__dirname, '..', storageKey.replace(/^\/+/, ''));
+      if (fs.existsSync(absPath)) {
+        buffer = fs.readFileSync(absPath);
+      }
+    }
+
+    if (!buffer) return sourceKeyOrUrl;
+
+    const uploaded = await uploadEmployeeFile({
+      employeeId,
+      subFolder: prefix,
+      filename: path.basename(storageKey) || fallbackName,
+      buffer,
+      contentType
+    });
+
+    if (isSupabaseStorageConfigured() && storageKey.startsWith('onboarding/')) {
+      await deleteSupabaseObjects([storageKey]);
+    }
+    return uploaded.url;
+  } catch (err) {
+    console.warn('moveOnboardingFileToEmployee warning:', err.message);
+    return sourceKeyOrUrl;
+  }
+}
+
+/**
+ * Deletes the entire `onboarding/<applicationId>/` folder contents in Supabase Storage.
+ */
+async function deleteOnboardingFolder(applicationId) {
+  const safeApp = sanitizeEmpFolder(applicationId);
+  if (!isSupabaseStorageConfigured()) {
+    const localDir = path.join(__dirname, '..', 'uploads', 'onboarding', safeApp);
+    if (fs.existsSync(localDir)) fs.rmSync(localDir, { recursive: true, force: true });
+    return;
+  }
+  const { url, key: apiKey, bucket } = getSupabaseConfig();
+  const listRes = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ prefix: `onboarding/${safeApp}/`, limit: 100 })
+  });
+  if (listRes.ok) {
+    const items = await listRes.json().catch(() => []);
+    const keys = (items || []).map((i) => `onboarding/${safeApp}/${i.name}`);
+    if (keys.length > 0) await deleteSupabaseObjects(keys);
+  }
 }
 
 module.exports = {
+  MAX_IMAGE_BYTES,
+  MAX_PDF_BYTES,
+  validateFileSize,
   isS3Configured: isSupabaseStorageConfigured,
   isSupabaseStorageConfigured,
   ensureEmployeeFolder,
   uploadEmployeeFile,
-  promoteTempFileToEmployeeFolder,
+  uploadOnboardingFile,
+  moveOnboardingFileToEmployee,
+  deleteOnboardingFolder,
   fetchSupabaseObject
 };

@@ -750,7 +750,7 @@ const AdminEmployees = () => {
             <div className="overflow-y-auto flex-1 px-6 py-5 dark-scroll">
               <form onSubmit={handleSubmit} id="employee-form" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {[
-                  { label:'Employee ID', name:'employee_id', type:'text', disabled:editMode },
+                  { label:'Employee ID (Auto)', name:'employee_id', type:'text', disabled:true },
                   { label:'Full Name',   name:'name',        type:'text' },
                   { label:'Date of Birth', name:'date_of_birth', type:'date', max: toDateInputValue(new Date()) },
                   { label:'Job Role',    name:'job_role',    type:'text' },

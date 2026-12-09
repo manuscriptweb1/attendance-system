@@ -28,6 +28,7 @@ export default function AdminEmployeeRequests() {
 
   // Onboarding Applications state
   const [onboardingApps, setOnboardingApps] = useState([]);
+  const [nextEmployeeId, setNextEmployeeId] = useState('');
   const [selectedOnboarding, setSelectedOnboarding] = useState(null);
   const [activateForm, setActivateForm] = useState({ office_email: '', monthly_salary: '', joining_date: new Date().toISOString().slice(0, 10), review_notes: '' });
 
@@ -54,6 +55,7 @@ export default function AdminEmployeeRequests() {
       }
       if (onbRes.data?.success) {
         setOnboardingApps(onbRes.data.applications || []);
+        if (onbRes.data.nextEmployeeId) setNextEmployeeId(onbRes.data.nextEmployeeId);
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to load employee requests.');
@@ -283,6 +285,12 @@ export default function AdminEmployeeRequests() {
                 {selectedOnboarding.status === 'Submitted' ? (
                   <form onSubmit={handleActivateOnboarding} className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-4">
                     <h3 className="text-base font-bold">Activate Employee Account</h3>
+                    {nextEmployeeId && (
+                      <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs flex items-center justify-between">
+                        <span className="text-admin-secondary font-medium">Assigned Employee ID (Auto):</span>
+                        <span className="font-mono font-bold text-indigo-400">{nextEmployeeId}</span>
+                      </div>
+                    )}
                     <p className="text-xs text-admin-secondary">
                       Assign Office Email & Monthly Salary to auto-generate Employee ID (MTM-XXXX) and password (EmployeeID + DOB), create AWS folder, and email credentials.
                     </p>

@@ -163,6 +163,16 @@ const addEmployee = async (req, res) => {
       }
     }
 
+    const { getNextEmployeeId } = require('../utils/employeeIdGenerator');
+    const expectedNextId = await getNextEmployeeId();
+    if (employee_id && String(employee_id).trim().toUpperCase() !== expectedNextId.toUpperCase()) {
+      return res.status(400).json({
+        success: false,
+        message: `Employee ID is auto-generated (${expectedNextId}) and cannot be manually modified.`
+      });
+    }
+    employee_id = expectedNextId;
+
     // Validation
     if (!employee_id || !name || !department_id || !job_role || !mobile || !email || !password || !date_of_birth) {
       return res.status(400).json({ 

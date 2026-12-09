@@ -4,7 +4,13 @@ const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const pool = require('../config/database');
 const { getNextEmployeeId } = require('../utils/employeeIdGenerator');
-const { ensureEmployeeFolder, promoteTempFileToEmployeeFolder } = require('../services/s3StorageService');
+const {
+  validateFileSize,
+  ensureEmployeeFolder,
+  uploadOnboardingFile,
+  moveOnboardingFileToEmployee,
+  deleteOnboardingFolder
+} = require('../services/s3StorageService');
 
 const TEMP_ONBOARD_DIR = path.join(__dirname, '..', 'uploads', 'onboarding-temp');
 if (!fs.existsSync(TEMP_ONBOARD_DIR)) {
@@ -192,20 +198,32 @@ const submitPublicOnboardingForm = async (req, res) => {
 
     if (Array.isArray(files.photo) && files.photo[0]) {
       const f = files.photo[0];
-      const fn = `photo_${app.id}_${Date.now()}${path.extname(f.originalname || '.jpg')}`;
-      fs.writeFileSync(path.join(TEMP_ONBOARD_DIR, fn), f.buffer);
-      photoTempPath = `/uploads/onboarding-temp/${fn}`;
+      validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
+      const uploadedPhoto = await uploadOnboardingFile({
+        applicationId: app.id,
+        prefix: 'photo',
+        filename: f.originalname || 'photo.jpg',
+        buffer: f.buffer,
+        contentType: f.mimetype || 'image/jpeg'
+      });
+      photoTempPath = uploadedPhoto.url;
     }
     if (Array.isArray(files.documents)) {
-      files.documents.forEach((f, idx) => {
-        const fn = `doc_${app.id}_${idx}_${Date.now()}${path.extname(f.originalname || '.pdf')}`;
-        fs.writeFileSync(path.join(TEMP_ONBOARD_DIR, fn), f.buffer);
+      for (const f of files.documents) {
+        validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
+        const uploadedDoc = await uploadOnboardingFile({
+          applicationId: app.id,
+          prefix: 'doc',
+          filename: f.originalname || 'document.pdf',
+          buffer: f.buffer,
+          contentType: f.mimetype || 'application/pdf'
+        });
         docsTemp.push({
           name: f.originalname,
           mimetype: f.mimetype,
-          tempUrl: `/uploads/onboarding-temp/${fn}`
+          tempUrl: uploadedDoc.url
         });
-      });
+      }
     }
 
     await pool.query(
@@ -264,14 +282,17 @@ const submitPublicOnboardingForm = async (req, res) => {
  */
 const getOnboardingApplications = async (req, res) => {
   try {
-    const r = await pool.query(
-      `SELECT * FROM employee_onboarding_applications
-       ORDER BY
-         CASE WHEN status = 'Submitted' THEN 0 WHEN status = 'Invited' THEN 1 ELSE 2 END,
-         COALESCE(submitted_at, invited_at) DESC
-       LIMIT 200`
-    );
-    return res.json({ success: true, applications: r.rows });
+    const [r, nextEmployeeId] = await Promise.all([
+      pool.query(
+        `SELECT * FROM employee_onboarding_applications
+         ORDER BY
+           CASE WHEN status = 'Submitted' THEN 0 WHEN status = 'Invited' THEN 1 ELSE 2 END,
+           COALESCE(submitted_at, invited_at) DESC
+         LIMIT 200`
+      ),
+      getNextEmployeeId().catch(() => null)
+    ]);
+    return res.json({ success: true, applications: r.rows, nextEmployeeId });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load onboarding applications.' });
   }
@@ -346,24 +367,25 @@ const activateOnboardingEmployee = async (req, res) => {
     // Ensure flat employee folder `employees/<employee_id>/` exists in Supabase Storage
     await ensureEmployeeFolder(employeeId).catch(() => {});
 
-    // Promote photo & documents into flat `employees/<employee_id>/` folder
-    const finalPhotoUrl = await promoteTempFileToEmployeeFolder({
-      tempUrl: app.photo_temp_path,
+    // Move photo & documents from `onboarding/<id>/` into `employees/<employee_id>/` and delete `onboarding/<id>/`
+    const finalPhotoUrl = await moveOnboardingFileToEmployee({
+      sourceKeyOrUrl: app.photo_temp_path,
       employeeId,
-      subFolder: 'photo',
+      prefix: 'photo',
       contentType: 'image/jpeg'
     });
 
     const docsArr = Array.isArray(app.documents_temp_json) ? app.documents_temp_json : [];
     for (const d of docsArr) {
-      await promoteTempFileToEmployeeFolder({
-        tempUrl: d.tempUrl,
+      await moveOnboardingFileToEmployee({
+        sourceKeyOrUrl: d.tempUrl,
         employeeId,
-        subFolder: 'documents',
+        prefix: 'doc',
         fallbackName: d.name || 'document.pdf',
         contentType: d.mimetype || 'application/pdf'
       });
     }
+    await deleteOnboardingFolder(app.id).catch(() => {});
 
     // Check which optional columns exist in employees table
     const colRes = await client.query(

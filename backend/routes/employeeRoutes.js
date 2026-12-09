@@ -6,10 +6,10 @@ const { getMyProfile, uploadMyPhoto, toggleEmployeeAttendancePrivilege, shareEmp
 
 const photoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 1 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (/jpeg|jpg|png|webp/.test(file.mimetype)) cb(null, true);
-    else cb(new Error('Only JPG, PNG, and WEBP images are allowed.'));
+    else cb(new Error('Only JPG, PNG, and WEBP images (max 1 MB) are allowed.'));
   }
 });
 

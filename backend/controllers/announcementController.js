@@ -16,10 +16,10 @@ async function broadcastAnnouncementToEmployees(announcement) {
       ? String(announcement.announcement_date).slice(0, 10)
       : '';
     const prefix = announcement.category === 'Urgent' ? '[Urgent] ' : '';
-    const title = `${prefix}${announcement.title}`;
-    const body = dateLabel
-      ? `${announcement.message} (Date: ${dateLabel})`
-      : announcement.message;
+    const title = `${prefix}Announcement: ${announcement.title}`;
+    const words = String(announcement.message || '').trim().split(/\s+/).filter(Boolean);
+    const preview = words.length > 4 ? `${words.slice(0, 4).join(' ')}...` : words.join(' ');
+    const body = preview || 'Tap to view announcement.';
 
     // Dispatch in parallel batches so API responds promptly
     const batchSize = 25;

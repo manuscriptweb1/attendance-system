@@ -35,6 +35,7 @@ function RootNavigation() {
   const [wakeupPhase, setWakeupPhase] = useState('connecting');
   const wakeupInFlightRef = useRef(false);
   const wasOfflineBeforeReadyRef = useRef(false);
+  const lastHandledNotifKeyRef = useRef(null);
 
   const wakeupStartedRef = useRef(false);
 
@@ -124,9 +125,18 @@ function RootNavigation() {
     if (!isAuthenticated) return;
 
     const navigateFromNotification = (response) => {
+      const reqId = response?.notification?.request?.identifier || null;
+      if (reqId && lastHandledNotifKeyRef.current === reqId) return;
+      if (reqId) lastHandledNotifKeyRef.current = reqId;
+
       const data = response?.notification?.request?.content?.data || {};
       const notifId = data.notification_id ?? data.notificationId;
       refreshUnreadNotifications();
+
+      if (data.route === '/announcements' || data.type === 'announcement') {
+        router.push('/announcements');
+        return;
+      }
 
       if (notifId) {
         router.push({
@@ -159,7 +169,7 @@ function RootNavigation() {
 
     const responseSub = Notifications.addNotificationResponseReceivedListener(navigateFromNotification);
 
-    if (isAppUnlocked) {
+    if (backendReady && isAppUnlocked) {
       Notifications.getLastNotificationResponseAsync()
         .then((lastResponse) => {
           if (lastResponse) {
@@ -173,7 +183,7 @@ function RootNavigation() {
       receivedSub.remove();
       responseSub.remove();
     };
-  }, [isAuthenticated, isAppUnlocked, refreshUnreadNotifications, router]);
+  }, [isAuthenticated, backendReady, isAppUnlocked, refreshUnreadNotifications, router]);
 
   const [securityBlock, setSecurityBlock] = useState({
     checked: false,

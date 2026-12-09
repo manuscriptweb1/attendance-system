@@ -288,18 +288,19 @@ const shareEmployeeProfile = async (req, res) => {
     const ins = await pool.query(
       `INSERT INTO employee_profile_shares (token, employee_id, created_by_id, created_by_name, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + INTERVAL '15 minutes')
-       RETURNING expires_at`,
+       RETURNING (EXTRACT(EPOCH FROM expires_at) * 1000)::bigint AS expires_epoch_ms`,
       [token, emp.employee_id, req.user?.id || null, req.user?.username || req.user?.role || 'Admin']
     );
 
     const frontendBase = (process.env.FRONTEND_URL || 'https://hr.mstm.app').replace(/\/$/, '');
     const shareUrl = `${frontendBase}/shared/employee-profile/${token}`;
+    const expiresAtIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
     return res.status(201).json({
       success: true,
       shareUrl,
       token,
-      expiresAt: ins.rows[0].expires_at,
+      expiresAt: expiresAtIso,
       employeeName: emp.name
     });
   } catch (error) {
@@ -316,14 +317,19 @@ const getSharedEmployeeProfile = async (req, res) => {
   try {
     const { token } = req.params;
     const shareRes = await pool.query(
-      `SELECT * FROM employee_profile_shares WHERE token = $1 LIMIT 1`,
+      `SELECT *,
+              (expires_at < NOW()) AS is_expired,
+              (EXTRACT(EPOCH FROM (expires_at - NOW())))::int AS remaining_seconds
+       FROM employee_profile_shares
+       WHERE token = $1
+       LIMIT 1`,
       [token]
     );
     if (shareRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Invalid share link.' });
     }
     const share = shareRes.rows[0];
-    if (new Date(share.expires_at) < new Date()) {
+    if (share.is_expired) {
       return res.status(410).json({
         success: false,
         expired: true,
@@ -385,9 +391,10 @@ const getSharedEmployeeProfile = async (req, res) => {
       monthly_ctc: e.monthly_ctc || e.salary || null,
     };
 
+    const remainingMs = Math.max(0, Number(share.remaining_seconds || 0)) * 1000;
     return res.json({
       success: true,
-      expiresAt: share.expires_at,
+      expiresAt: new Date(Date.now() + remainingMs).toISOString(),
       sharedBy: share.created_by_name,
       company: brandRes.rows[0] || { company_name: 'Manuscript Technomedia LLP' },
       employee: maskedProfile

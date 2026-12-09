@@ -136,7 +136,8 @@ const getPublicOnboardingInfo = async (req, res) => {
   try {
     const { token } = req.params;
     const r = await pool.query(
-      `SELECT id, personal_email, department_id, department_name, job_role, status, expires_at
+      `SELECT id, personal_email, department_id, department_name, job_role, status, expires_at,
+              (expires_at < NOW()) AS is_expired
        FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
       [token]
     );
@@ -144,7 +145,7 @@ const getPublicOnboardingInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
     }
     const app = r.rows[0];
-    if (new Date(app.expires_at) < new Date()) {
+    if (app.is_expired) {
       return res.status(410).json({ success: false, message: 'This onboarding link has expired.' });
     }
     return res.json({ success: true, application: app });

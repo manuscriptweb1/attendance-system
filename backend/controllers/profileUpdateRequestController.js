@@ -605,7 +605,9 @@ const getPublicShareInfo = async (req, res) => {
     const { token } = req.params;
     const r = await pool.query(
       `SELECT r.id, r.request_number, r.employee_id, r.employee_name, r.card_label, r.category, r.status,
-              r.share_verified, r.share_token_expires_at, e.email
+              r.share_verified, r.share_token_expires_at,
+              (r.share_token_expires_at IS NOT NULL AND r.share_token_expires_at < NOW()) AS is_link_expired,
+              e.email
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,
@@ -615,7 +617,7 @@ const getPublicShareInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid or expired profile edit link.' });
     }
     const row = r.rows[0];
-    if (row.share_token_expires_at && new Date(row.share_token_expires_at) < new Date()) {
+    if (row.is_link_expired) {
       return res.status(410).json({ success: false, message: 'This profile edit link has expired.' });
     }
     return res.json({
@@ -681,7 +683,8 @@ const verifyPublicShareOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'OTP is required.' });
     }
     const r = await pool.query(
-      `SELECT r.*, e.*
+      `SELECT r.*, e.*,
+              (r.share_otp_expires_at IS NULL OR r.share_otp_expires_at < NOW()) AS is_otp_expired
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,
@@ -691,7 +694,7 @@ const verifyPublicShareOtp = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid link.' });
     }
     const row = r.rows[0];
-    if (!row.share_otp_expires_at || new Date(row.share_otp_expires_at) < new Date()) {
+    if (row.is_otp_expired) {
       return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new OTP.' });
     }
     const otpHash = crypto.createHash('sha256').update(String(otp).trim()).digest('hex');

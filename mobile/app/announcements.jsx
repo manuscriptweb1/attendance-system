@@ -79,7 +79,7 @@ export default function AnnouncementsScreen() {
     if (c === 'urgent') return { bg: colors.dangerBg, text: colors.danger, icon: 'alert-triangle' };
     if (c === 'event') return { bg: colors.purpleBg, text: colors.purple, icon: 'calendar' };
     if (c === 'policy') return { bg: colors.goldBg, text: colors.gold, icon: 'shield' };
-    return { bg: colors.primaryBlueLight, text: colors.primaryBlue, icon: 'volume-2' };
+    return { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569', icon: 'volume-2' };
   };
 
   return (

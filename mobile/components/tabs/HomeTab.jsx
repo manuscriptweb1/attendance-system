@@ -833,7 +833,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           ) : (
             announcements.slice(announcementOffset, announcementOffset + 2).map((a, idx) => {
               const cat = String(a.category || 'General').toLowerCase();
-              const isUrgent = cat === 'urgent';
+              const badgeStyle =
+                cat === 'urgent'
+                  ? { bg: colors.dangerBg, text: colors.danger }
+                  : cat === 'event'
+                  ? { bg: colors.purpleBg, text: colors.purple }
+                  : cat === 'policy'
+                  ? { bg: colors.goldBg, text: colors.gold }
+                  : { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569' };
               const aDate = a.announcement_date ? new Date(a.announcement_date) : new Date();
               const dayNum = !isNaN(aDate.getDate()) ? aDate.getDate() : '--';
               const monthStr = !isNaN(aDate.getTime())
@@ -863,7 +870,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                       paddingHorizontal: 8,
                       paddingVertical: 3,
                       borderRadius: 999,
-                      backgroundColor: isUrgent ? colors.dangerBg : colors.primaryBlueLight,
+                      backgroundColor: badgeStyle.bg,
                       alignSelf: 'center',
                     }}
                   >
@@ -871,7 +878,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                       style={{
                         fontSize: 10.5,
                         fontWeight: '700',
-                        color: isUrgent ? colors.danger : colors.primaryBlue,
+                        color: badgeStyle.text,
                       }}
                     >
                       {a.category || 'General'}

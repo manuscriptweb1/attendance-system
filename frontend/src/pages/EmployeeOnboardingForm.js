@@ -282,53 +282,83 @@ export default function EmployeeOnboardingForm() {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   <FiUpload className="inline mr-1" /> Passport Photo (Max 1 MB)
                 </label>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    if (f && f.size > 1 * 1024 * 1024) {
-                      setError('Passport Photo must be 1 MB or less.');
-                      e.target.value = '';
-                      setPhotoFile(null);
-                      return;
-                    }
-                    setError('');
-                    setPhotoFile(f);
-                  }}
-                  className="text-xs"
-                />
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f && f.size > 1 * 1024 * 1024) {
+                        setError('Passport Photo must be 1 MB or less.');
+                        e.target.value = '';
+                        setPhotoFile(null);
+                        return;
+                      }
+                      setError('');
+                      setPhotoFile(f);
+                    }}
+                    className="text-xs"
+                  />
+                  {photoFile && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        setPhotoFile(null);
+                        const inp = e.currentTarget.previousSibling;
+                        if (inp) inp.value = '';
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   <FiUpload className="inline mr-1" /> Documents (Images ≤ 1 MB, PDF ≤ 2 MB)
                 </label>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp,.pdf"
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files || []);
-                    for (const f of files) {
-                      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-                      if (isPdf && f.size > 2 * 1024 * 1024) {
-                        setError(`PDF "${f.name}" must be 2 MB or less.`);
-                        e.target.value = '';
-                        setDocFiles([]);
-                        return;
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,.pdf"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      for (const f of files) {
+                        const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+                        if (isPdf && f.size > 2 * 1024 * 1024) {
+                          setError(`PDF "${f.name}" must be 2 MB or less.`);
+                          e.target.value = '';
+                          setDocFiles([]);
+                          return;
+                        }
+                        if (!isPdf && f.size > 1 * 1024 * 1024) {
+                          setError(`Image "${f.name}" must be 1 MB or less.`);
+                          e.target.value = '';
+                          setDocFiles([]);
+                          return;
+                        }
                       }
-                      if (!isPdf && f.size > 1 * 1024 * 1024) {
-                        setError(`Image "${f.name}" must be 1 MB or less.`);
-                        e.target.value = '';
+                      setError('');
+                      setDocFiles(files);
+                    }}
+                    className="text-xs"
+                  />
+                  {docFiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
                         setDocFiles([]);
-                        return;
-                      }
-                    }
-                    setError('');
-                    setDocFiles(files);
-                  }}
-                  className="text-xs"
-                />
+                        const inp = e.currentTarget.previousSibling;
+                        if (inp) inp.value = '';
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

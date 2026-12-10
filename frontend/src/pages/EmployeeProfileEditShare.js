@@ -66,10 +66,35 @@ export default function EmployeeProfileEditShare() {
     }).catch(() => {});
   }, []);
 
-  const handleFilePick = (fieldKey, file, isImageOnly = false) => {
+  const clearFileField = (fieldKey) => {
+    setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
+    setFormData((prev) => {
+      const next = { ...prev, [fieldKey]: '', [`${fieldKey}_name`]: '' };
+      if (fieldKey === 'profile_photo') next.photo_url = '';
+      if (fieldKey === 'bank_passbook_file') next.bank_passbook_url = '';
+      if (fieldKey === 'pan_card_file') next.pan_card_url = '';
+      if (fieldKey === 'aadhar_front' || fieldKey === 'aadhar_back' || fieldKey === 'aadhar_card_file') {
+        next.aadhar_front = '';
+        next.aadhar_front_name = '';
+        next.aadhar_back = '';
+        next.aadhar_back_name = '';
+        next.aadhar_card_file = '';
+        next.aadhar_card_file_name = '';
+        next.aadhar_card_url = '';
+      }
+      return next;
+    });
+  };
+
+  const handleFilePick = (fieldKey, file, isImageOnly = false, inputEl = null) => {
     if (!file) return;
     setError('');
     setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
+    const clearInvalid = (msg) => {
+      if (inputEl) inputEl.value = '';
+      clearFileField(fieldKey);
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: msg }));
+    };
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const allowed = (uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf')
       .split(',')
@@ -77,17 +102,17 @@ export default function EmployeeProfileEditShare() {
       .filter(Boolean);
     const imageExts = ['jpg', 'jpeg', 'png', 'webp'];
     if (isImageOnly && !imageExts.includes(ext)) {
-      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `Unsupported format (.${ext}). Allowed: ${imageExts.join(', ').toUpperCase()}` }));
+      clearInvalid(`Unsupported format (.${ext}). Allowed: ${imageExts.join(', ').toUpperCase()}`);
       return;
     }
     if (!isImageOnly && !allowed.includes(ext)) {
-      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `Unsupported file (.${ext}). Supported: ${allowed.join(', ').toUpperCase()}` }));
+      clearInvalid(`Unsupported file (.${ext}). Supported: ${allowed.join(', ').toUpperCase()}`);
       return;
     }
     const isPdf = ext === 'pdf';
     const maxMb = isPdf ? Number(uploadLimits.pdfMaxSizeMb || 2) : Number(uploadLimits.imageMaxSizeMb || 1);
     if (file.size > maxMb * 1024 * 1024) {
-      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `File exceeds ${maxMb} MB limit (${(file.size / (1024 * 1024)).toFixed(2)} MB).` }));
+      clearInvalid(`File exceeds ${maxMb} MB limit (${(file.size / (1024 * 1024)).toFixed(2)} MB).`);
       return;
     }
     const reader = new FileReader();
@@ -374,15 +399,26 @@ export default function EmployeeProfileEditShare() {
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-slate-700">Profile Photo <span className="text-rose-500">*</span></p>
                   <p className="text-[11px] text-slate-500 mb-2">Passport size (3:4) • Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)</p>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
-                    <FiUpload size={13} /> Choose & Crop Photo
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/jpg"
-                      className="hidden"
-                      onChange={(e) => handleFilePick('profile_photo', e.target.files?.[0], true)}
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                      <FiUpload size={13} /> Choose & Crop Photo
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/jpg"
+                        className="hidden"
+                        onChange={(e) => handleFilePick('profile_photo', e.target.files?.[0], true, e.target)}
+                      />
+                    </label>
+                    {(formData.profile_photo || formData.photo_url) && (
+                      <button
+                        type="button"
+                        onClick={() => clearFileField('profile_photo')}
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                   {fieldErrors.profile_photo && (
                     <p className="text-xs text-rose-600 font-medium mt-1.5">{fieldErrors.profile_photo}</p>
                   )}
@@ -432,13 +468,22 @@ export default function EmployeeProfileEditShare() {
                       type="file"
                       accept="image/jpeg,image/png,image/jpg"
                       className="hidden"
-                      onChange={(e) => handleFilePick('bank_passbook_file', e.target.files?.[0], true)}
+                      onChange={(e) => handleFilePick('bank_passbook_file', e.target.files?.[0], true, e.target)}
                     />
                   </label>
                   {(formData.bank_passbook_file_name || formData.bank_passbook_url) && (
-                    <span className="text-xs text-emerald-700 font-medium truncate">
-                      {formData.bank_passbook_file_name || 'Bank document attached'}
-                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs text-emerald-700 font-medium truncate">
+                        {formData.bank_passbook_file_name || 'Bank document attached'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => clearFileField('bank_passbook_file')}
+                        className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   )}
                 </div>
                 {fieldErrors.bank_passbook_file && (
@@ -461,13 +506,22 @@ export default function EmployeeProfileEditShare() {
                         type="file"
                         accept=".jpg,.jpeg,.png,.pdf"
                         className="hidden"
-                        onChange={(e) => handleFilePick('pan_card_file', e.target.files?.[0], false)}
+                        onChange={(e) => handleFilePick('pan_card_file', e.target.files?.[0], false, e.target)}
                       />
                     </label>
                     {(formData.pan_card_file_name || formData.pan_card_url) && (
-                      <span className="text-xs text-emerald-700 font-medium truncate">
-                        {formData.pan_card_file_name || 'PAN attached'}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs text-emerald-700 font-medium truncate">
+                          {formData.pan_card_file_name || 'PAN attached'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => clearFileField('pan_card_file')}
+                          className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                        >
+                          Clear
+                        </button>
+                      </div>
                     )}
                   </div>
                   {fieldErrors.pan_card_file && (
@@ -487,7 +541,7 @@ export default function EmployeeProfileEditShare() {
                         type="file"
                         accept="image/jpeg,image/png,image/jpg"
                         className="hidden"
-                        onChange={(e) => handleFilePick('aadhar_front', e.target.files?.[0], true)}
+                        onChange={(e) => handleFilePick('aadhar_front', e.target.files?.[0], true, e.target)}
                       />
                     </label>
                     <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
@@ -496,14 +550,23 @@ export default function EmployeeProfileEditShare() {
                         type="file"
                         accept="image/jpeg,image/png,image/jpg"
                         className="hidden"
-                        onChange={(e) => handleFilePick('aadhar_back', e.target.files?.[0], true)}
+                        onChange={(e) => handleFilePick('aadhar_back', e.target.files?.[0], true, e.target)}
                       />
                     </label>
                   </div>
-                  {(formData.aadhar_card_file_name || formData.aadhar_card_url) && (
-                    <p className="text-xs text-emerald-700 font-medium">
-                      ✓ {formData.aadhar_card_file_name || 'Aadhaar Front & Back merged'}
-                    </p>
+                  {(formData.aadhar_card_file_name || formData.aadhar_card_url || formData.aadhar_front_name || formData.aadhar_back_name) && (
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-emerald-700 font-medium">
+                        ✓ {formData.aadhar_card_file_name || (formData.aadhar_card_url ? 'Aadhaar Front & Back merged' : 'Selected — choose both sides to merge')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => clearFileField('aadhar_card_file')}
+                        className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   )}
                   {(fieldErrors.aadhar_front || fieldErrors.aadhar_back) && (
                     <p className="text-xs text-rose-600 font-medium">{fieldErrors.aadhar_front || fieldErrors.aadhar_back}</p>

@@ -560,8 +560,9 @@ const checkIn = async (req, res) => {
 
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
     const checkinUserAgent = req.headers['user-agent'];
+    const checkinSelfieBase64 = req.body?.selfie_base64 || null;
     enqueueBackgroundJob(`checkin-${employeeCode}`, async () => {
-      await Promise.all([
+      const jobs = [
         logAudit({
           userId: employeeCode,
           userType: 'employee',
@@ -584,7 +585,29 @@ const checkIn = async (req, res) => {
           type: 'attendance',
           data: { date: today, status: attendanceStatus }
         })
-      ]);
+      ];
+      if (typeof checkinSelfieBase64 === 'string' && checkinSelfieBase64.startsWith('data:image')) {
+        jobs.push((async () => {
+          const match = checkinSelfieBase64.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            const { uploadAttendanceSelfie } = require('../services/s3StorageService');
+            const uploaded = await uploadAttendanceSelfie({
+              employeeId: employeeCode,
+              dateStr: today,
+              action: 'checkin',
+              buffer: Buffer.from(match[2], 'base64'),
+              contentType: match[1]
+            });
+            if (uploaded?.url) {
+              await pool.query(
+                'UPDATE attendance SET checkin_selfie_url = $1 WHERE employee_id = $2 AND attendance_date = $3',
+                [uploaded.url, employeeCode, today]
+              );
+            }
+          }
+        })());
+      }
+      await Promise.all(jobs);
     });
 
     return res.json({
@@ -997,8 +1020,9 @@ const checkOut = async (req, res) => {
 
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
     const checkoutUserAgent = req.headers['user-agent'];
+    const checkoutSelfieBase64 = req.body?.selfie_base64 || null;
     enqueueBackgroundJob(`checkout-${employeeCode}`, async () => {
-      await Promise.all([
+      const jobs = [
         logAudit({
           userId: employeeCode,
           userType: 'employee',
@@ -1021,7 +1045,29 @@ const checkOut = async (req, res) => {
           type: 'attendance',
           data: { date: today, status: finalStatus, workingHours: parseFloat(workingHours) }
         })
-      ]);
+      ];
+      if (typeof checkoutSelfieBase64 === 'string' && checkoutSelfieBase64.startsWith('data:image')) {
+        jobs.push((async () => {
+          const match = checkoutSelfieBase64.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            const { uploadAttendanceSelfie } = require('../services/s3StorageService');
+            const uploaded = await uploadAttendanceSelfie({
+              employeeId: employeeCode,
+              dateStr: today,
+              action: 'checkout',
+              buffer: Buffer.from(match[2], 'base64'),
+              contentType: match[1]
+            });
+            if (uploaded?.url) {
+              await pool.query(
+                'UPDATE attendance SET checkout_selfie_url = $1 WHERE employee_id = $2 AND attendance_date = $3',
+                [uploaded.url, employeeCode, today]
+              );
+            }
+          }
+        })());
+      }
+      await Promise.all(jobs);
     });
 
     res.json({

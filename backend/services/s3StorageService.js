@@ -267,6 +267,113 @@ async function deleteOnboardingFolder(applicationId) {
   }
 }
 
+/**
+ * Uploads an attendance selfie into `attendance-selfies/<employeeId>/<dateStr>_<action>.jpg`.
+ */
+async function uploadAttendanceSelfie({
+  employeeId,
+  dateStr,
+  action = 'checkin',
+  buffer,
+  contentType = 'image/jpeg'
+}) {
+  const safeEmp = sanitizeEmpFolder(employeeId);
+  const safeDate = String(dateStr || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
+  const safeAction = action === 'checkout' ? 'checkout' : 'checkin';
+  const finalName = `${safeDate}_${safeAction}.jpg`;
+  const storageKey = `attendance-selfies/${safeEmp}/${finalName}`;
+
+  if (isSupabaseStorageConfigured()) {
+    await putSupabaseObject({ key: storageKey, buffer, contentType });
+    return {
+      storage: 'supabase',
+      key: storageKey,
+      url: `/api/public/storage/file?key=${encodeURIComponent(storageKey)}`
+    };
+  }
+
+  const localDir = path.join(__dirname, '..', 'uploads', 'attendance-selfies', safeEmp);
+  if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+  fs.writeFileSync(path.join(localDir, finalName), buffer);
+  return {
+    storage: 'local',
+    key: storageKey,
+    url: `/uploads/attendance-selfies/${safeEmp}/${finalName}`
+  };
+}
+
+/**
+ * Deletes attendance selfies older than `days` (default 7 days) from `attendance-selfies/`.
+ */
+async function cleanupOldAttendanceSelfies(days = 7) {
+  try {
+    const cutoffMs = Date.now() - days * 24 * 60 * 60 * 1000;
+    if (!isSupabaseStorageConfigured()) {
+      const baseDir = path.join(__dirname, '..', 'uploads', 'attendance-selfies');
+      if (!fs.existsSync(baseDir)) return 0;
+      let deleted = 0;
+      for (const empDir of fs.readdirSync(baseDir)) {
+        const fullEmpDir = path.join(baseDir, empDir);
+        if (!fs.statSync(fullEmpDir).isDirectory()) continue;
+        for (const file of fs.readdirSync(fullEmpDir)) {
+          const fp = path.join(fullEmpDir, file);
+          if (fs.statSync(fp).mtimeMs < cutoffMs) {
+            fs.unlinkSync(fp);
+            deleted++;
+          }
+        }
+      }
+      return deleted;
+    }
+
+    const { url, key: apiKey, bucket } = getSupabaseConfig();
+    const listFoldersRes = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, apikey: apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: 'attendance-selfies/', limit: 500 })
+    });
+    if (!listFoldersRes.ok) return 0;
+    const folders = await listFoldersRes.json().catch(() => []);
+    const toDelete = [];
+
+    for (const item of folders || []) {
+      if (!item?.name) continue;
+      if (item.id === null) {
+        // Subfolder (employee_id)
+        const subRes = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, apikey: apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix: `attendance-selfies/${item.name}/`, limit: 500 })
+        });
+        if (subRes.ok) {
+          const files = await subRes.json().catch(() => []);
+          for (const f of files || []) {
+            if (!f?.name || f.id === null) continue;
+            const ts = new Date(f.created_at || f.updated_at || 0).getTime();
+            if (ts && ts < cutoffMs) {
+              toDelete.push(`attendance-selfies/${item.name}/${f.name}`);
+            }
+          }
+        }
+      } else {
+        const ts = new Date(item.created_at || item.updated_at || 0).getTime();
+        if (ts && ts < cutoffMs) {
+          toDelete.push(`attendance-selfies/${item.name}`);
+        }
+      }
+    }
+
+    if (toDelete.length > 0) {
+      await deleteSupabaseObjects(toDelete);
+      console.log(`🧹 Cleaned up ${toDelete.length} attendance selfie(s) older than ${days} days.`);
+    }
+    return toDelete.length;
+  } catch (err) {
+    console.warn('cleanupOldAttendanceSelfies warning:', err.message);
+    return 0;
+  }
+}
+
 module.exports = {
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
@@ -278,5 +385,7 @@ module.exports = {
   uploadOnboardingFile,
   moveOnboardingFileToEmployee,
   deleteOnboardingFolder,
-  fetchSupabaseObject
+  fetchSupabaseObject,
+  uploadAttendanceSelfie,
+  cleanupOldAttendanceSelfies
 };

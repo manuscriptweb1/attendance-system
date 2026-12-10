@@ -237,6 +237,13 @@ app.listen(PORT, '0.0.0.0', async () => {
   // Initialize Interest-Free Loan Scheduler (Daily 2:00 AM Asia/Kolkata)
   initLoanScheduler();
 
+  // Clean up attendance selfies older than 7 days (daily at 2:30 AM + 15s after startup)
+  const { cleanupOldAttendanceSelfies } = require('./services/s3StorageService');
+  setTimeout(() => { void cleanupOldAttendanceSelfies(7); }, 15000);
+  cron.schedule('30 2 * * *', async () => {
+    await cleanupOldAttendanceSelfies(7);
+  });
+
   console.log('⏰ Cron jobs scheduled:');
   console.log('   - Auto-checkout: Checks every minute');
   console.log('   - Daily absent records: 12:01 AM daily');

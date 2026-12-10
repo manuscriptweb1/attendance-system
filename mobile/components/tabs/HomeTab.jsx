@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import useResponsive from '../../utils/responsive';
+import SelfieCameraModal from '../common/SelfieCameraModal';
 import {
   getMobileDashboardData,
   getTodayAttendance,
@@ -56,6 +57,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [selfieModal, setSelfieModal] = useState({ visible: false, action: 'checkin', coords: null });
+  const [selfieSubmitting, setSelfieSubmitting] = useState(false);
   const [animTrigger, setAnimTrigger] = useState(0);
   const ringAnim = useRef(new Animated.Value(0)).current;
   const hasAnimatedInitialRef = useRef(false);
@@ -221,6 +224,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   };
 
   const getRequiredCoords = async () => {
+    if (wfhEnabled || user?.wfh_enabled) {
+      return { latitude: null, longitude: null, accuracy: null };
+    }
     suppressNextBackgroundLock();
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
@@ -266,30 +272,68 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     };
   };
 
-  const handleCheckIn = async () => {
+  const handleSelfieCaptured = async (selfieBase64) => {
+    const action = selfieModal.action;
+    const coords = selfieModal.coords || {};
     try {
-      setActionLoading(true);
-      const coords = await getRequiredCoords();
-      const res = await checkIn(coords);
+      setSelfieSubmitting(true);
+      const res =
+        action === 'checkout'
+          ? await checkOut({ ...coords, selfie_base64: selfieBase64 })
+          : await checkIn({ ...coords, selfie_base64: selfieBase64 });
+      setSelfieModal({ visible: false, action: 'checkin', coords: null });
       const markedRecord = res.data?.attendance || null;
       if (markedRecord && typeof onAttendanceMarked === 'function') {
         onAttendanceMarked(markedRecord);
       }
       showAlert({
         type: 'success',
-        title: 'Checked In',
-        message: res.data?.message || 'Check-in recorded successfully!',
+        title: action === 'checkout' ? 'Checked Out' : 'Checked In',
+        message:
+          res.data?.message ||
+          (action === 'checkout'
+            ? 'Check-out recorded successfully!'
+            : 'Check-in recorded successfully!'),
       });
       animateFromZeroNextRef.current = true;
       loadDashboardData({ notifyRequests: true });
     } catch (err) {
+      setSelfieModal({ visible: false, action: 'checkin', coords: null });
       if (!isOfflineNetworkError(err)) {
         const errCode = err.response?.data?.errorCode;
-        const msg = err.response?.data?.message || err.userMessage || err.message || 'Unable to check in.';
+        const msg =
+          err.response?.data?.message ||
+          err.userMessage ||
+          err.message ||
+          (action === 'checkout' ? 'Unable to check out.' : 'Unable to check in.');
         const isOutside = errCode === 'OUTSIDE_OFFICE_AREA' || msg.toLowerCase().includes('outside office');
         showAlert({
           type: 'error',
-          title: isOutside ? 'Outside Office Area' : 'Check-In Failed',
+          title: isOutside
+            ? 'Outside Office Area'
+            : action === 'checkout'
+            ? 'Check-Out Failed'
+            : 'Check-In Failed',
+          message: msg,
+        });
+      }
+    } finally {
+      setSelfieSubmitting(false);
+    }
+  };
+
+  const handleCheckIn = async () => {
+    try {
+      setActionLoading(true);
+      const coords = await getRequiredCoords();
+      suppressNextBackgroundLock();
+      setSelfieModal({ visible: true, action: 'checkin', coords });
+    } catch (err) {
+      if (!isOfflineNetworkError(err)) {
+        const msg = err.userMessage || err.message || 'Unable to check in.';
+        showAlert({
+          type: 'error',
+          title: 'Check-In Failed',
           message: msg,
         });
       }
@@ -309,26 +353,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         try {
           setActionLoading(true);
           const coords = await getRequiredCoords();
-          const res = await checkOut(coords);
-          const markedRecord = res.data?.attendance || null;
-          if (markedRecord && typeof onAttendanceMarked === 'function') {
-            onAttendanceMarked(markedRecord);
-          }
-          showAlert({
-            type: 'success',
-            title: 'Checked Out',
-            message: res.data?.message || 'Check-out recorded successfully!',
-          });
-          animateFromZeroNextRef.current = true;
-          loadDashboardData({ notifyRequests: true });
+          suppressNextBackgroundLock();
+          setSelfieModal({ visible: true, action: 'checkout', coords });
         } catch (err) {
           if (!isOfflineNetworkError(err)) {
-            const errCode = err.response?.data?.errorCode;
-            const msg = err.response?.data?.message || err.userMessage || err.message || 'Unable to check out.';
-            const isOutside = errCode === 'OUTSIDE_OFFICE_AREA' || msg.toLowerCase().includes('outside office');
+            const msg = err.userMessage || err.message || 'Unable to check out.';
             showAlert({
               type: 'error',
-              title: isOutside ? 'Outside Office Area' : 'Check-Out Failed',
+              title: 'Check-Out Failed',
               message: msg,
             });
           }
@@ -905,6 +937,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           })
         )}
       </Card>
+
+      <SelfieCameraModal
+        visible={selfieModal.visible}
+        actionLabel={selfieModal.action === 'checkout' ? 'Check Out' : 'Check In'}
+        submitting={selfieSubmitting}
+        onCapture={handleSelfieCaptured}
+        onClose={() => !selfieSubmitting && setSelfieModal({ visible: false, action: 'checkin', coords: null })}
+      />
     </ScrollView>
   );
 }

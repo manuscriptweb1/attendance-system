@@ -103,10 +103,9 @@ function RootNavigation() {
           const check = await Updates.checkForUpdateAsync();
           if (check.isAvailable) {
             await Updates.fetchUpdateAsync();
-            await Updates.reloadAsync();
           }
         } catch {
-          // Non-blocking OTA check
+          // Non-blocking OTA check; fetched update applies cleanly on next launch
         }
       })();
     }

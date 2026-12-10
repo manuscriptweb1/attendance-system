@@ -396,12 +396,25 @@ export default function EmployeeProfileEditShare() {
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
                     {f.label} <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    value={formData[f.key] || ''}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500"
-                  />
+                  {f.key === 'blood_group' ? (
+                    <select
+                      value={formData[f.key] || ''}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">Select Blood Group</option>
+                      {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                        <option key={bg} value={bg}>{bg}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={formData[f.key] || ''}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  )}
                 </div>
               ))}
             </div>

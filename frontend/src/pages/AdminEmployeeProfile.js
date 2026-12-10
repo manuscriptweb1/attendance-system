@@ -424,7 +424,7 @@ const AdminEmployeeProfile = () => {
                             return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
                           })()}
                           alt={employee.name || 'Employee'}
-                          className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
+                          className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                             if (e.currentTarget.nextSibling) {
@@ -437,16 +437,10 @@ const AdminEmployeeProfile = () => {
                         style={{
                           display: (employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? 'none' : 'flex'
                         }}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#3B82F6] to-purple-600 items-center justify-center text-white text-xl sm:text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10"
+                        className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl bg-gradient-to-br from-[#3B82F6] to-purple-600 items-center justify-center text-white text-xl sm:text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10"
                       >
                         {employee.name ? employee.name.charAt(0).toUpperCase() : 'E'}
                       </div>
-                      <span
-                        className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-admin-surface ${
-                          isResigned ? 'bg-amber-400' : 'bg-emerald-400'
-                        }`}
-                        title={isResigned ? 'Resigned' : 'Active'}
-                      />
                     </div>
 
                     {/* Name, Code, Designation */}

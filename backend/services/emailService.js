@@ -228,11 +228,38 @@ async function testEmailConfig() {
   }
 }
 
+async function notifyHrAccounts({ subject, message }) {
+  try {
+    const pool = require('../config/database');
+    let res = await pool.query(
+      "SELECT email FROM admins WHERE LOWER(COALESCE(role, '')) = 'hr' AND LOWER(COALESCE(status, 'active')) = 'active' AND email IS NOT NULL AND email <> ''"
+    );
+    if (res.rows.length === 0) {
+      res = await pool.query(
+        "SELECT email FROM admins WHERE LOWER(COALESCE(status, 'active')) = 'active' AND email IS NOT NULL AND email <> '' LIMIT 3"
+      );
+    }
+    const emails = [...new Set(res.rows.map((r) => String(r.email).trim()).filter(Boolean))];
+    if (emails.length === 0) return;
+    const html = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;padding:16px;border:1px solid #e2e8f0;border-radius:10px;color:#1e293b;">
+        <h3 style="margin:0 0 8px;font-size:15px;color:#0f172a;">${subject}</h3>
+        <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#475569;">${message}</p>
+        <p style="margin:0;font-size:11px;color:#94a3b8;">Please log in to the HR Portal → Employee Requests to review.</p>
+      </div>
+    `;
+    await Promise.allSettled(emails.map((to) => sendEmail(to, subject, html, message)));
+  } catch (err) {
+    console.warn('notifyHrAccounts warning:', err.message);
+  }
+}
+
 module.exports = {
   sendEmail,
   verifyEmailConnection,
   sendOTPEmail,
   testEmailConfig,
   isSmtpAuthOrConfigError,
-  formatSmtpErrorMessage
+  formatSmtpErrorMessage,
+  notifyHrAccounts
 };

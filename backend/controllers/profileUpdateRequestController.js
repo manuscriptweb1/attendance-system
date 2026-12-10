@@ -808,6 +808,12 @@ const submitPublicProfileEdit = async (req, res) => {
       notes: 'Employee verified OTP and submitted updated profile details for HR review.'
     });
 
+    const { notifyHrAccounts } = require('../services/emailService');
+    void notifyHrAccounts({
+      subject: `Profile Update Submitted: ${row.employee_name || row.employee_id}`,
+      message: `${row.employee_name || 'An employee'} (${row.employee_id}) submitted their updated profile (${row.request_number}) for HR review.`
+    });
+
     return res.json({
       success: true,
       message: 'Your updated profile has been submitted to HR for review.'

@@ -267,6 +267,12 @@ const submitPublicOnboardingForm = async (req, res) => {
       ]
     );
 
+    const { notifyHrAccounts } = require('../services/emailService');
+    void notifyHrAccounts({
+      subject: `New Onboarding Submitted: ${b.name || app.personal_email}`,
+      message: `${b.name || app.personal_email} (${app.application_id || app.id}) submitted their onboarding form for HR review and activation.`
+    });
+
     return res.json({
       success: true,
       message: 'Onboarding details submitted! HR/Admin will review and activate your account.'

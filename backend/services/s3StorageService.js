@@ -374,6 +374,37 @@ async function cleanupOldAttendanceSelfies(days = 7) {
   }
 }
 
+async function uploadTempDraftFile({
+  folderId,
+  docName = 'file',
+  buffer,
+  contentType = 'application/octet-stream'
+}) {
+  const safeFolder = sanitizeEmpFolder(folderId);
+  const safeDoc = String(docName || 'file').replace(/[^a-zA-Z0-9_-]/g, '');
+  const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('png') ? 'png' : 'jpg';
+  const finalName = `${safeDoc}_${Date.now()}.${ext}`;
+  const storageKey = `temp-drafts/${safeFolder}/${finalName}`;
+
+  if (isSupabaseStorageConfigured()) {
+    await putSupabaseObject({ key: storageKey, buffer, contentType });
+    return {
+      storage: 'supabase',
+      key: storageKey,
+      url: `/api/public/storage/file?key=${encodeURIComponent(storageKey)}`
+    };
+  }
+
+  const localDir = path.join(__dirname, '..', 'uploads', 'temp-drafts', safeFolder);
+  if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+  fs.writeFileSync(path.join(localDir, finalName), buffer);
+  return {
+    storage: 'local',
+    key: storageKey,
+    url: `/uploads/temp-drafts/${safeFolder}/${finalName}`
+  };
+}
+
 module.exports = {
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
@@ -387,5 +418,6 @@ module.exports = {
   deleteOnboardingFolder,
   fetchSupabaseObject,
   uploadAttendanceSelfie,
-  cleanupOldAttendanceSelfies
+  cleanupOldAttendanceSelfies,
+  uploadTempDraftFile
 };

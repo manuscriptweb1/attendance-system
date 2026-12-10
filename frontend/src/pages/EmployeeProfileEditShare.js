@@ -45,6 +45,8 @@ export default function EmployeeProfileEditShare() {
   const [error, setError] = useState('');
   const [otp, setOtp] = useState('');
   const [verified, setVerified] = useState(false);
+  const [sessionToken, setSessionToken] = useState(() => sessionStorage.getItem(`form_session_${token}`) || '');
+  const [savingDraft, setSavingDraft] = useState(false);
   const [formData, setFormData] = useState({});
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -193,8 +195,17 @@ export default function EmployeeProfileEditShare() {
       setError('');
       const res = await api.post(`/profile-update-requests/public/${token}/verify-otp`, { otp });
       if (res.data?.success) {
+        if (res.data.session_token) {
+          sessionStorage.setItem(`form_session_${token}`, res.data.session_token);
+          setSessionToken(res.data.session_token);
+        }
         setVerified(true);
-        setFormData({ ...(res.data.profile || {}), ...(res.data.requested_changes || {}) });
+        setStatusMsg('OTP verified. Please complete your profile details.');
+        setFormData({
+          ...(res.data.profile || {}),
+          ...(res.data.requested_changes || {}),
+          ...(res.data.draft_data || {}),
+        });
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid OTP.');
@@ -216,23 +227,102 @@ export default function EmployeeProfileEditShare() {
     }
   };
 
+  const checkSession = async () => {
+    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
+    if (!activeTok) {
+      setVerified(false);
+      setError('Session is not valid. Please verify OTP.');
+      return false;
+    }
+    try {
+      await api.post(`/profile-update-requests/public/${token}/validate-session`, {}, {
+        headers: { 'x-form-session': activeTok }
+      });
+      return true;
+    } catch (err) {
+      const code = err.response?.data?.errorCode;
+      if (code === 'SESSION_OTHER_DEVICE') {
+        setError('Session failed: this form was opened on another device.');
+      } else {
+        sessionStorage.removeItem(`form_session_${token}`);
+        setSessionToken('');
+        setVerified(false);
+        setError(err.response?.data?.message || 'Session is not valid.');
+      }
+      return false;
+    }
+  };
+
+  const handleSaveDraft = async (silent = false) => {
+    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
+    if (!activeTok) return;
+    try {
+      if (!silent) setSavingDraft(true);
+      const res = await api.post(
+        `/profile-update-requests/public/${token}/save-draft`,
+        { draft_data: formData },
+        { headers: { 'x-form-session': activeTok } }
+      );
+      if (res.data?.success && res.data.draft_data) {
+        setFormData((prev) => ({ ...prev, ...res.data.draft_data }));
+        if (!silent) setStatusMsg('Draft saved! Your details and uploaded files are safely stored.');
+      }
+    } catch (err) {
+      const code = err.response?.data?.errorCode;
+      if (code === 'SESSION_OTHER_DEVICE') {
+        setError('Session failed: this form was opened on another device.');
+      } else if (err.response?.status === 401) {
+        sessionStorage.removeItem(`form_session_${token}`);
+        setSessionToken('');
+        setVerified(false);
+        setError('Session is not valid.');
+      } else if (!silent) {
+        setError(err.response?.data?.message || 'Failed to save draft.');
+      }
+    } finally {
+      if (!silent) setSavingDraft(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!verified || submitted || !sessionToken) return;
+    const timer = setInterval(() => {
+      void handleSaveDraft(true);
+    }, 30000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verified, submitted, sessionToken, formData]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const ok = await checkSession();
+    if (!ok) return;
+    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
     try {
       setBusy(true);
       setError('');
-      const res = await api.post(`/profile-update-requests/public/${token}/submit`, {
-        submitted_data: formData
-      });
+      const res = await api.post(
+        `/profile-update-requests/public/${token}/submit`,
+        { submitted_data: formData },
+        { headers: { 'x-form-session': activeTok } }
+      );
       if (res.data?.success) {
+        sessionStorage.removeItem(`form_session_${token}`);
         setSubmitted(true);
         setStatusMsg(res.data.message);
       }
     } catch (err) {
-      if (err.response?.status === 403) {
+      const code = err.response?.data?.errorCode;
+      if (code === 'SESSION_OTHER_DEVICE') {
+        setError('Session failed: this form was opened on another device.');
+      } else if (err.response?.status === 401) {
+        sessionStorage.removeItem(`form_session_${token}`);
+        setSessionToken('');
         setVerified(false);
+        setError(err.response?.data?.message || 'Session is not valid.');
+      } else {
+        setError(err.response?.data?.message || 'Failed to submit profile.');
       }
-      setError(err.response?.data?.message || 'Failed to submit profile.');
     } finally {
       setBusy(false);
     }
@@ -290,8 +380,11 @@ export default function EmployeeProfileEditShare() {
     return true;
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
+    const ok = await checkSession();
+    if (!ok) return;
     if (validateStep(step)) {
+      void handleSaveDraft(true);
       setStep((s) => Math.min(4, s + 1));
     }
   };
@@ -342,9 +435,8 @@ export default function EmployeeProfileEditShare() {
           </div>
         ) : !verified && info ? (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <p className="text-sm text-slate-600 flex items-center gap-2">
-              <FiMail className="text-blue-600" />
-              Enter the 6-digit OTP sent to <strong>{info.masked_email}</strong>
+            <p className="text-sm text-slate-600">
+              Enter the 6-digit OTP sent to <span className="font-semibold text-slate-900">{info.masked_email}</span>
             </p>
             <input
               type="text"
@@ -423,7 +515,7 @@ export default function EmployeeProfileEditShare() {
                       <button
                         type="button"
                         onClick={() => clearFileField('profile_photo')}
-                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
                       >
                         Clear
                       </button>
@@ -489,7 +581,7 @@ export default function EmployeeProfileEditShare() {
                       <button
                         type="button"
                         onClick={() => clearFileField('bank_passbook_file')}
-                        className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                        className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 shrink-0"
                       >
                         Clear
                       </button>
@@ -527,7 +619,7 @@ export default function EmployeeProfileEditShare() {
                         <button
                           type="button"
                           onClick={() => clearFileField('pan_card_file')}
-                          className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                          className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 shrink-0"
                         >
                           Clear
                         </button>
@@ -572,7 +664,7 @@ export default function EmployeeProfileEditShare() {
                       <button
                         type="button"
                         onClick={() => clearFileField('aadhar_card_file')}
-                        className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100 shrink-0"
+                        className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 shrink-0"
                       >
                         Clear
                       </button>
@@ -585,15 +677,25 @@ export default function EmployeeProfileEditShare() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 flex-wrap pt-3">
-              <button
-                type="button"
-                disabled={step === 1}
-                onClick={() => setStep((s) => Math.max(1, s - 1))}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
-              >
-                <FiArrowLeft size={14} /> Previous
-              </button>
+            <div className="flex items-center justify-between gap-2.5 flex-wrap pt-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={step === 1}
+                  onClick={() => setStep((s) => Math.max(1, s - 1))}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <FiArrowLeft size={14} /> Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDraft || busy}
+                  onClick={() => handleSaveDraft(false)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
+                >
+                  {savingDraft ? 'Saving...' : 'Save Draft'}
+                </button>
+              </div>
               {step < 4 ? (
                 <button
                   type="button"

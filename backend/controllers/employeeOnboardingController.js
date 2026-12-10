@@ -115,7 +115,6 @@ const sendOnboardingInvite = async (req, res) => {
           <p style="text-align: center; margin: 24px 0;">
             <a href="${onboardingUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Fill Onboarding Form</a>
           </p>
-          <p style="font-size: 12px; color: #64748b;">Or copy this link: ${onboardingUrl}</p>
         </div>
       `
     });

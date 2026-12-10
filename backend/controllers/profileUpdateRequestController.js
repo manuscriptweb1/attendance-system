@@ -127,7 +127,6 @@ async function sendShareOtpEmail({ toEmail, employeeName, otp, shareUrl, request
           <p style="text-align: center; margin: 24px 0;">
             <a href="${shareUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Open Profile Update Form</a>
           </p>
-          <p style="font-size: 12px; color: #64748b;">Or copy this link: ${shareUrl}</p>
         </div>
       `
     });
@@ -714,7 +713,11 @@ const verifyPublicShareOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid OTP.' });
     }
 
-    await pool.query(`UPDATE profile_update_requests SET share_verified = TRUE WHERE id = $1`, [row.id]);
+    const sessionToken = crypto.randomBytes(24).toString('hex');
+    await pool.query(
+      `UPDATE profile_update_requests SET share_verified = TRUE, active_session_token = $1 WHERE id = $2`,
+      [sessionToken, row.id]
+    );
 
     const profileData = {};
     ALLOWED_EMPLOYEE_UPDATE_FIELDS.forEach((f) => {
@@ -726,8 +729,10 @@ const verifyPublicShareOtp = async (req, res) => {
     return res.json({
       success: true,
       message: 'OTP verified.',
+      session_token: sessionToken,
       profile: profileData,
-      requested_changes: row.requested_changes || {}
+      requested_changes: row.requested_changes || {},
+      draft_data: row.draft_data || null
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to verify OTP.' });
@@ -749,8 +754,15 @@ const submitPublicProfileEdit = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid link.' });
     }
     const row = r.rows[0];
-    if (!row.share_verified) {
-      return res.status(403).json({ success: false, message: 'OTP verification required before submitting.' });
+    const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
+    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+      return res.status(410).json({ success: false, message: `This link is no longer valid (request was ${row.status.toLowerCase()}).` });
+    }
+    if (!row.share_verified || !row.active_session_token) {
+      return res.status(401).json({ success: false, errorCode: 'SESSION_INVALID', message: 'Session is not valid. Please verify OTP.' });
+    }
+    if (clientSession !== row.active_session_token) {
+      return res.status(409).json({ success: false, errorCode: 'SESSION_OTHER_DEVICE', message: 'Session failed: this form was opened on another device.' });
     }
 
     const sanitized = {};
@@ -789,6 +801,9 @@ const submitPublicProfileEdit = async (req, res) => {
             if (doc.srcKey === 'profile_photo') sanitized.profile_photo = uploaded.url;
           }
         }
+      } else if (typeof val === 'string' && (val.startsWith('/api/') || val.startsWith('http'))) {
+        sanitized[doc.destKey] = val;
+        if (doc.srcKey === 'profile_photo') sanitized.profile_photo = val;
       }
     }
 
@@ -796,6 +811,8 @@ const submitPublicProfileEdit = async (req, res) => {
       `UPDATE profile_update_requests
        SET submitted_data = $1::jsonb,
            previous_values = $2::jsonb,
+           draft_data = NULL,
+           active_session_token = NULL,
            status = 'Submitted',
            submitted_at = NOW(),
            updated_at = NOW()
@@ -832,6 +849,93 @@ const submitPublicProfileEdit = async (req, res) => {
   }
 };
 
+const validatePublicShareSession = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
+    const r = await pool.query(
+      `SELECT id, status, share_verified, active_session_token FROM profile_update_requests WHERE share_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (r.rows.length === 0) {
+      return res.status(404).json({ success: false, errorCode: 'SESSION_INVALID', message: 'Session is not valid.' });
+    }
+    const row = r.rows[0];
+    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+      return res.status(410).json({ success: false, errorCode: 'LINK_REVOKED', message: `This link is no longer valid.` });
+    }
+    if (!row.share_verified || !row.active_session_token || !clientSession) {
+      return res.status(401).json({ success: false, errorCode: 'SESSION_INVALID', message: 'Session is not valid.' });
+    }
+    if (clientSession !== row.active_session_token) {
+      return res.status(409).json({ success: false, errorCode: 'SESSION_OTHER_DEVICE', message: 'Session failed: this form was opened on another device.' });
+    }
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, message: 'Failed to validate session.' });
+  }
+};
+
+const savePublicProfileDraft = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { draft_data } = req.body || {};
+    const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
+    const r = await pool.query(
+      `SELECT id, request_number, employee_id, status, share_verified, active_session_token FROM profile_update_requests WHERE share_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (r.rows.length === 0) {
+      return res.status(404).json({ success: false, errorCode: 'SESSION_INVALID', message: 'Session is not valid.' });
+    }
+    const row = r.rows[0];
+    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+      return res.status(410).json({ success: false, errorCode: 'LINK_REVOKED', message: 'This link is no longer valid.' });
+    }
+    if (!row.share_verified || !row.active_session_token || !clientSession) {
+      return res.status(401).json({ success: false, errorCode: 'SESSION_INVALID', message: 'Session is not valid.' });
+    }
+    if (clientSession !== row.active_session_token) {
+      return res.status(409).json({ success: false, errorCode: 'SESSION_OTHER_DEVICE', message: 'Session failed: this form was opened on another device.' });
+    }
+
+    const { uploadTempDraftFile } = require('../services/s3StorageService');
+    const cleanDraft = { ...(draft_data || {}) };
+    const docFields = [
+      { key: 'profile_photo', docName: 'profile_photo' },
+      { key: 'pan_card_file', docName: 'pan_card' },
+      { key: 'aadhar_card_file', docName: 'aadhar_card' },
+      { key: 'bank_passbook_file', docName: 'bank_passbook' },
+    ];
+    for (const df of docFields) {
+      const val = cleanDraft[df.key];
+      if (typeof val === 'string' && val.startsWith('data:')) {
+        const match = val.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          const uploaded = await uploadTempDraftFile({
+            folderId: row.request_number || `req-${row.id}`,
+            docName: df.docName,
+            buffer: Buffer.from(match[2], 'base64'),
+            contentType: match[1]
+          });
+          if (uploaded?.url) cleanDraft[df.key] = uploaded.url;
+        }
+      }
+    }
+    delete cleanDraft.aadhar_front;
+    delete cleanDraft.aadhar_back;
+
+    await pool.query(
+      `UPDATE profile_update_requests SET draft_data = $1::jsonb, updated_at = NOW() WHERE id = $2`,
+      [JSON.stringify(cleanDraft), row.id]
+    );
+    return res.json({ success: true, message: 'Draft saved.', draft_data: cleanDraft });
+  } catch (err) {
+    console.error('savePublicProfileDraft error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to save draft.' });
+  }
+};
+
 module.exports = {
   createUpdateRequest,
   getMyUpdateRequests,
@@ -845,5 +949,7 @@ module.exports = {
   getPublicShareInfo,
   resendPublicShareOtp,
   verifyPublicShareOtp,
-  submitPublicProfileEdit
+  submitPublicProfileEdit,
+  validatePublicShareSession,
+  savePublicProfileDraft
 };

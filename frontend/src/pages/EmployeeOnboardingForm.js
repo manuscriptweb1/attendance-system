@@ -307,7 +307,7 @@ export default function EmployeeOnboardingForm() {
                         const inp = e.currentTarget.previousSibling;
                         if (inp) inp.value = '';
                       }}
-                      className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100"
+                      className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200"
                     >
                       Clear
                     </button>
@@ -353,7 +353,7 @@ export default function EmployeeOnboardingForm() {
                         const inp = e.currentTarget.previousSibling;
                         if (inp) inp.value = '';
                       }}
-                      className="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-semibold hover:bg-rose-100"
+                      className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200"
                     >
                       Clear
                     </button>

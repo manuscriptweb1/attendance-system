@@ -11,7 +11,7 @@ import { getAllAttendance, resetAttendance, deleteAttendance, clearDataByDate } 
 import { formatTime, formatDate, formatWorkingHours, formatTimeWithSeconds } from '../utils/formatTime';
 import { getErrorMessage } from '../utils/errorHandler';
 import { validateDateString } from '../utils/dateValidation';
-import { FiFilter, FiRefreshCw, FiTrash2, FiRotateCcw, FiCalendar, FiCheckCircle, FiClock, FiHome, FiTrendingUp, FiX } from 'react-icons/fi';
+import { FiFilter, FiRefreshCw, FiTrash2, FiRotateCcw, FiCalendar, FiCheckCircle, FiClock, FiHome, FiTrendingUp, FiX, FiCamera } from 'react-icons/fi';
 import { sortEmployeeRows } from '../utils/sorting';
 
 const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; };
@@ -27,6 +27,14 @@ const AdminAttendance = () => {
   const [alertDialog,   setAlertDialog]   = useState({ isOpen:false, title:'', message:'', type:'success' });
 
   const [clearDialog, setClearDialog] = useState({ isOpen: false });
+  const [selfieModal, setSelfieModal] = useState(null);
+
+  const resolveSelfieUrl = (raw) => {
+    if (!raw) return null;
+    if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
+    const base = (process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '');
+    return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
+  };
 
   const fetchAttendance = async () => {
     try { 
@@ -322,6 +330,7 @@ const AdminAttendance = () => {
                         </td>
                         <td className="actions-column px-3 py-2.5 whitespace-nowrap">
                           <div className="action-buttons opacity-50 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => setSelfieModal(r)} title="View Check-In / Check-Out Selfies" className="action-icon-btn text-indigo-400 bg-admin-elevated border border-admin-border hover:bg-indigo-500/10 hover:border-indigo-500/20 transition-all shadow-sm"><FiCamera size={16} /></button>
                             {hasPermission('attendance', 'can_edit') && r.login_time && (
                               <button onClick={() => handleResetAttendance(r, 'check-in')} title="Reset Check-In" className="action-icon-btn text-amber-500 bg-admin-elevated border border-admin-border hover:bg-amber-500/10 hover:border-amber-500/20 transition-all shadow-sm"><FiRotateCcw size={16} /></button>
                             )}
@@ -367,6 +376,67 @@ const AdminAttendance = () => {
         title="Clear Attendance Logs"
         description="This will permanently delete attendance records between the selected dates. This action cannot be undone."
       />
+
+      {selfieModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-admin-border pb-3">
+              <div>
+                <h3 className="text-base font-bold text-admin-text flex items-center gap-2">
+                  <FiCamera className="text-indigo-400" />
+                  Attendance Selfies — {selfieModal.employee_name} ({selfieModal.employee_id})
+                </h3>
+                <p className="text-xs text-admin-secondary mt-0.5">{formatDate(selfieModal.attendance_date)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelfieModal(null)}
+                className="p-1.5 rounded-lg text-admin-secondary hover:text-admin-text hover:bg-admin-bg"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+
+            {selfieModal.is_manual_entry || selfieModal.validation_method === 'manual' ? (
+              <div className="py-10 text-center rounded-xl bg-admin-bg border border-admin-border">
+                <p className="text-sm font-semibold text-admin-secondary">Attendance marked manually</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Check-In Selfie</p>
+                  {resolveSelfieUrl(selfieModal.checkin_selfie_url) ? (
+                    <img
+                      src={resolveSelfieUrl(selfieModal.checkin_selfie_url)}
+                      alt="Check-In Selfie"
+                      className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                    />
+                  ) : (
+                    <div className="h-64 rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
+                      Not taken
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-blue-400">Check-Out Selfie</p>
+                  {resolveSelfieUrl(selfieModal.checkout_selfie_url) ? (
+                    <img
+                      src={resolveSelfieUrl(selfieModal.checkout_selfie_url)}
+                      alt="Check-Out Selfie"
+                      className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                    />
+                  ) : (
+                    <div className="h-64 rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
+                      Not taken
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

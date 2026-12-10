@@ -15,7 +15,9 @@ const {
   getPublicShareInfo,
   resendPublicShareOtp,
   verifyPublicShareOtp,
-  submitPublicProfileEdit
+  submitPublicProfileEdit,
+  validatePublicShareSession,
+  savePublicProfileDraft
 } = require('../controllers/profileUpdateRequestController');
 
 const upload = multer({
@@ -31,6 +33,8 @@ const upload = multer({
 router.get('/public/:token', getPublicShareInfo);
 router.post('/public/:token/send-otp', resendPublicShareOtp);
 router.post('/public/:token/verify-otp', verifyPublicShareOtp);
+router.post('/public/:token/validate-session', validatePublicShareSession);
+router.post('/public/:token/save-draft', savePublicProfileDraft);
 router.post('/public/:token/submit', submitPublicProfileEdit);
 
 // Authenticated routes

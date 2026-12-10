@@ -8,7 +8,7 @@ import AlertDialog from '../components/AlertDialog';
 import StatusBadge from '../components/ui/StatusBadge';
 import { Spinner } from '../components/Loader';
 import api, { getAllEmployees, getResignedEmployees, updateResignedEmployee, deleteResignedEmployee, restoreResignedEmployee, getAllDepartments, addEmployee, updateEmployee, deleteEmployee, enableWFH, disableWFH, toggleEarlyCheckout, clearDataByDate } from '../services/api';
-import { FiPlus, FiEdit, FiTrash2, FiSearch, FiHome, FiClock, FiEye, FiEyeOff, FiX, FiUsers, FiUserX, FiRotateCcw, FiCalendar, FiDownload, FiFileText, FiSend, FiCopy } from 'react-icons/fi';
+import { FiPlus, FiEdit, FiTrash2, FiSearch, FiHome, FiClock, FiEye, FiEyeOff, FiX, FiUsers, FiUserX, FiRotateCcw, FiCalendar, FiDownload, FiFileText, FiSend, FiCopy, FiShare2 } from 'react-icons/fi';
 import { sortEmployeeRows } from '../utils/sorting';
 import { toDateInputValue, formatDate } from '../utils/dateUtils';
 import ClearDataModal from '../components/ClearDataModal';
@@ -53,6 +53,32 @@ const AdminEmployees = () => {
   const [employees,    setEmployees]    = useState([]);
   const [resignedEmployees, setResignedEmployees] = useState([]);
   const [departments,  setDepartments]  = useState([]);
+  const [sharingCompletionId, setSharingCompletionId] = useState(null);
+
+  const handleSendProfileCompletion = async (emp) => {
+    if (!emp?.employee_id) return;
+    try {
+      setSharingCompletionId(emp.employee_id);
+      const res = await api.post(`/employees/${encodeURIComponent(emp.employee_id)}/send-profile-completion`);
+      if (res.data?.success) {
+        setAlertDialog({
+          isOpen: true,
+          title: 'Profile Completion Link Sent',
+          message: res.data.message || `OTP-protected profile completion link sent to ${emp.email || 'employee office email'}.`,
+          type: 'success'
+        });
+      }
+    } catch (err) {
+      setAlertDialog({
+        isOpen: true,
+        title: 'Failed to Send Link',
+        message: err.response?.data?.message || 'Could not send profile completion link.',
+        type: 'danger'
+      });
+    } finally {
+      setSharingCompletionId(null);
+    }
+  };
   const [loading,      setLoading]      = useState(true);
   const [showModal,    setShowModal]    = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -632,6 +658,16 @@ const AdminEmployees = () => {
                             {hasPermission('employees', 'can_edit') && (
                               <button onClick={() => handleEdit(emp)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#60A5FA] hover:bg-blue-500/10 transition-colors" title="Edit"><FiEdit size={14} /></button>
                             )}
+                            {emp.is_profile_incomplete && (
+                              <button
+                                onClick={() => handleSendProfileCompletion(emp)}
+                                disabled={sharingCompletionId === emp.employee_id}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-colors disabled:opacity-50"
+                                title="Send OTP-protected Profile Completion Link to Employee's Office Email"
+                              >
+                                <FiShare2 size={14} className={sharingCompletionId === emp.employee_id ? 'animate-pulse' : ''} />
+                              </button>
+                            )}
                             <button 
                               onClick={() => { setFormModalEmployee(emp); setShowFormModal(true); }} 
                               className="w-8 h-8 rounded-lg flex items-center justify-center text-purple-400 hover:bg-purple-500/10 transition-colors" 
@@ -713,6 +749,16 @@ const AdminEmployees = () => {
                             {hasPermission('employees', 'can_edit') && (
                               <button onClick={() => handleOpenEditResignedDate(emp)} className="w-8 h-8 rounded-lg flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-colors" title="Edit Resigned Date">
                                 <FiCalendar size={14} />
+                              </button>
+                            )}
+                            {emp.is_profile_incomplete && (
+                              <button
+                                onClick={() => handleSendProfileCompletion(emp)}
+                                disabled={sharingCompletionId === emp.employee_id}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-colors disabled:opacity-50"
+                                title="Send OTP-protected Profile Completion Link to Employee's Office Email"
+                              >
+                                <FiShare2 size={14} className={sharingCompletionId === emp.employee_id ? 'animate-pulse' : ''} />
                               </button>
                             )}
                             <button 

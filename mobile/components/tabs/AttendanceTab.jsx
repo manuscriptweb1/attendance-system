@@ -39,8 +39,16 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
       const now = new Date();
       const curM = now.getMonth() + 1;
       const curY = now.getFullYear();
+      setLoading(true);
       setSelectedMonth(curM);
       setSelectedYear(curY);
+      const t = setTimeout(() => {
+        if (loadedPeriodKeyRef.current === `attendance_${curY}_${curM}`) {
+          setLoading(false);
+        }
+      }, 350);
+      wasActiveRef.current = isActive;
+      return () => clearTimeout(t);
     }
     wasActiveRef.current = isActive;
   }, [isActive]);
@@ -110,7 +118,9 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
         loadedPeriodKeyRef.current = targetKey;
         setLoadedPeriodKey(targetKey);
         setLoadError(false);
-        setLoading(false);
+        setTimeout(() => {
+          if (active) setLoading(false);
+        }, 350);
         fetchAttendance({
           silent: true,
           targetYear,

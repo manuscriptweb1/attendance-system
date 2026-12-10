@@ -754,6 +754,36 @@ const submitPublicProfileEdit = async (req, res) => {
       }
     });
 
+    // Upload any base64 documents/photos to Supabase bucket under employees/<employee_id>/
+    const docUploads = [
+      { srcKey: 'profile_photo', destKey: 'photo_url', docName: 'profile_photo' },
+      { srcKey: 'pan_card_file', destKey: 'pan_card_url', docName: 'pan_card' },
+      { srcKey: 'aadhar_card_file', destKey: 'aadhar_card_url', docName: 'aadhar_card' },
+      { srcKey: 'bank_passbook_file', destKey: 'bank_passbook_url', docName: 'bank_passbook' },
+    ];
+    for (const doc of docUploads) {
+      const val = submitted_data?.[doc.srcKey];
+      if (typeof val === 'string' && val.startsWith('data:')) {
+        const match = val.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          const contentType = match[1];
+          const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('png') ? 'png' : 'jpg';
+          const buffer = Buffer.from(match[2], 'base64');
+          const uploaded = await uploadEmployeeFile({
+            employeeId: row.employee_id,
+            subFolder: doc.docName,
+            filename: `${doc.docName}.${ext}`,
+            buffer,
+            contentType,
+          });
+          if (uploaded?.url) {
+            sanitized[doc.destKey] = uploaded.url;
+            if (doc.srcKey === 'profile_photo') sanitized.profile_photo = uploaded.url;
+          }
+        }
+      }
+    }
+
     await pool.query(
       `UPDATE profile_update_requests
        SET submitted_data = $1::jsonb,

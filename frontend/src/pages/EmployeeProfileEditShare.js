@@ -85,11 +85,41 @@ export default function EmployeeProfileEditShare() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setFormData((prev) => ({
-        ...prev,
-        [fieldKey]: reader.result,
-        [`${fieldKey}_name`]: file.name,
-      }));
+      setFormData((prev) => {
+        const next = {
+          ...prev,
+          [fieldKey]: reader.result,
+          [`${fieldKey}_name`]: file.name,
+        };
+        if ((fieldKey === 'aadhar_front' || fieldKey === 'aadhar_back') && next.aadhar_front && next.aadhar_back) {
+          const img1 = new Image();
+          const img2 = new Image();
+          img1.onload = () => {
+            img2.onload = () => {
+              const w = Math.max(img1.width, img2.width, 600);
+              const h1 = (img1.height / img1.width) * w;
+              const h2 = (img2.height / img2.width) * w;
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h1 + h2 + 20;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img1, 0, 0, w, h1);
+              ctx.drawImage(img2, 0, h1 + 20, w, h2);
+              const merged = canvas.toDataURL('image/jpeg', 0.88);
+              setFormData((p) => ({
+                ...p,
+                aadhar_card_file: merged,
+                aadhar_card_file_name: 'aadhar_front_back_merged.jpg',
+              }));
+            };
+            img2.src = next.aadhar_back;
+          };
+          img1.src = next.aadhar_front;
+        }
+        return next;
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -238,8 +268,8 @@ export default function EmployeeProfileEditShare() {
           </form>
         ) : verified ? (
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Stepper */}
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            {/* Stepper - Mobile Friendly */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-3 border-b border-slate-100">
               {STEPS.map((s) => (
                 <button
                   key={s.id}
@@ -297,26 +327,85 @@ export default function EmployeeProfileEditShare() {
               ))}
             </div>
 
-            {step === 4 && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">Identity Proof Document (PAN / Aadhaar)</label>
+            {step === 3 && (
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">Bank Passbook / Cancelled Cheque Image</label>
                 <p className="text-[11px] text-slate-500">
-                  Supported: {(uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf').toUpperCase()} • Image max {uploadLimits.imageMaxSizeMb} MB, PDF max {uploadLimits.pdfMaxSizeMb} MB
+                  Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)
                 </p>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
                     <FiUpload size={13} /> Choose File
                     <input
                       type="file"
-                      accept=".jpg,.jpeg,.png,.pdf"
+                      accept="image/jpeg,image/png,image/jpg"
                       className="hidden"
-                      onChange={(e) => handleFilePick('id_proof_file', e.target.files?.[0], false)}
+                      onChange={(e) => handleFilePick('bank_passbook_file', e.target.files?.[0], true)}
                     />
                   </label>
-                  {(formData.id_proof_file_name || formData.id_proof_file) && (
+                  {(formData.bank_passbook_file_name || formData.bank_passbook_url) && (
                     <span className="text-xs text-emerald-700 font-medium truncate">
-                      {formData.id_proof_file_name || 'Document attached'}
+                      {formData.bank_passbook_file_name || 'Bank document attached'}
                     </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {step === 4 && (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">PAN Card Document</label>
+                  <p className="text-[11px] text-slate-500">
+                    Supported: {(uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf').toUpperCase()} • Image max {uploadLimits.imageMaxSizeMb} MB, PDF max {uploadLimits.pdfMaxSizeMb} MB
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                      <FiUpload size={13} /> Choose PAN File
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.pdf"
+                        className="hidden"
+                        onChange={(e) => handleFilePick('pan_card_file', e.target.files?.[0], false)}
+                      />
+                    </label>
+                    {(formData.pan_card_file_name || formData.pan_card_url) && (
+                      <span className="text-xs text-emerald-700 font-medium truncate">
+                        {formData.pan_card_file_name || 'PAN attached'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <label className="block text-xs font-semibold text-slate-700">Aadhaar Card (Front & Back — Auto Merged)</label>
+                  <p className="text-[11px] text-slate-500">
+                    Upload Front and Back images (max {uploadLimits.imageMaxSizeMb} MB each). They will be merged automatically.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                      <FiUpload size={13} /> {formData.aadhar_front_name ? 'Front ✓' : 'Choose Front'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/jpg"
+                        className="hidden"
+                        onChange={(e) => handleFilePick('aadhar_front', e.target.files?.[0], true)}
+                      />
+                    </label>
+                    <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                      <FiUpload size={13} /> {formData.aadhar_back_name ? 'Back ✓' : 'Choose Back'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/jpg"
+                        className="hidden"
+                        onChange={(e) => handleFilePick('aadhar_back', e.target.files?.[0], true)}
+                      />
+                    </label>
+                  </div>
+                  {(formData.aadhar_card_file_name || formData.aadhar_card_url) && (
+                    <p className="text-xs text-emerald-700 font-medium">
+                      ✓ {formData.aadhar_card_file_name || 'Aadhaar Front & Back merged'}
+                    </p>
                   )}
                 </div>
               </div>

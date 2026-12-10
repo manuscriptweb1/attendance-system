@@ -51,6 +51,12 @@ export default function EmployeeProfileEditShare() {
   const [statusMsg, setStatusMsg] = useState('');
   const [step, setStep] = useState(1);
   const [uploadLimits, setUploadLimits] = useState({ imageMaxSizeMb: 1, pdfMaxSizeMb: 2, supportedFileTypes: 'jpg,jpeg,png,pdf' });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [popupError, setPopupError] = useState('');
+  const [cropSrc, setCropSrc] = useState(null);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropX, setCropX] = useState(0);
+  const [cropY, setCropY] = useState(0);
 
   useEffect(() => {
     api.get('/settings/upload-limits').then((res) => {
@@ -63,6 +69,7 @@ export default function EmployeeProfileEditShare() {
   const handleFilePick = (fieldKey, file, isImageOnly = false) => {
     if (!file) return;
     setError('');
+    setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const allowed = (uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf')
       .split(',')
@@ -70,21 +77,28 @@ export default function EmployeeProfileEditShare() {
       .filter(Boolean);
     const imageExts = ['jpg', 'jpeg', 'png', 'webp'];
     if (isImageOnly && !imageExts.includes(ext)) {
-      setError(`Unsupported profile photo format (.${ext}). Allowed: ${imageExts.join(', ').toUpperCase()}`);
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `Unsupported format (.${ext}). Allowed: ${imageExts.join(', ').toUpperCase()}` }));
       return;
     }
     if (!isImageOnly && !allowed.includes(ext)) {
-      setError(`Unsupported file type (.${ext}). Supported files: ${allowed.join(', ').toUpperCase()}`);
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `Unsupported file (.${ext}). Supported: ${allowed.join(', ').toUpperCase()}` }));
       return;
     }
     const isPdf = ext === 'pdf';
     const maxMb = isPdf ? Number(uploadLimits.pdfMaxSizeMb || 2) : Number(uploadLimits.imageMaxSizeMb || 1);
     if (file.size > maxMb * 1024 * 1024) {
-      setError(`${isPdf ? 'PDF' : 'Image'} file size exceeds the ${maxMb} MB limit (${(file.size / (1024 * 1024)).toFixed(2)} MB).`);
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: `File exceeds ${maxMb} MB limit (${(file.size / (1024 * 1024)).toFixed(2)} MB).` }));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
+      if (fieldKey === 'profile_photo') {
+        setCropZoom(1);
+        setCropX(0);
+        setCropY(0);
+        setCropSrc(reader.result);
+        return;
+      }
       setFormData((prev) => {
         const next = {
           ...prev,
@@ -189,6 +203,64 @@ export default function EmployeeProfileEditShare() {
     }
   };
 
+  const applyCroppedPhoto = () => {
+    if (!cropSrc) return;
+    const img = new Image();
+    img.onload = () => {
+      const targetW = 360;
+      const targetH = 480;
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetW, targetH);
+      const baseScale = Math.max(targetW / img.width, targetH / img.height);
+      const scale = baseScale * cropZoom;
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (targetW - drawW) / 2 + cropX * 2;
+      const dy = (targetH - drawH) / 2 + cropY * 2;
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      const cropped = canvas.toDataURL('image/jpeg', 0.9);
+      setFormData((prev) => ({
+        ...prev,
+        profile_photo: cropped,
+        profile_photo_name: 'passport_photo.jpg',
+      }));
+      setCropSrc(null);
+    };
+    img.src = cropSrc;
+  };
+
+  const validateStep = (s) => {
+    const missing = [];
+    (STEP_FIELDS[s] || []).forEach((f) => {
+      if (!String(formData[f.key] || '').trim()) missing.push(f.label);
+    });
+    if (s === 1 && !(formData.profile_photo || formData.photo_url)) {
+      missing.push('Profile Photo');
+    }
+    if (s === 3 && !(formData.bank_passbook_file || formData.bank_passbook_url)) {
+      missing.push('Bank Passbook / Cancelled Cheque Image');
+    }
+    if (s === 4) {
+      if (!(formData.pan_card_file || formData.pan_card_url)) missing.push('PAN Card Document');
+      if (!(formData.aadhar_card_file || formData.aadhar_card_url)) missing.push('Aadhaar Card (Front & Back)');
+    }
+    if (missing.length > 0) {
+      setPopupError(`Please complete all mandatory (*) fields:\n• ${missing.join('\n• ')}`);
+      return false;
+    }
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (validateStep(step)) {
+      setStep((s) => Math.min(4, s + 1));
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600">
@@ -274,7 +346,9 @@ export default function EmployeeProfileEditShare() {
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => setStep(s.id)}
+                  onClick={() => {
+                    if (s.id <= step || validateStep(step)) setStep(s.id);
+                  }}
                   className={`flex-1 py-2 px-2 rounded-xl text-xs font-semibold transition-all ${
                     step === s.id
                       ? 'bg-blue-600 text-white shadow-sm'
@@ -298,10 +372,10 @@ export default function EmployeeProfileEditShare() {
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-slate-700">Profile Photo</p>
-                  <p className="text-[11px] text-slate-500 mb-2">Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)</p>
+                  <p className="text-xs font-semibold text-slate-700">Profile Photo <span className="text-rose-500">*</span></p>
+                  <p className="text-[11px] text-slate-500 mb-2">Passport size (3:4) • Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)</p>
                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
-                    <FiUpload size={13} /> Choose Photo
+                    <FiUpload size={13} /> Choose & Crop Photo
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/jpg"
@@ -309,6 +383,9 @@ export default function EmployeeProfileEditShare() {
                       onChange={(e) => handleFilePick('profile_photo', e.target.files?.[0], true)}
                     />
                   </label>
+                  {fieldErrors.profile_photo && (
+                    <p className="text-xs text-rose-600 font-medium mt-1.5">{fieldErrors.profile_photo}</p>
+                  )}
                 </div>
               </div>
             )}
@@ -316,7 +393,9 @@ export default function EmployeeProfileEditShare() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {(STEP_FIELDS[step] || []).map((f) => (
                 <div key={f.key} className={f.key.includes('address') ? 'sm:col-span-2' : ''}>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">{f.label}</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    {f.label} <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     value={formData[f.key] || ''}
@@ -329,7 +408,7 @@ export default function EmployeeProfileEditShare() {
 
             {step === 3 && (
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">Bank Passbook / Cancelled Cheque Image</label>
+                <label className="block text-xs font-semibold text-slate-700">Bank Passbook / Cancelled Cheque Image <span className="text-rose-500">*</span></label>
                 <p className="text-[11px] text-slate-500">
                   Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)
                 </p>
@@ -349,13 +428,16 @@ export default function EmployeeProfileEditShare() {
                     </span>
                   )}
                 </div>
+                {fieldErrors.bank_passbook_file && (
+                  <p className="text-xs text-rose-600 font-medium">{fieldErrors.bank_passbook_file}</p>
+                )}
               </div>
             )}
 
             {step === 4 && (
               <div className="space-y-3">
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <label className="block text-xs font-semibold text-slate-700">PAN Card Document</label>
+                  <label className="block text-xs font-semibold text-slate-700">PAN Card Document <span className="text-rose-500">*</span></label>
                   <p className="text-[11px] text-slate-500">
                     Supported: {(uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf').toUpperCase()} • Image max {uploadLimits.imageMaxSizeMb} MB, PDF max {uploadLimits.pdfMaxSizeMb} MB
                   </p>
@@ -375,10 +457,13 @@ export default function EmployeeProfileEditShare() {
                       </span>
                     )}
                   </div>
+                  {fieldErrors.pan_card_file && (
+                    <p className="text-xs text-rose-600 font-medium">{fieldErrors.pan_card_file}</p>
+                  )}
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                  <label className="block text-xs font-semibold text-slate-700">Aadhaar Card (Front & Back — Auto Merged)</label>
+                  <label className="block text-xs font-semibold text-slate-700">Aadhaar Card (Front & Back — Auto Merged) <span className="text-rose-500">*</span></label>
                   <p className="text-[11px] text-slate-500">
                     Upload Front and Back images (max {uploadLimits.imageMaxSizeMb} MB each). They will be merged automatically.
                   </p>
@@ -407,6 +492,9 @@ export default function EmployeeProfileEditShare() {
                       ✓ {formData.aadhar_card_file_name || 'Aadhaar Front & Back merged'}
                     </p>
                   )}
+                  {(fieldErrors.aadhar_front || fieldErrors.aadhar_back) && (
+                    <p className="text-xs text-rose-600 font-medium">{fieldErrors.aadhar_front || fieldErrors.aadhar_back}</p>
+                  )}
                 </div>
               </div>
             )}
@@ -423,7 +511,7 @@ export default function EmployeeProfileEditShare() {
               {step < 4 ? (
                 <button
                   type="button"
-                  onClick={() => setStep((s) => Math.min(4, s + 1))}
+                  onClick={handleNextStep}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
                 >
                   Next <FiArrowRight size={14} />
@@ -432,6 +520,9 @@ export default function EmployeeProfileEditShare() {
                 <button
                   type="submit"
                   disabled={busy}
+                  onClick={(e) => {
+                    if (!validateStep(4)) e.preventDefault();
+                  }}
                   className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
                   Submit Updated Profile to HR
@@ -441,6 +532,75 @@ export default function EmployeeProfileEditShare() {
           </form>
         ) : null}
       </div>
+
+      {/* Responsive Validation Pop-up Modal (Web & Mobile) */}
+      {popupError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 p-5 space-y-3">
+            <h3 className="text-base font-bold text-rose-600">Required Details Missing</h3>
+            <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed">{popupError}</p>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setPopupError('')}
+                className="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Passport-Size Photo Crop / Fit Modal */}
+      {cropSrc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Fit Passport-Size Photo</h3>
+            <div className="mx-auto w-36 h-48 rounded-xl overflow-hidden border-2 border-blue-500 bg-slate-100 relative flex items-center justify-center">
+              <img
+                src={cropSrc}
+                alt="Crop preview"
+                style={{
+                  transform: `translate(${cropX}px, ${cropY}px) scale(${cropZoom})`,
+                  transformOrigin: 'center center',
+                }}
+                className="max-w-none w-full h-full object-cover select-none"
+              />
+            </div>
+            <div className="space-y-2 text-xs text-slate-600">
+              <label className="block">
+                Zoom ({cropZoom.toFixed(1)}x)
+                <input type="range" min="1" max="2.5" step="0.1" value={cropZoom} onChange={(e) => setCropZoom(Number(e.target.value))} className="w-full" />
+              </label>
+              <label className="block">
+                Horizontal
+                <input type="range" min="-60" max="60" step="2" value={cropX} onChange={(e) => setCropX(Number(e.target.value))} className="w-full" />
+              </label>
+              <label className="block">
+                Vertical
+                <input type="range" min="-60" max="60" step="2" value={cropY} onChange={(e) => setCropY(Number(e.target.value))} className="w-full" />
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCropSrc(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={applyCroppedPhoto}
+                className="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+              >
+                Apply Photo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

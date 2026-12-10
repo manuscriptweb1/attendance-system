@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
 import { FiShield, FiCheckCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser } from 'react-icons/fi';
@@ -57,6 +57,13 @@ export default function EmployeeProfileEditShare() {
   const [cropZoom, setCropZoom] = useState(1);
   const [cropX, setCropX] = useState(0);
   const [cropY, setCropY] = useState(0);
+  const errorRef = useRef(null);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   useEffect(() => {
     api.get('/settings/upload-limits').then((res) => {
@@ -222,6 +229,9 @@ export default function EmployeeProfileEditShare() {
         setStatusMsg(res.data.message);
       }
     } catch (err) {
+      if (err.response?.status === 403) {
+        setVerified(false);
+      }
       setError(err.response?.data?.message || 'Failed to submit profile.');
     } finally {
       setBusy(false);
@@ -295,16 +305,16 @@ export default function EmployeeProfileEditShare() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 py-10 px-4">
-      <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
-        <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+    <div className="min-h-screen bg-slate-50 py-6 sm:py-10 px-3 sm:px-4 overflow-x-hidden">
+      <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-8 space-y-5 overflow-hidden">
+        <div className="flex items-center gap-3 border-b border-slate-100 pb-4 min-w-0">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <FiShield size={22} />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Secure Profile Update</h1>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">Secure Profile Update</h1>
             {info && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 break-words">
                 Request {info.request_number} • {info.employee_name} ({info.employee_id})
               </p>
             )}
@@ -312,7 +322,7 @@ export default function EmployeeProfileEditShare() {
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+          <div ref={errorRef} className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm break-words">
             {error}
           </div>
         )}
@@ -575,12 +585,12 @@ export default function EmployeeProfileEditShare() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-between gap-3 flex-wrap pt-3">
               <button
                 type="button"
                 disabled={step === 1}
                 onClick={() => setStep((s) => Math.max(1, s - 1))}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
               >
                 <FiArrowLeft size={14} /> Previous
               </button>
@@ -588,7 +598,7 @@ export default function EmployeeProfileEditShare() {
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700"
                 >
                   Next <FiArrowRight size={14} />
                 </button>
@@ -599,9 +609,9 @@ export default function EmployeeProfileEditShare() {
                   onClick={(e) => {
                     if (!validateStep(4)) e.preventDefault();
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
-                  Submit Updated Profile to HR
+                  {busy ? 'Submitting...' : 'Submit to HR'}
                 </button>
               )}
             </div>

@@ -240,16 +240,19 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         10000
       );
     } catch {
-      try {
-        pos = await withTimeout(
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-          8000
-        );
-      } catch {
-        pos = await Location.getLastKnownPositionAsync({
-          maxAge: 120000,
-          requiredAccuracy: 200,
-        }).catch(() => null);
+      const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
+      if (servicesEnabled) {
+        try {
+          pos = await withTimeout(
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+            8000
+          );
+        } catch {
+          pos = await Location.getLastKnownPositionAsync({
+            maxAge: 120000,
+            requiredAccuracy: 200,
+          }).catch(() => null);
+        }
       }
     }
 

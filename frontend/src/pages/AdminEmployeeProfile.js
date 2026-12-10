@@ -960,7 +960,7 @@ const AdminEmployeeProfile = () => {
 
               {/* Master Profile Quick-Edit Modal */}
               {showEditModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 overflow-y-auto">
                   <div className="relative w-full max-w-3xl my-8 bg-admin-surface border border-admin-border rounded-2xl shadow-2xl overflow-hidden animate-fade-in text-admin-text">
                     {/* Header */}
                     <div className="flex items-center justify-between px-6 py-4 border-b border-admin-border bg-admin-bg/60">

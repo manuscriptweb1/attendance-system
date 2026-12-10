@@ -34,7 +34,11 @@ const ALLOWED_EMPLOYEE_UPDATE_FIELDS = [
   'pan_card_number',
   'aadhar_card_number',
   'uan_number',
-  'esic_number'
+  'esic_number',
+  'photo_url',
+  'pan_card_url',
+  'aadhar_card_url',
+  'bank_passbook_url'
 ];
 
 function maskEmail(email) {

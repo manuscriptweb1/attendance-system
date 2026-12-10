@@ -249,6 +249,64 @@ const EmployeeDocumentsTab = ({ employeeId, employee, fullProfileData, onRefresh
         </div>
       )}
 
+      {/* Identity Proofs & Bank Passbook (Supabase Bucket) */}
+      {(activeFilter === 'all') && (
+        <div className="p-5 rounded-2xl bg-admin-surface border border-admin-border shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-admin-text flex items-center gap-2">
+              <FiFileText className="text-blue-400" />
+              Identity Proofs & Bank Passbook
+            </h4>
+            <span className="text-[11px] text-admin-muted">Stored in employee bucket</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              {
+                label: 'PAN Card',
+                number: employee?.pan_card_number ? `••••${String(employee.pan_card_number).slice(-4)}` : 'Not provided',
+                url: employee?.pan_card_url,
+              },
+              {
+                label: 'Aadhaar Card (Front & Back)',
+                number: employee?.aadhar_card_number ? `••••${String(employee.aadhar_card_number).slice(-4)}` : 'Not provided',
+                url: employee?.aadhar_card_url,
+              },
+              {
+                label: 'Bank Passbook / Cheque',
+                number: employee?.account_number ? `${employee?.bank_name || 'Bank'} ••••${String(employee.account_number).slice(-4)}` : 'Not provided',
+                url: employee?.bank_passbook_url,
+              },
+            ].map((doc) => {
+              const resolvedUrl = doc.url
+                ? (doc.url.startsWith('http') || doc.url.startsWith('data:')
+                    ? doc.url
+                    : `${(process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '')}${doc.url.startsWith('/') ? '' : '/'}${doc.url}`)
+                : null;
+              return (
+                <div key={doc.label} className="p-4 rounded-xl bg-admin-bg border border-admin-border flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-admin-text">{doc.label}</p>
+                    <p className="text-xs text-admin-muted font-mono mt-1">{doc.number}</p>
+                  </div>
+                  {resolvedUrl ? (
+                    <a
+                      href={resolvedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 text-xs font-semibold"
+                    >
+                      View Document
+                    </a>
+                  ) : (
+                    <span className="text-[11px] text-amber-400 font-medium">Not uploaded yet</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 4 Core Documents Grid - Reordered: Bio Data, Offer Letter, Relieving Letter, Experience Letter */}
       <div className={activeFilter === 'all' ? "grid grid-cols-1 md:grid-cols-2 gap-6" : "grid grid-cols-1 max-w-2xl mx-auto gap-6"}>
         

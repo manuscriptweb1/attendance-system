@@ -386,28 +386,44 @@ export default function AdminEmployeeRequests() {
                   No audit log entries recorded for this request yet.
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {auditLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="bg-admin-surface border border-admin-border rounded-2xl p-5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-admin-accent/15 text-admin-accent2">
-                          {log.action}
-                        </span>
-                        <span className="flex items-center gap-1.5 text-xs text-admin-muted">
-                          <FiClock size={13} />
-                          {new Date(log.created_at).toLocaleString()}
-                        </span>
-                      </div>
-                      <p className="text-xs text-admin-secondary mt-2">
-                        Actor: <strong>{log.actor_name || log.actor_id || log.actor_type}</strong> ({log.actor_type})
-                        {log.notes ? ` — ${log.notes}` : ''}
-                      </p>
-                      {renderDiffTable(log.old_data, log.new_data)}
-                    </div>
-                  ))}
+                <div className="bg-admin-surface border border-admin-border rounded-2xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-admin-bg text-admin-muted text-xs uppercase border-b border-admin-border">
+                        <tr>
+                          <th className="text-left px-4 py-3">Timestamp</th>
+                          <th className="text-left px-4 py-3">Action</th>
+                          <th className="text-left px-4 py-3">Actor</th>
+                          <th className="text-left px-4 py-3">Notes & Changes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-admin-border">
+                        {auditLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-admin-bg/50 transition">
+                            <td className="px-4 py-3.5 text-xs text-admin-muted whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5">
+                                <FiClock size={13} />
+                                {new Date(log.created_at).toLocaleString()}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-admin-accent/15 text-admin-accent2">
+                                {log.action}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-admin-secondary whitespace-nowrap">
+                              <strong>{log.actor_name || log.actor_id || log.actor_type}</strong>
+                              <span className="text-admin-muted ml-1">({log.actor_type})</span>
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-admin-secondary">
+                              {log.notes || '—'}
+                              {renderDiffTable(log.old_data, log.new_data)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </>
@@ -537,100 +553,109 @@ export default function AdminEmployeeRequests() {
                     No employee profile requests found.
                   </div>
                 ) : (
-                  requests.map((item) => {
-                    const isBusy = busyId === item.id;
-                    const badgeCls = STATUS_BADGE[item.status] || STATUS_BADGE.Pending;
-                    const hasSubmitted = item.submitted_data && Object.keys(item.submitted_data).length > 0;
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => openAuditLog(item)}
-                        className="bg-admin-surface border border-admin-border hover:border-admin-accent/50 transition cursor-pointer rounded-2xl p-5 space-y-4"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                              <span className="font-bold text-base">{item.employee_name}</span>
-                              <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-admin-bg border border-admin-border text-admin-muted">
-                                {item.employee_id}
-                              </span>
-                              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${badgeCls}`}>
-                                {item.status}
-                              </span>
-                            </div>
-                            <p className="text-xs text-admin-secondary mt-1">
-                              Category: <strong>{item.category || item.card_label}</strong>
-                              {item.department_name ? ` • ${item.department_name}` : ''}
-                              {item.created_at ? ` • ${new Date(item.created_at).toLocaleString()}` : ''}
-                            </p>
-                          </div>
-
-                          <div
-                            className="flex flex-wrap items-center gap-2"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {item.status !== 'Approved' && item.status !== 'Rejected' && (
-                              <>
-                                <button
-                                  disabled={isBusy}
-                                  onClick={() => handleShare(item)}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 text-xs font-semibold"
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-admin-bg text-admin-muted text-xs uppercase border-b border-admin-border">
+                          <tr>
+                            <th className="text-left px-4 py-3">Employee</th>
+                            <th className="text-left px-4 py-3">Category & Reason</th>
+                            <th className="text-left px-4 py-3">Submitted / Details</th>
+                            <th className="text-left px-4 py-3">Status</th>
+                            <th className="text-left px-4 py-3">Date</th>
+                            <th className="text-right px-4 py-3">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-admin-border">
+                          {requests.map((item) => {
+                            const isBusy = busyId === item.id;
+                            const badgeCls = STATUS_BADGE[item.status] || STATUS_BADGE.Pending;
+                            const hasSubmitted = item.submitted_data && Object.keys(item.submitted_data).length > 0;
+                            return (
+                              <tr
+                                key={item.id}
+                                onClick={() => openAuditLog(item)}
+                                className="hover:bg-admin-bg/60 transition cursor-pointer"
+                              >
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <div className="font-bold text-admin-text">{item.employee_name}</div>
+                                  <div className="text-xs text-admin-muted font-mono">
+                                    {item.employee_id}{item.department_name ? ` • ${item.department_name}` : ''}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3.5 max-w-xs">
+                                  <div className="text-xs font-semibold text-admin-text">{item.category || item.card_label}</div>
+                                  {item.reason && (
+                                    <div className="text-xs text-admin-secondary truncate" title={item.reason}>
+                                      {item.reason}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 max-w-sm text-xs text-admin-secondary">
+                                  {hasSubmitted
+                                    ? renderDataPreview(item.submitted_data)
+                                    : item.requested_changes && Object.keys(item.requested_changes).length > 0
+                                    ? renderDataPreview(item.requested_changes)
+                                    : 'Waiting for employee submission'}
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${badgeCls}`}>
+                                    {item.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3.5 text-xs text-admin-muted whitespace-nowrap">
+                                  {item.created_at ? new Date(item.created_at).toLocaleString() : '—'}
+                                </td>
+                                <td
+                                  className="px-4 py-3.5 whitespace-nowrap text-right"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  <FiShare2 size={14} />
-                                  Share OTP Link
-                                </button>
-                                <button
-                                  disabled={isBusy}
-                                  onClick={() => handleApprove(item)}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-semibold"
-                                >
-                                  <FiCheckCircle size={14} />
-                                  Approve & Apply
-                                </button>
-                                <button
-                                  disabled={isBusy}
-                                  onClick={() => { setRejectModal(item); setRejectReason(''); }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold"
-                                >
-                                  <FiXCircle size={14} />
-                                  Reject
-                                </button>
-                              </>
-                            )}
-                            <button
-                              onClick={() => openAuditLog(item)}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-admin-bg border border-admin-border hover:bg-admin-elevated text-xs font-semibold"
-                            >
-                              <FiClock size={14} />
-                              Audit Log
-                            </button>
-                          </div>
-                        </div>
-
-                        {item.reason && (
-                          <div className="text-sm bg-admin-bg/70 px-3.5 py-2.5 rounded-xl border border-admin-border">
-                            <span className="text-admin-muted font-medium">Reason: </span>
-                            {item.reason}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                          <div className="p-3 rounded-xl bg-admin-bg border border-admin-border">
-                            <div className="font-semibold text-admin-muted uppercase mb-1">Initial Requested Details</div>
-                            <div className="text-admin-text break-words">{renderDataPreview(item.requested_changes)}</div>
-                          </div>
-                          <div className="p-3 rounded-xl bg-admin-bg border border-admin-border">
-                            <div className="font-semibold text-admin-muted uppercase mb-1">
-                              {hasSubmitted ? 'Employee Submitted Details (OTP Verified)' : 'Submitted Details'}
-                            </div>
-                            <div className="text-admin-text break-words">
-                              {hasSubmitted ? renderDataPreview(item.submitted_data) : 'Waiting for employee submission'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {item.status !== 'Approved' && item.status !== 'Rejected' && (
+                                      <>
+                                        <button
+                                          disabled={isBusy}
+                                          onClick={() => handleShare(item)}
+                                          title="Share OTP Link"
+                                          className="p-2 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25"
+                                        >
+                                          <FiShare2 size={14} />
+                                        </button>
+                                        <button
+                                          disabled={isBusy}
+                                          onClick={() => handleApprove(item)}
+                                          title="Approve & Apply"
+                                          className="p-2 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                                        >
+                                          <FiCheckCircle size={14} />
+                                        </button>
+                                        <button
+                                          disabled={isBusy}
+                                          onClick={() => { setRejectModal(item); setRejectReason(''); }}
+                                          title="Reject"
+                                          className="p-2 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25"
+                                        >
+                                          <FiXCircle size={14} />
+                                        </button>
+                                      </>
+                                    )}
+                                    <button
+                                      onClick={() => openAuditLog(item)}
+                                      title="View Audit Log"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-admin-bg border border-admin-border hover:bg-admin-elevated text-xs font-semibold"
+                                    >
+                                      <FiClock size={13} />
+                                      Log
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 )}
               </div>
             </>

@@ -14,7 +14,7 @@ import { setOnNetworkError, wakeUpBackend } from '../services/api';
 import {
   configureNotificationHandler,
   ensureAndroidNotificationChannel,
-  registerForPushNotificationsAsync,
+  registerDeviceForPushNotificationsAsync,
 } from '../utils/pushNotifications';
 import CustomSplash from '../components/common/CustomSplash';
 import AppLockScreen from '../components/common/AppLockScreen';
@@ -126,7 +126,7 @@ function RootNavigation() {
     if (!isAuthenticated) return;
 
     if (backendReady) {
-      void registerForPushNotificationsAsync().catch(() => {});
+      void registerDeviceForPushNotificationsAsync(false).catch(() => {});
     }
 
     const navigateFromNotification = (response) => {

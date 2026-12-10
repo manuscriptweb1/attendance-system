@@ -151,6 +151,9 @@ const getPublicOnboardingInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
     }
     const app = r.rows[0];
+    if (['Rejected', 'Revoked', 'Activated'].includes(app.status)) {
+      return res.status(410).json({ success: false, message: 'This onboarding link is no longer valid.' });
+    }
     if (app.is_expired) {
       return res.status(410).json({ success: false, message: 'This onboarding link has expired.' });
     }
@@ -519,6 +522,7 @@ const rejectOnboardingApplication = async (req, res) => {
     await pool.query(
       `UPDATE employee_onboarding_applications
        SET status = 'Rejected',
+           expires_at = NOW(),
            reviewed_by_id = $1,
            reviewed_by_name = $2,
            review_notes = $3

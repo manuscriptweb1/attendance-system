@@ -569,6 +569,7 @@ const rejectUpdateRequest = async (req, res) => {
     await pool.query(
       `UPDATE profile_update_requests
        SET status = 'Rejected',
+           share_token_expires_at = NOW(),
            reviewed_by_admin_id = $1,
            reviewed_by_name = $2,
            review_notes = $3,
@@ -621,6 +622,9 @@ const getPublicShareInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid or expired profile edit link.' });
     }
     const row = r.rows[0];
+    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+      return res.status(410).json({ success: false, message: `This link is no longer valid (request was ${row.status.toLowerCase()}).` });
+    }
     if (row.is_link_expired) {
       return res.status(410).json({ success: false, message: 'This profile edit link has expired.' });
     }

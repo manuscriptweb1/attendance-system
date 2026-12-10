@@ -448,7 +448,7 @@ export default function AdminEmployeeRequests() {
               {/* Filters */}
               <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-admin-surface p-4 rounded-2xl border border-admin-border">
                 <div className="flex flex-wrap gap-2">
-                  {['All', 'Pending', 'Shared', 'Submitted', 'Approved', 'Rejected'].map((st) => (
+                  {['All', 'Onboarding', 'Pending', 'Shared', 'Submitted', 'Approved', 'Rejected'].map((st) => (
                     <button
                       key={st}
                       onClick={() => setStatusFilter(st)}
@@ -526,6 +526,12 @@ export default function AdminEmployeeRequests() {
               <div className="space-y-4">
                 {loading ? (
                   <div className="text-center py-12 text-admin-secondary">Loading employee requests...</div>
+                ) : statusFilter === 'Onboarding' ? (
+                  onboardingApps.length === 0 ? (
+                    <div className="text-center py-12 bg-admin-surface rounded-2xl border border-admin-border text-admin-secondary">
+                      No onboarding employees found.
+                    </div>
+                  ) : null
                 ) : requests.length === 0 ? (
                   <div className="text-center py-12 bg-admin-surface rounded-2xl border border-admin-border text-admin-secondary">
                     No employee profile requests found.

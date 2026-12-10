@@ -38,6 +38,11 @@ const getSettings = async (req, res) => {
         checkInEnabled: dbSettings.check_in_enabled,
         checkOutEnabled: dbSettings.check_out_enabled
       },
+      uploadLimits: {
+        imageMaxSizeMb: dbSettings.image_max_size_mb !== null && dbSettings.image_max_size_mb !== undefined ? Number(dbSettings.image_max_size_mb) : 1,
+        pdfMaxSizeMb: dbSettings.pdf_max_size_mb !== null && dbSettings.pdf_max_size_mb !== undefined ? Number(dbSettings.pdf_max_size_mb) : 2,
+        supportedFileTypes: dbSettings.supported_file_types || 'jpg,jpeg,png,pdf'
+      },
       shiftSettings: {
         morningShiftStartTime: dbSettings.morning_shift_start_time ? dbSettings.morning_shift_start_time.substring(0, 5) : '09:30',
         morningLateAfterTime: dbSettings.morning_late_after_time ? dbSettings.morning_late_after_time.substring(0, 5) : '09:45',
@@ -118,6 +123,9 @@ const updateSettings = async (req, res) => {
       allowCheckOutFrom,
       checkInEnabled,
       checkOutEnabled,
+      imageMaxSizeMb,
+      pdfMaxSizeMb,
+      supportedFileTypes,
       halfDayThreshold,
       officePublicIP,
       allowedIPs,
@@ -256,6 +264,9 @@ const updateSettings = async (req, res) => {
         monthly_permission_limit_minutes = COALESCE($28, monthly_permission_limit_minutes),
         allow_checkin_from = $29,
         allow_checkout_from = $30,
+        image_max_size_mb = COALESCE($31, image_max_size_mb),
+        pdf_max_size_mb = COALESCE($32, pdf_max_size_mb),
+        supported_file_types = COALESCE($33, supported_file_types),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = (SELECT id FROM settings ORDER BY id LIMIT 1)
       RETURNING *
@@ -291,7 +302,10 @@ const updateSettings = async (req, res) => {
       isAssistantEnabled,
       permissionLimitVal,
       allowCheckInFrom && timeRegex.test(allowCheckInFrom) ? allowCheckInFrom : null,
-      allowCheckOutFrom && timeRegex.test(allowCheckOutFrom) ? allowCheckOutFrom : null
+      allowCheckOutFrom && timeRegex.test(allowCheckOutFrom) ? allowCheckOutFrom : null,
+      imageMaxSizeMb !== undefined && imageMaxSizeMb !== '' ? Number(imageMaxSizeMb) : null,
+      pdfMaxSizeMb !== undefined && pdfMaxSizeMb !== '' ? Number(pdfMaxSizeMb) : null,
+      supportedFileTypes ? String(supportedFileTypes).trim() : null
     ];
 
     const result = await pool.query(updateQuery, values);
@@ -389,7 +403,27 @@ const updateSettings = async (req, res) => {
   }
 };
 
+const getUploadLimits = async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT image_max_size_mb, pdf_max_size_mb, supported_file_types FROM settings ORDER BY id LIMIT 1'
+    );
+    const row = result.rows[0] || {};
+    res.json({
+      success: true,
+      uploadLimits: {
+        imageMaxSizeMb: row.image_max_size_mb !== null && row.image_max_size_mb !== undefined ? Number(row.image_max_size_mb) : 1,
+        pdfMaxSizeMb: row.pdf_max_size_mb !== null && row.pdf_max_size_mb !== undefined ? Number(row.pdf_max_size_mb) : 2,
+        supportedFileTypes: row.supported_file_types || 'jpg,jpeg,png,pdf'
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to load upload limits' });
+  }
+};
+
 module.exports = {
   getSettings,
-  updateSettings
+  updateSettings,
+  getUploadLimits
 };

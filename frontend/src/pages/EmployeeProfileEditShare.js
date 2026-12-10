@@ -1,27 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
-import { FiShield, FiCheckCircle, FiMail, FiRefreshCw } from 'react-icons/fi';
+import { FiShield, FiCheckCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser } from 'react-icons/fi';
 
-const EDITABLE_FIELDS = [
-  { key: 'name', label: 'Full Name' },
-  { key: 'mobile', label: 'Mobile Number' },
-  { key: 'personal_email', label: 'Personal Email' },
-  { key: 'date_of_birth', label: 'Date of Birth (YYYY-MM-DD)' },
-  { key: 'blood_group', label: 'Blood Group' },
-  { key: 'marital_status', label: 'Marital Status' },
-  { key: 'emergency_contact_name', label: 'Emergency Contact Name' },
-  { key: 'emergency_contact_phone', label: 'Emergency Contact Phone' },
-  { key: 'emergency_contact_relation', label: 'Emergency Contact Relation' },
-  { key: 'current_address', label: 'Current Address' },
-  { key: 'permanent_address', label: 'Permanent Address' },
-  { key: 'bank_name', label: 'Bank Name' },
-  { key: 'account_holder_name', label: 'Account Holder Name' },
-  { key: 'account_number', label: 'Bank Account Number' },
-  { key: 'ifsc_code', label: 'IFSC Code' },
-  { key: 'pan_card_number', label: 'PAN Number' },
-  { key: 'aadhar_card_number', label: 'Aadhaar Number' },
+const STEPS = [
+  { id: 1, title: 'Personal & Photo' },
+  { id: 2, title: 'Address' },
+  { id: 3, title: 'Bank Details' },
+  { id: 4, title: 'Identity & Files' },
 ];
+
+const STEP_FIELDS = {
+  1: [
+    { key: 'name', label: 'Full Name' },
+    { key: 'mobile', label: 'Mobile Number' },
+    { key: 'personal_email', label: 'Personal Email' },
+    { key: 'date_of_birth', label: 'Date of Birth (YYYY-MM-DD)' },
+    { key: 'blood_group', label: 'Blood Group' },
+    { key: 'marital_status', label: 'Marital Status' },
+    { key: 'emergency_contact_name', label: 'Emergency Contact Name' },
+    { key: 'emergency_contact_phone', label: 'Emergency Contact Phone' },
+    { key: 'emergency_contact_relation', label: 'Emergency Contact Relation' },
+  ],
+  2: [
+    { key: 'current_address', label: 'Current Address' },
+    { key: 'permanent_address', label: 'Permanent Address' },
+  ],
+  3: [
+    { key: 'bank_name', label: 'Bank Name' },
+    { key: 'account_holder_name', label: 'Account Holder Name' },
+    { key: 'account_number', label: 'Bank Account Number' },
+    { key: 'ifsc_code', label: 'IFSC Code' },
+  ],
+  4: [
+    { key: 'pan_card_number', label: 'PAN Number' },
+    { key: 'aadhar_card_number', label: 'Aadhaar Number' },
+  ],
+};
 
 export default function EmployeeProfileEditShare() {
   const { token } = useParams();
@@ -34,6 +49,50 @@ export default function EmployeeProfileEditShare() {
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [step, setStep] = useState(1);
+  const [uploadLimits, setUploadLimits] = useState({ imageMaxSizeMb: 1, pdfMaxSizeMb: 2, supportedFileTypes: 'jpg,jpeg,png,pdf' });
+
+  useEffect(() => {
+    api.get('/settings/upload-limits').then((res) => {
+      if (res.data?.success && res.data.uploadLimits) {
+        setUploadLimits(res.data.uploadLimits);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const handleFilePick = (fieldKey, file, isImageOnly = false) => {
+    if (!file) return;
+    setError('');
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const allowed = (uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const imageExts = ['jpg', 'jpeg', 'png', 'webp'];
+    if (isImageOnly && !imageExts.includes(ext)) {
+      setError(`Unsupported profile photo format (.${ext}). Allowed: ${imageExts.join(', ').toUpperCase()}`);
+      return;
+    }
+    if (!isImageOnly && !allowed.includes(ext)) {
+      setError(`Unsupported file type (.${ext}). Supported files: ${allowed.join(', ').toUpperCase()}`);
+      return;
+    }
+    const isPdf = ext === 'pdf';
+    const maxMb = isPdf ? Number(uploadLimits.pdfMaxSizeMb || 2) : Number(uploadLimits.imageMaxSizeMb || 1);
+    if (file.size > maxMb * 1024 * 1024) {
+      setError(`${isPdf ? 'PDF' : 'Image'} file size exceeds the ${maxMb} MB limit (${(file.size / (1024 * 1024)).toFixed(2)} MB).`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setFormData((prev) => ({
+        ...prev,
+        [fieldKey]: reader.result,
+        [`${fieldKey}_name`]: file.name,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
 
   useEffect(() => {
     (async () => {
@@ -178,9 +237,54 @@ export default function EmployeeProfileEditShare() {
             </div>
           </form>
         ) : verified ? (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Stepper */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              {STEPS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStep(s.id)}
+                  className={`flex-1 py-2 px-2 rounded-xl text-xs font-semibold transition-all ${
+                    step === s.id
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : step > s.id
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {s.id}. {s.title}
+                </button>
+              ))}
+            </div>
+
+            {step === 1 && (
+              <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                  {formData.profile_photo ? (
+                    <img src={formData.profile_photo} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    <FiUser size={24} className="text-slate-400" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-slate-700">Profile Photo</p>
+                  <p className="text-[11px] text-slate-500 mb-2">Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)</p>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <FiUpload size={13} /> Choose Photo
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/jpg"
+                      className="hidden"
+                      onChange={(e) => handleFilePick('profile_photo', e.target.files?.[0], true)}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {EDITABLE_FIELDS.map((f) => (
+              {(STEP_FIELDS[step] || []).map((f) => (
                 <div key={f.key} className={f.key.includes('address') ? 'sm:col-span-2' : ''}>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">{f.label}</label>
                   <input
@@ -192,14 +296,58 @@ export default function EmployeeProfileEditShare() {
                 </div>
               ))}
             </div>
-            <div className="flex justify-end pt-2">
+
+            {step === 4 && (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">Identity Proof Document (PAN / Aadhaar)</label>
+                <p className="text-[11px] text-slate-500">
+                  Supported: {(uploadLimits.supportedFileTypes || 'jpg,jpeg,png,pdf').toUpperCase()} • Image max {uploadLimits.imageMaxSizeMb} MB, PDF max {uploadLimits.pdfMaxSizeMb} MB
+                </p>
+                <div className="flex items-center gap-3 pt-1">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <FiUpload size={13} /> Choose File
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.pdf"
+                      className="hidden"
+                      onChange={(e) => handleFilePick('id_proof_file', e.target.files?.[0], false)}
+                    />
+                  </label>
+                  {(formData.id_proof_file_name || formData.id_proof_file) && (
+                    <span className="text-xs text-emerald-700 font-medium truncate">
+                      {formData.id_proof_file_name || 'Document attached'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
               <button
-                type="submit"
-                disabled={busy}
-                className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                type="button"
+                disabled={step === 1}
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
               >
-                Submit Updated Profile to HR
+                <FiArrowLeft size={14} /> Previous
               </button>
+              {step < 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => Math.min(4, s + 1))}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+                >
+                  Next <FiArrowRight size={14} />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                >
+                  Submit Updated Profile to HR
+                </button>
+              )}
             </div>
           </form>
         ) : null}

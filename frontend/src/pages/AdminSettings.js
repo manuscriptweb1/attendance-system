@@ -414,6 +414,52 @@ const AdminSettings = () => {
               </div>
             </SectionCard></div>
 
+            {/* File Upload Limits */}
+            <div className="animate-fadeInUp stagger-5"><SectionCard title="File Upload Limits" icon={FiSliders} iconColor="text-cyan-400" iconBg="bg-cyan-500/10 border border-cyan-500/20">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="admin-label">Image Max Size (MB)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="10"
+                    name="imageMaxSizeMb"
+                    value={settings.uploadLimits?.imageMaxSizeMb ?? settings.imageMaxSizeMb ?? 1}
+                    onChange={(e) => setSettings(s => ({ ...s, imageMaxSizeMb: e.target.value, uploadLimits: { ...(s.uploadLimits || {}), imageMaxSizeMb: e.target.value } }))}
+                    className="admin-input py-2.5 text-sm"
+                  />
+                  <p className="text-[11px] text-admin-secondary mt-1">Default: 1 MB</p>
+                </div>
+                <div>
+                  <label className="admin-label">PDF Max Size (MB)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="20"
+                    name="pdfMaxSizeMb"
+                    value={settings.uploadLimits?.pdfMaxSizeMb ?? settings.pdfMaxSizeMb ?? 2}
+                    onChange={(e) => setSettings(s => ({ ...s, pdfMaxSizeMb: e.target.value, uploadLimits: { ...(s.uploadLimits || {}), pdfMaxSizeMb: e.target.value } }))}
+                    className="admin-input py-2.5 text-sm"
+                  />
+                  <p className="text-[11px] text-admin-secondary mt-1">Default: 2 MB</p>
+                </div>
+                <div>
+                  <label className="admin-label">Supported File Types</label>
+                  <input
+                    type="text"
+                    name="supportedFileTypes"
+                    value={settings.uploadLimits?.supportedFileTypes ?? settings.supportedFileTypes ?? 'jpg,jpeg,png,pdf'}
+                    onChange={(e) => setSettings(s => ({ ...s, supportedFileTypes: e.target.value, uploadLimits: { ...(s.uploadLimits || {}), supportedFileTypes: e.target.value } }))}
+                    placeholder="jpg,jpeg,png,pdf"
+                    className="admin-input py-2.5 text-sm font-mono"
+                  />
+                  <p className="text-[11px] text-admin-secondary mt-1">Comma-separated extensions</p>
+                </div>
+              </div>
+            </SectionCard></div>
+
             {/* System Info Box */}
             <div className="flex gap-4 p-5 bg-blue-500/10 border border-blue-500/20 rounded-2xl animate-fadeInUp stagger-6 mb-8">
               <FiInfo size={20} className="text-blue-400 flex-shrink-0 mt-0.5" />

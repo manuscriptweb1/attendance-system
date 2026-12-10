@@ -1,8 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { verifyToken, isAdmin, requirePermission } = require('../middleware/auth');
-const { getSettings, updateSettings } = require('../controllers/settingsController');
+const { getSettings, updateSettings, getUploadLimits } = require('../controllers/settingsController');
 const { getOTPSettings, updateOTPSettings } = require('../controllers/otpSettingsController');
+
+// Public upload limits for onboarding / profile completion forms
+router.get('/upload-limits', getUploadLimits);
 
 // Get settings - available to all authenticated users
 router.get('/', verifyToken, getSettings);

@@ -8,6 +8,7 @@ export default function EmployeeOnboardingForm() {
   const [loading, setLoading] = useState(true);
   const [appInfo, setAppInfo] = useState(null);
   const [error, setError] = useState('');
+  const [popupError, setPopupError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
@@ -57,6 +58,20 @@ export default function EmployeeOnboardingForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const required = [
+      ['name', 'Full Name'],
+      ['mobile', 'Mobile Number'],
+      ['date_of_birth', 'Date of Birth'],
+      ['blood_group', 'Blood Group'],
+      ['current_address', 'Current Address'],
+      ['permanent_address', 'Permanent Address'],
+    ];
+    const missing = required.filter(([k]) => !String(form[k] || '').trim()).map(([, label]) => label);
+    if (!photoFile) missing.push('Passport Photo');
+    if (missing.length > 0) {
+      setPopupError(`Please complete all mandatory (*) fields:\n• ${missing.join('\n• ')}`);
+      return;
+    }
     try {
       setBusy(true);
       setError('');
@@ -329,6 +344,23 @@ export default function EmployeeOnboardingForm() {
           </form>
         ) : null}
       </div>
+      {popupError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 p-5 space-y-3">
+            <h3 className="text-base font-bold text-rose-600">Required Details Missing</h3>
+            <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed">{popupError}</p>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setPopupError('')}
+                className="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

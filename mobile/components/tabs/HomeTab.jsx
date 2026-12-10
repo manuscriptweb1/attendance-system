@@ -835,12 +835,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               const cat = String(a.category || 'General').toLowerCase();
               const badgeStyle =
                 cat === 'urgent'
-                  ? { bg: colors.dangerBg, text: colors.danger }
+                  ? { bg: '#FFEDD5', text: '#EA580C' }
                   : cat === 'event'
                   ? { bg: colors.purpleBg, text: colors.purple }
                   : cat === 'policy'
                   ? { bg: colors.goldBg, text: colors.gold }
-                  : { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569' };
+                  : cat === 'general'
+                  ? { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569' }
+                  : { bg: '#CCFBF1', text: '#0D9488' };
               const aDate = a.announcement_date ? new Date(a.announcement_date) : new Date();
               const dayNum = !isNaN(aDate.getDate()) ? aDate.getDate() : '--';
               const monthStr = !isNaN(aDate.getTime())

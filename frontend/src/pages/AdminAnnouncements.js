@@ -6,13 +6,14 @@ import {
   FiRefreshCw, FiCheckCircle, FiBell, FiX
 } from 'react-icons/fi';
 
-const CATEGORIES = ['General', 'Urgent', 'Event', 'Policy'];
+const CATEGORIES = ['General', 'Urgent', 'Event', 'Policy', 'Other'];
 
 const CATEGORY_STYLE = {
-  General: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  Urgent: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+  General: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  Urgent: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   Event: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
   Policy: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  Other: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
 };
 
 const getTodayYMD = () => new Date().toISOString().slice(0, 10);
@@ -28,6 +29,7 @@ export default function AdminAnnouncements() {
     title: '',
     message: '',
     category: 'General',
+    customCategory: '',
     announcement_date: getTodayYMD(),
     expires_at: '',
     is_active: true,
@@ -63,6 +65,7 @@ export default function AdminAnnouncements() {
       title: '',
       message: '',
       category: 'General',
+      customCategory: '',
       announcement_date: getTodayYMD(),
       expires_at: '',
       is_active: true,
@@ -73,10 +76,12 @@ export default function AdminAnnouncements() {
 
   const openEditModal = (item) => {
     setEditing(item);
+    const isPreset = ['General', 'Urgent', 'Event', 'Policy'].includes(item.category);
     setForm({
       title: item.title || '',
       message: item.message || '',
-      category: item.category || 'General',
+      category: isPreset ? item.category : 'Other',
+      customCategory: isPreset ? '' : (item.category || ''),
       announcement_date: item.announcement_date || getTodayYMD(),
       expires_at: item.expires_at || '',
       is_active: Boolean(item.is_active),
@@ -91,13 +96,14 @@ export default function AdminAnnouncements() {
       showToast('error', 'Title and message are required.');
       return;
     }
+    const finalCategory = form.category === 'Other' ? (form.customCategory.trim() || 'Other') : form.category;
     try {
       setBusy(true);
       if (editing) {
         const res = await api.put(`/announcements/${editing.id}`, {
           title: form.title,
           message: form.message,
-          category: form.category,
+          category: finalCategory,
           announcement_date: form.announcement_date || getTodayYMD(),
           expires_at: form.expires_at || null,
           is_active: form.is_active,
@@ -109,7 +115,7 @@ export default function AdminAnnouncements() {
         const res = await api.post('/announcements', {
           title: form.title,
           message: form.message,
-          category: form.category,
+          category: finalCategory,
           announcement_date: form.announcement_date || getTodayYMD(),
           expires_at: form.expires_at || null,
           is_active: form.is_active,
@@ -201,7 +207,7 @@ export default function AdminAnnouncements() {
           ) : (
             <div className="space-y-4">
               {announcements.map((item) => {
-                const catCls = CATEGORY_STYLE[item.category] || CATEGORY_STYLE.General;
+                const catCls = CATEGORY_STYLE[item.category] || CATEGORY_STYLE.Other;
                 return (
                   <div
                     key={item.id}
@@ -297,6 +303,16 @@ export default function AdminAnnouncements() {
                   >
                     {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
+                  {form.category === 'Other' && (
+                    <input
+                      type="text"
+                      required
+                      value={form.customCategory}
+                      onChange={(e) => setForm((p) => ({ ...p, customCategory: e.target.value }))}
+                      placeholder="Enter custom category..."
+                      className="mt-2 w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-admin-secondary mb-1">Date</label>

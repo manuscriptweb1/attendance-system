@@ -76,10 +76,11 @@ export default function AnnouncementsScreen() {
 
   const getCategoryStyle = (category) => {
     const c = String(category || 'General').toLowerCase();
-    if (c === 'urgent') return { bg: colors.dangerBg, text: colors.danger, icon: 'alert-triangle' };
+    if (c === 'urgent') return { bg: '#FFEDD5', text: '#EA580C', icon: 'alert-triangle' };
     if (c === 'event') return { bg: colors.purpleBg, text: colors.purple, icon: 'calendar' };
     if (c === 'policy') return { bg: colors.goldBg, text: colors.gold, icon: 'shield' };
-    return { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569', icon: 'volume-2' };
+    if (c === 'general') return { bg: colors.borderSubtle || '#E2E8F0', text: colors.textSecondary || '#475569', icon: 'volume-2' };
+    return { bg: '#CCFBF1', text: '#0D9488', icon: 'tag' };
   };
 
   return (

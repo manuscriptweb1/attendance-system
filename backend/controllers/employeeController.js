@@ -1430,8 +1430,8 @@ const getEmployeeAttendanceHistory = async (req, res) => {
       SELECT 
         a.*,
         TO_CHAR(a.attendance_date, 'YYYY-MM-DD') AS formatted_attendance_date,
-        CASE WHEN a.login_time IS NOT NULL THEN TO_CHAR(a.login_time, 'HH12:MI AM') ELSE NULL END AS formatted_check_in_time,
-        CASE WHEN a.logout_time IS NOT NULL THEN TO_CHAR(a.logout_time, 'HH12:MI AM') ELSE NULL END AS formatted_check_out_time
+        CASE WHEN a.login_time IS NOT NULL THEN TO_CHAR(a.login_time AT TIME ZONE 'Asia/Kolkata', 'HH12:MI AM') ELSE NULL END AS formatted_check_in_time,
+        CASE WHEN a.logout_time IS NOT NULL THEN TO_CHAR(a.logout_time AT TIME ZONE 'Asia/Kolkata', 'HH12:MI AM') ELSE NULL END AS formatted_check_out_time
       FROM attendance a
       WHERE (a.employee_id = $1 OR a.employee_id = $2 OR a.employee_id = $3)
     `;
@@ -1480,8 +1480,8 @@ const getEmployeeAttendanceHistory = async (req, res) => {
     const records = result.rows.map(r => ({
       ...r,
       attendance_date: r.formatted_attendance_date || r.attendance_date,
-      check_in_time: r.formatted_check_in_time || (r.check_in_time ? String(r.check_in_time) : (r.login_time ? new Date(r.login_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : null)),
-      check_out_time: r.formatted_check_out_time || (r.check_out_time ? String(r.check_out_time) : (r.logout_time ? new Date(r.logout_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : null)),
+      check_in_time: r.formatted_check_in_time || (r.check_in_time ? String(r.check_in_time) : (r.login_time ? new Date(r.login_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : null)),
+      check_out_time: r.formatted_check_out_time || (r.check_out_time ? String(r.check_out_time) : (r.logout_time ? new Date(r.logout_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : null)),
       total_working_hours: r.total_working_hours ?? r.total_hours ?? 0,
       late_minutes: r.late_minutes || 0,
       early_minutes: r.early_minutes || 0,

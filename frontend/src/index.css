@@ -1888,3 +1888,8 @@ body.admin-theme-dark .clear-range-cancel-btn,
   font-size: 13px !important;
   font-weight: 700 !important;
 }
+
+/* Global fix: prevent parent space-y-* / space-x-* margins from shifting fixed modal overlays */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

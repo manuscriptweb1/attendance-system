@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import api from '../services/api';
 import {
-  FiSearch, FiShare2, FiCheckCircle, FiXCircle, FiClock,
+  FiSearch, FiShare2, FiXCircle, FiClock,
   FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText, FiEye, FiX
 } from 'react-icons/fi';
 
@@ -33,6 +33,7 @@ export default function AdminEmployeeRequests() {
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [viewSubmissionModal, setViewSubmissionModal] = useState(null);
+  const [logDetailModal, setLogDetailModal] = useState(null);
   const [rejectOnboardingModal, setRejectOnboardingModal] = useState(null);
   const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
 
@@ -193,12 +194,22 @@ export default function AdminEmployeeRequests() {
     }
   };
 
-  const renderDataPreview = (obj) => {
-    if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '—';
-    return Object.entries(obj)
-      .filter(([, v]) => v !== null && v !== undefined && v !== '')
-      .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-      .join(' | ');
+  const renderDiffValue = (val) => {
+    if (val === undefined || val === null || val === '') return '—';
+    const str = String(val);
+    if (str.startsWith('/api/') || str.startsWith('http') || str.startsWith('data:')) {
+      return (
+        <a
+          href={resolveFileUrl(str)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-indigo-400 hover:underline font-semibold"
+        >
+          <FiExternalLink size={12} /> View File
+        </a>
+      );
+    }
+    return str;
   };
 
   const renderDiffTable = (oldObj, newObj) => {
@@ -219,16 +230,12 @@ export default function AdminEmployeeRequests() {
           <tbody className="divide-y divide-admin-border">
             {keys.map((k) => (
               <tr key={k}>
-                <td className="px-3 py-2 font-medium">{k.replace(/_/g, ' ')}</td>
-                <td className="px-3 py-2 text-rose-400 break-all">
-                  {oldObj?.[k] !== undefined && oldObj?.[k] !== null && oldObj?.[k] !== ''
-                    ? String(oldObj[k])
-                    : '—'}
+                <td className="px-3 py-2 font-medium capitalize">{k.replace(/_/g, ' ')}</td>
+                <td className="px-3 py-2 text-rose-400 break-words">
+                  {renderDiffValue(oldObj?.[k])}
                 </td>
-                <td className="px-3 py-2 text-emerald-400 break-all">
-                  {newObj?.[k] !== undefined && newObj?.[k] !== null && newObj?.[k] !== ''
-                    ? String(newObj[k])
-                    : '—'}
+                <td className="px-3 py-2 text-emerald-400 break-words">
+                  {renderDiffValue(newObj?.[k])}
                 </td>
               </tr>
             ))}
@@ -449,8 +456,20 @@ export default function AdminEmployeeRequests() {
                               <span className="text-admin-muted ml-1">({log.actor_type})</span>
                             </td>
                             <td className="px-4 py-3.5 text-xs text-admin-secondary">
-                              {log.notes || '—'}
-                              {renderDiffTable(log.old_data, log.new_data)}
+                              <div className="flex items-center justify-between gap-3">
+                                <span>{log.notes || '—'}</span>
+                                {((log.old_data && Object.keys(log.old_data).length > 0) ||
+                                  (log.new_data && Object.keys(log.new_data).length > 0)) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLogDetailModal(log)}
+                                    title="View Submitted Details"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25 text-xs font-semibold shrink-0"
+                                  >
+                                    <FiEye size={13} /> View
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -890,6 +909,43 @@ export default function AdminEmployeeRequests() {
           </div>
         );
       })()}
+
+      {/* Audit Log Details Pop-Up Modal */}
+      {logDetailModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-admin-border pb-3">
+              <div>
+                <h3 className="text-lg font-bold">Submitted Details — {logDetailModal.action}</h3>
+                <p className="text-xs text-admin-secondary mt-0.5">
+                  {logDetailModal.actor_name || logDetailModal.actor_id || logDetailModal.actor_type} •{' '}
+                  {new Date(logDetailModal.created_at).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogDetailModal(null)}
+                className="p-1.5 rounded-lg text-admin-secondary hover:text-admin-text"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+            {logDetailModal.notes && (
+              <p className="text-xs text-admin-secondary">{logDetailModal.notes}</p>
+            )}
+            {renderDiffTable(logDetailModal.old_data, logDetailModal.new_data)}
+            <div className="flex justify-end pt-2 border-t border-admin-border">
+              <button
+                type="button"
+                onClick={() => setLogDetailModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reject Onboarding Modal */}
       {rejectOnboardingModal && (

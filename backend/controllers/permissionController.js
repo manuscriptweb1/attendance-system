@@ -3,6 +3,7 @@ const { logAdminActivity, MODULE_NAMES } = require('../services/adminActivitySer
 const { getSettingsFromDB, clearSettingsCache } = require('../utils/settingsHelper');
 const { parseTime, getLocalMinutesFromUTC, getOfficeTimes } = require('../utils/timeUtils');
 const { buildMonthlyAttendanceMatrixAndSummary } = require('../services/attendanceReportService');
+const { createMobileNotification } = require('./mobileNotificationController');
 
 // Synchronize attendance record on the specific permission date
 async function syncAttendanceWithDatePermissions(employeeId, dateStr) {
@@ -387,6 +388,14 @@ const createPermission = async (req, res) => {
     // Synchronize attendance record on this exact permission date (if checked in)
     await syncAttendanceWithDatePermissions(employee_id, permission_date);
 
+    createMobileNotification({
+      employeeId: employee_id,
+      title: 'Permission Approved',
+      body: `Permission granted on ${permission_date} from ${from_time} to ${to_time} (${formatDuration(duration_minutes)})${reason ? ` — ${reason}` : ''}.`,
+      type: 'request',
+      data: { permissionId: perm.id, date: permission_date, from_time, to_time, duration_minutes }
+    }).catch(() => {});
+
     res.json({ success: true, permission: perm });
   } catch (error) {
     console.error('Create permission error:', error);
@@ -486,6 +495,14 @@ const updatePermission = async (req, res) => {
     if (oldDateStr !== permission_date) {
       await syncAttendanceWithDatePermissions(oldData.employee_id, oldDateStr);
     }
+
+    createMobileNotification({
+      employeeId: newData.employee_id,
+      title: 'Permission Updated',
+      body: `Permission updated for ${permission_date} from ${from_time} to ${to_time} (${formatDuration(duration_minutes)})${reason ? ` — ${reason}` : ''}.`,
+      type: 'request',
+      data: { permissionId: newData.id, date: permission_date, from_time, to_time, duration_minutes }
+    }).catch(() => {});
 
     res.json({ success: true, permission: newData });
   } catch (error) {

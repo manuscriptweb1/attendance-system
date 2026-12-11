@@ -33,33 +33,35 @@ const TYPE_META = {
 
 function formatSmsTimestamp(isoStr) {
   if (!isoStr) return '';
-  const d = new Date(isoStr);
+  const raw = String(isoStr).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw;
+  const d = new Date(normalized);
   if (isNaN(d.getTime())) return '';
 
-  const now = new Date();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
+  const istKey = (dt) =>
+    dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-  if (sameDay) {
+  const now = new Date();
+  if (istKey(d) === istKey(now)) {
     return d.toLocaleTimeString('en-US', {
+      timeZone: 'Asia/Kolkata',
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
     });
   }
 
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday =
-    d.getFullYear() === yesterday.getFullYear() &&
-    d.getMonth() === yesterday.getMonth() &&
-    d.getDate() === yesterday.getDate();
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  if (istKey(d) === istKey(yesterday)) return 'Yesterday';
 
-  if (isYesterday) return 'Yesterday';
-
-  return formatDateDMY(d);
+  return d.toLocaleDateString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function NotificationListSkeleton() {

@@ -33,10 +33,21 @@ const CATEGORY_MAP = {
 
 function formatFullTimestamp(isoStr) {
   if (!isoStr) return '';
-  const d = new Date(isoStr);
+  const raw = String(isoStr).trim();
+  // Ensure bare SQL timestamps without timezone are treated as UTC
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw;
+  const d = new Date(normalized);
   if (isNaN(d.getTime())) return String(isoStr);
-  const datePart = formatDateDMY(d);
+  const datePart = d.toLocaleDateString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
   const timePart = d.toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Kolkata',
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
@@ -162,36 +173,24 @@ export default function NotificationDetailScreen() {
           </SkeletonCard>
         ) : (
           <Card>
-            {/* Sender & Category Header (Samsung Messages style) */}
+            {/* Sender & Category Header */}
             <View style={[styles.senderRow, { borderBottomColor: colors.border }]}>
               <View
                 style={[
                   styles.senderIcon,
                   {
-                    backgroundColor: colors.primaryBlueLight,
-                    borderColor: colors.primaryBlueBorder,
+                    backgroundColor: colors.cardElevated,
+                    borderColor: colors.border,
                   },
                 ]}
               >
-                <Feather name={meta.icon} size={20} color={colors.primaryBlue} />
+                <Feather name={meta.icon} size={20} color={colors.textPrimary} />
               </View>
 
               <View style={{ flex: 1 }}>
-                <View style={styles.badgeRow}>
-                  <View
-                    style={[
-                      styles.categoryPill,
-                      {
-                        backgroundColor: colors.primaryBlueLight,
-                        borderColor: colors.primaryBlueBorder,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.categoryText, { color: colors.primaryBlue }]}>
-                      {meta.label}
-                    </Text>
-                  </View>
-                </View>
+                <Text style={[styles.categoryPlainText, { color: colors.textPrimary }]}>
+                  {meta.label}
+                </Text>
                 {!!item.created_at && (
                   <Text style={[styles.dateText, { color: colors.textSecondary }]}>
                     {formatFullTimestamp(item.created_at)}
@@ -223,7 +222,8 @@ export default function NotificationDetailScreen() {
               <Button
                 title={meta.cta}
                 onPress={() => router.push(meta.route)}
-                style={{ marginTop: 18 }}
+                style={{ marginTop: 18, backgroundColor: '#334155', borderColor: '#334155' }}
+                textStyle={{ color: '#FFFFFF' }}
               />
             )}
           </Card>
@@ -267,18 +267,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  categoryPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  categoryText: { fontSize: 11, fontWeight: '700' },
+  categoryPlainText: { fontSize: 13.5, fontWeight: '700', marginBottom: 2 },
   dateText: { fontSize: 12, fontWeight: '500' },
   fullTitle: {
     fontSize: 19,

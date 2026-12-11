@@ -155,7 +155,7 @@ const autoCheckoutEmployees = async (options = {}) => {
         await createMobileNotification({
           employeeId: attendance.employee_id,
           title: 'Auto Check-Out Recorded',
-          body: `You were automatically checked out for ${targetDate} at ${formatTime12Hour(autoCheckoutTimestamp)} (${finalStatus}).`,
+          body: `You were automatically checked out on ${targetDate} at ${formatTime12Hour(autoCheckoutTimestamp)} • Worked ${workingHours} hrs (${finalStatus}).`,
           type: 'attendance',
           data: {
             date: targetDate,

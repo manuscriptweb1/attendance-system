@@ -597,6 +597,13 @@ const checkIn = async (req, res) => {
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
     const checkinUserAgent = req.headers['user-agent'];
     const checkinSelfieBase64 = req.body?.selfie_base64 || null;
+    const checkinTimeLabel = format24To12Hour(String(loginTimeIST).slice(11, 16));
+    const lateLabel = late_minutes > 0
+      ? (late_minutes >= 60
+          ? `Late by ${Math.floor(late_minutes / 60)}h ${late_minutes % 60}m`
+          : `Late by ${late_minutes} min${late_minutes === 1 ? '' : 's'}`)
+      : 'On Time';
+
     enqueueBackgroundJob(`checkin-${employeeCode}`, async () => {
       const jobs = [
         logAudit({
@@ -617,9 +624,9 @@ const checkIn = async (req, res) => {
         createMobileNotification({
           employeeId: employeeCode,
           title: 'Check-In Recorded',
-          body: `Checked in for ${today} (${attendanceStatus}).`,
+          body: `Checked in on ${today} at ${checkinTimeLabel} (${attendanceStatus} • ${lateLabel}).`,
           type: 'attendance',
-          data: { date: today, status: attendanceStatus }
+          data: { date: today, time: checkinTimeLabel, status: attendanceStatus, lateMinutes: late_minutes }
         })
       ];
       if (typeof checkinSelfieBase64 === 'string' && checkinSelfieBase64.startsWith('data:image')) {
@@ -1065,6 +1072,9 @@ const checkOut = async (req, res) => {
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
     const checkoutUserAgent = req.headers['user-agent'];
     const checkoutSelfieBase64 = req.body?.selfie_base64 || null;
+    const checkoutTimeLabel = format24To12Hour(String(logoutTimeIST).slice(11, 16));
+    const earlyLabel = early_minutes > 0 ? ` • Early by ${early_minutes} mins` : '';
+
     enqueueBackgroundJob(`checkout-${employeeCode}`, async () => {
       const jobs = [
         logAudit({
@@ -1085,9 +1095,9 @@ const checkOut = async (req, res) => {
         createMobileNotification({
           employeeId: employeeCode,
           title: 'Check-Out Recorded',
-          body: `Checked out for ${today} (${finalStatus}).`,
+          body: `Checked out on ${today} at ${checkoutTimeLabel} • Worked ${workingHours} hrs (${finalStatus}${earlyLabel}).`,
           type: 'attendance',
-          data: { date: today, status: finalStatus, workingHours: parseFloat(workingHours) }
+          data: { date: today, time: checkoutTimeLabel, status: finalStatus, workingHours: parseFloat(workingHours), earlyMinutes: early_minutes }
         })
       ];
       if (typeof checkoutSelfieBase64 === 'string' && checkoutSelfieBase64.startsWith('data:image')) {

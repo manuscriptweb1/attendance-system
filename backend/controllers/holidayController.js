@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const { logAdminActivity, ADMIN_ACTION_TYPES, MODULE_NAMES } = require('../services/adminActivityService');
 const { getClientIP } = require('../services/networkValidationService');
 const { validateDateInput } = require('../utils/dateValidation');
+const { createMobileNotification } = require('./mobileNotificationController');
 
 // Helper function to get local date in YYYY-MM-DD format
 const getLocalDateString = () => {
@@ -150,10 +151,28 @@ const addHoliday = async (req, res) => {
       browserInfo: req.headers['user-agent']
     });
     
+    const createdHoliday = result.rows[0];
+    if (createdHoliday && createdHoliday.is_enabled !== false) {
+      pool.query("SELECT employee_id FROM employees WHERE status = 'Active'")
+        .then((empRows) => Promise.all(
+          (empRows.rows || []).map((e) =>
+            createMobileNotification({
+              employeeId: e.employee_id,
+              title: `Holiday: ${holiday_title}`,
+              body: `${holiday_type || 'Company Holiday'} declared on ${holiday_date}${holiday_note ? ` — ${holiday_note}` : ''}.`,
+              type: 'holiday',
+              referenceId: createdHoliday.id,
+              data: { holidayId: createdHoliday.id, date: holiday_date }
+            })
+          )
+        ))
+        .catch(() => {});
+    }
+
     res.json({
       success: true,
       message: 'Holiday added successfully',
-      holiday: result.rows[0]
+      holiday: createdHoliday
     });
   } catch (error) {
     console.error('Add holiday error:', error);

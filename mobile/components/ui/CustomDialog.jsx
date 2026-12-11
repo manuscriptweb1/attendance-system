@@ -79,21 +79,21 @@ export default function CustomDialog({
       iconColor: colors.warning,
       iconBg: colors.cardElevated,
       iconBorder: colors.border,
-      btnColor: colors.primary,
+      btnColor: '#334155',
     },
     confirm: {
       icon: 'help-circle',
-      iconColor: colors.primaryBlue,
+      iconColor: '#334155',
       iconBg: colors.cardElevated,
       iconBorder: colors.border,
-      btnColor: colors.primary,
+      btnColor: '#334155',
     },
     info: {
       icon: 'bell',
       iconColor: colors.textPrimary,
       iconBg: colors.cardElevated,
       iconBorder: colors.border,
-      btnColor: colors.primary,
+      btnColor: '#334155',
     },
   };
 

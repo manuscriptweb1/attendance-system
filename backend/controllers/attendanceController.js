@@ -40,9 +40,14 @@ const format24To12Hour = (time24) => {
   }
 };
 
+let lastEnsuredDate = null;
+
 // Helper function to ensure daily attendance records exist
-const ensureDailyAttendanceRecords = async (date) => {
+const ensureDailyAttendanceRecords = async (date, { force = false } = {}) => {
   const targetDate = date || getLocalDateString(); // Use local date instead of UTC
+  if (!force && lastEnsuredDate === targetDate) {
+    return 0;
+  }
   
   try {
     // Check if date is Sunday - skip creating absent records
@@ -84,6 +89,7 @@ const ensureDailyAttendanceRecords = async (date) => {
       ON CONFLICT (employee_id, attendance_date) DO NOTHING
     `, [targetDate]);
     
+    lastEnsuredDate = targetDate;
     return result.rowCount;
   } catch (error) {
     console.error('Error ensuring daily attendance records:', error);

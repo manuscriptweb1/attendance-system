@@ -401,39 +401,47 @@ const AdminAttendance = () => {
               <div className="py-10 text-center rounded-xl bg-admin-bg border border-admin-border">
                 <p className="text-sm font-semibold text-admin-secondary">Attendance marked manually</p>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Check-In Selfie</p>
-                  {resolveSelfieUrl(selfieModal.checkin_selfie_url) ? (
-                    <img
-                      src={resolveSelfieUrl(selfieModal.checkin_selfie_url)}
-                      alt="Check-In Selfie"
-                      className="w-full h-64 object-cover rounded-xl border border-admin-border"
-                    />
-                  ) : (
-                    <div className="h-64 rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
-                      Not taken
-                    </div>
-                  )}
-                </div>
+            ) : (() => {
+              const method = String(selfieModal.validation_method || '').trim();
+              const isSmartScan = ['qr scan', 'barcode scan', 'face scan'].includes(method.toLowerCase()) ||
+                ['kiosk', 'hr_mobile'].includes(String(selfieModal.device_source || '').toLowerCase());
+              const emptyText = isSmartScan
+                ? `Attendance marked via Smart Attendance (${method || 'QR Scan'})`
+                : 'Not taken';
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-admin-text">Check-In Selfie</p>
+                    {resolveSelfieUrl(selfieModal.checkin_selfie_url) ? (
+                      <img
+                        src={resolveSelfieUrl(selfieModal.checkin_selfie_url)}
+                        alt="Check-In Selfie"
+                        className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                      />
+                    ) : (
+                      <div className="h-64 px-4 text-center rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
+                        {emptyText}
+                      </div>
+                    )}
+                  </div>
 
-                <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-blue-400">Check-Out Selfie</p>
-                  {resolveSelfieUrl(selfieModal.checkout_selfie_url) ? (
-                    <img
-                      src={resolveSelfieUrl(selfieModal.checkout_selfie_url)}
-                      alt="Check-Out Selfie"
-                      className="w-full h-64 object-cover rounded-xl border border-admin-border"
-                    />
-                  ) : (
-                    <div className="h-64 rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
-                      Not taken
-                    </div>
-                  )}
+                  <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-admin-text">Check-Out Selfie</p>
+                    {resolveSelfieUrl(selfieModal.checkout_selfie_url) ? (
+                      <img
+                        src={resolveSelfieUrl(selfieModal.checkout_selfie_url)}
+                        alt="Check-Out Selfie"
+                        className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                      />
+                    ) : (
+                      <div className="h-64 px-4 text-center rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
+                        {emptyText}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       )}

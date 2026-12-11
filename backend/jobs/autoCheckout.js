@@ -97,10 +97,12 @@ const autoCheckoutEmployees = async (options = {}) => {
 
     if (result.rows.length > 0) {
       for (const attendance of result.rows) {
-        // Construct exact ISO timestamp for auto-checkout on the attendance date
-        // Format: YYYY-MM-DDTHH:mm:ss in local time
+        // Record logout_time as Office End Time (close time) rather than the sweep time
         const targetDate = attendance.attendance_date || today;
-        const autoCheckoutTimestamp = `${targetDate}T${autoCheckoutTimeStr}`;
+        const officeEndStr = settings.workingHours?.officeEndTime
+          ? `${settings.workingHours.officeEndTime.substring(0, 5)}:00`
+          : autoCheckoutTimeStr;
+        const autoCheckoutTimestamp = `${targetDate}T${officeEndStr}`;
 
         // Calculate checkout status & early minutes
         const outStatusObj = calculateCheckOutStatus(autoCheckoutTimestamp, officeTimes.endTime);

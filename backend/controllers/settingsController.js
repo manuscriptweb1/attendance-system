@@ -235,6 +235,18 @@ const updateSettings = async (req, res) => {
       });
     }
 
+    if (autoCheckoutTime && officeEndTime && timeRegex.test(autoCheckoutTime) && timeRegex.test(officeEndTime)) {
+      const [oh, om] = officeEndTime.split(':').map(Number);
+      const [ah, am] = autoCheckoutTime.split(':').map(Number);
+      const diffMins = (ah * 60 + am) - (oh * 60 + om);
+      if (diffMins < 30) {
+        return res.status(400).json({
+          success: false,
+          message: 'Auto-checkout time must be at least 30 minutes after Office End Time.'
+        });
+      }
+    }
+
     // Update settings in database
     const updateQuery = `
       UPDATE settings SET

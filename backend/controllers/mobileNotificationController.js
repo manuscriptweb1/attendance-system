@@ -85,7 +85,7 @@ const getMyNotifications = async (req, res) => {
 
     const [rowsRes, countRes] = await Promise.all([
       pool.query(
-        `SELECT id, employee_id, title, body, type, data, is_read, read_at,
+        `SELECT id, employee_id, title, body, type, data, is_read,
                 (created_at AT TIME ZONE 'UTC') AS created_at
          FROM mobile_notifications
          WHERE employee_id = $1

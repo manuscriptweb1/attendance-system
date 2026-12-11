@@ -80,8 +80,13 @@ const NetworkAndServerStatus = ({ children }) => {
     }
   }, [handleServerRetry]);
 
-  // 1. If offline, display the No Internet Connection page
-  if (isOffline) {
+  const isPublicFormRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/employee/profile-edit') ||
+      window.location.pathname.startsWith('/employee/onboarding'));
+
+  // 1. If offline, display the No Internet Connection page (skip on public forms to preserve form state)
+  if (isOffline && !isPublicFormRoute) {
     return <OfflinePage onRetry={handleOfflineRetry} />;
   }
 
@@ -90,8 +95,8 @@ const NetworkAndServerStatus = ({ children }) => {
     return <MaintenanceModePage onRetry={handleServerRetry} />;
   }
 
-  // 3. If server is down, display the Server Not Responding page
-  if (isServerDown) {
+  // 3. If server is down, display the Server Not Responding page (skip on public forms)
+  if (isServerDown && !isPublicFormRoute) {
     return <ServerDownPage onRetry={handleServerRetry} />;
   }
 

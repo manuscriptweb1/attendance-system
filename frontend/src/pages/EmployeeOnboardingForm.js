@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
-import { FiUserPlus, FiLock, FiCheckCircle, FiUpload } from 'react-icons/fi';
+import { FiUserPlus, FiLock, FiCheckCircle, FiUpload, FiLoader } from 'react-icons/fi';
 
 export default function EmployeeOnboardingForm() {
   const { token } = useParams();
@@ -41,7 +41,7 @@ export default function EmployeeOnboardingForm() {
     (async () => {
       try {
         setLoading(true);
-        const res = await api.get(`/employee-onboarding/public/${token}`);
+        const res = await api.get(`/employee-onboarding/public/${token}`, { skipServerDown: true });
         if (res.data?.success) {
           setAppInfo(res.data.application);
           if (res.data.application?.status !== 'Invited') {
@@ -106,6 +106,7 @@ export default function EmployeeOnboardingForm() {
 
       const res = await api.post(`/employee-onboarding/public/${token}/submit`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        skipServerDown: true,
       });
       if (res.data?.success) {
         setSubmitted(true);
@@ -375,9 +376,15 @@ export default function EmployeeOnboardingForm() {
               <button
                 type="submit"
                 disabled={busy}
-                className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
               >
-                {busy ? 'Submitting...' : 'Submit Onboarding Form'}
+                {busy ? (
+                  <>
+                    <FiLoader className="animate-spin" size={15} /> Submitting...
+                  </>
+                ) : (
+                  'Submit Onboarding Form'
+                )}
               </button>
             </div>
           </form>

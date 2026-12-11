@@ -611,11 +611,14 @@ const rejectUpdateRequest = async (req, res) => {
 const getPublicShareInfo = async (req, res) => {
   try {
     const { token } = req.params;
+    const clientSession = req.headers['x-form-session'] || null;
     const r = await pool.query(
       `SELECT r.id, r.request_number, r.employee_id, r.employee_name, r.card_label, r.category, r.status,
-              r.share_verified, r.share_token_expires_at,
+              r.share_verified, r.share_token_expires_at, r.active_session_token,
+              r.requested_changes, r.draft_data,
               (r.share_token_expires_at IS NOT NULL AND r.share_token_expires_at < NOW()) AS is_link_expired,
-              e.email
+              e.email,
+              (to_jsonb(e) - 'password') AS emp_json
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,
@@ -631,8 +634,24 @@ const getPublicShareInfo = async (req, res) => {
     if (row.is_link_expired) {
       return res.status(410).json({ success: false, message: 'This profile edit link has expired.' });
     }
-    return res.json({
+
+    const sessionValid = Boolean(
+      clientSession &&
+      row.share_verified &&
+      row.active_session_token &&
+      clientSession === row.active_session_token
+    );
+    const sessionOtherDevice = Boolean(
+      clientSession &&
+      row.share_verified &&
+      row.active_session_token &&
+      clientSession !== row.active_session_token
+    );
+
+    const responsePayload = {
       success: true,
+      session_valid: sessionValid,
+      session_other_device: sessionOtherDevice,
       request: {
         request_number: row.request_number,
         employee_id: row.employee_id,
@@ -643,8 +662,24 @@ const getPublicShareInfo = async (req, res) => {
         share_verified: Boolean(row.share_verified),
         masked_email: maskEmail(row.email)
       }
-    });
+    };
+
+    if (sessionValid) {
+      const empObj = row.emp_json || {};
+      const profileData = {};
+      ALLOWED_EMPLOYEE_UPDATE_FIELDS.forEach((f) => {
+        if (Object.prototype.hasOwnProperty.call(empObj, f)) {
+          profileData[f] = empObj[f] || '';
+        }
+      });
+      responsePayload.profile = profileData;
+      responsePayload.requested_changes = row.requested_changes || {};
+      responsePayload.draft_data = row.draft_data || null;
+    }
+
+    return res.json(responsePayload);
   } catch (error) {
+    console.error('getPublicShareInfo error:', error);
     return res.status(500).json({ success: false, message: 'Failed to verify link.' });
   }
 };
@@ -694,8 +729,9 @@ const verifyPublicShareOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'OTP is required.' });
     }
     const r = await pool.query(
-      `SELECT r.*, e.*,
-              (r.share_otp_expires_at IS NULL OR r.share_otp_expires_at < NOW()) AS is_otp_expired
+      `SELECT r.id, r.share_otp_hash, r.requested_changes, r.draft_data,
+              (r.share_otp_expires_at IS NULL OR r.share_otp_expires_at < NOW()) AS is_otp_expired,
+              (to_jsonb(e) - 'password') AS emp_json
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,
@@ -719,10 +755,11 @@ const verifyPublicShareOtp = async (req, res) => {
       [sessionToken, row.id]
     );
 
+    const empObj = row.emp_json || {};
     const profileData = {};
     ALLOWED_EMPLOYEE_UPDATE_FIELDS.forEach((f) => {
-      if (Object.prototype.hasOwnProperty.call(row, f)) {
-        profileData[f] = row[f] || '';
+      if (Object.prototype.hasOwnProperty.call(empObj, f)) {
+        profileData[f] = empObj[f] || '';
       }
     });
 
@@ -874,10 +911,11 @@ const validatePublicShareSession = async (req, res) => {
       return res.status(409).json({ success: false, errorCode: 'SESSION_OTHER_DEVICE', message: 'Session failed: this form was opened on another device.' });
     }
 
+    const empObj = row.emp_json || {};
     const profileData = {};
     ALLOWED_EMPLOYEE_UPDATE_FIELDS.forEach((f) => {
-      if (Object.prototype.hasOwnProperty.call(row, f)) {
-        profileData[f] = row[f] || '';
+      if (Object.prototype.hasOwnProperty.call(empObj, f)) {
+        profileData[f] = empObj[f] || '';
       }
     });
 

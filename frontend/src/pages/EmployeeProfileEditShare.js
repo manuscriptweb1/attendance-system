@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
-import { FiShield, FiCheckCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser } from 'react-icons/fi';
+import { FiShield, FiCheckCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser, FiLoader } from 'react-icons/fi';
 
 const STEPS = [
   { id: 1, title: 'Personal & Photo' },
@@ -49,6 +49,7 @@ export default function EmployeeProfileEditShare() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [formData, setFormData] = useState({});
   const [busy, setBusy] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [step, setStep] = useState(1);
@@ -60,6 +61,26 @@ export default function EmployeeProfileEditShare() {
   const [cropX, setCropX] = useState(0);
   const [cropY, setCropY] = useState(0);
   const errorRef = useRef(null);
+  const formDataRef = useRef(formData);
+  const isDirtyRef = useRef(false);
+
+  useEffect(() => {
+    formDataRef.current = formData;
+    if (verified && !submitted) {
+      isDirtyRef.current = true;
+      try {
+        const lightweight = { ...formData };
+        ['profile_photo', 'pan_card_file', 'aadhar_card_file', 'bank_passbook_file'].forEach((k) => {
+          if (typeof lightweight[k] === 'string' && lightweight[k].startsWith('data:')) {
+            delete lightweight[k];
+          }
+        });
+        localStorage.setItem(`form_draft_${token}`, JSON.stringify(lightweight));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, [formData, verified, submitted, token]);
 
   useEffect(() => {
     if (error) {
@@ -68,7 +89,7 @@ export default function EmployeeProfileEditShare() {
   }, [error]);
 
   useEffect(() => {
-    api.get('/settings/upload-limits').then((res) => {
+    api.get('/settings/upload-limits', { skipServerDown: true }).then((res) => {
       if (res.data?.success && res.data.uploadLimits) {
         setUploadLimits(res.data.uploadLimits);
       }
@@ -176,39 +197,38 @@ export default function EmployeeProfileEditShare() {
     (async () => {
       try {
         setLoading(true);
-        const res = await api.get(`/profile-update-requests/public/${token}`);
+        const savedTok = localStorage.getItem(`form_session_${token}`);
+        const res = await api.get(`/profile-update-requests/public/${token}`, {
+          headers: savedTok ? { 'x-form-session': savedTok } : undefined,
+          skipServerDown: true,
+        });
         if (res.data?.success) {
           setInfo(res.data.request);
-          const savedTok = localStorage.getItem(`form_session_${token}`);
-          if (savedTok) {
+          if (res.data.session_valid && savedTok) {
+            let localBackup = {};
             try {
-              const sRes = await api.post(
-                `/profile-update-requests/public/${token}/validate-session`,
-                {},
-                { headers: { 'x-form-session': savedTok } }
-              );
-              if (sRes.data?.success) {
-                setSessionToken(savedTok);
-                setVerified(true);
-                setFormData({
-                  ...(sRes.data.profile || {}),
-                  ...(sRes.data.requested_changes || {}),
-                  ...(sRes.data.draft_data || {}),
-                });
-              }
-            } catch (sErr) {
-              const code = sErr.response?.data?.errorCode;
-              if (code === 'SESSION_OTHER_DEVICE') {
-                setError('Session failed: this form was opened on another device.');
-              } else {
-                localStorage.removeItem(`form_session_${token}`);
-                setSessionToken('');
-              }
+              localBackup = JSON.parse(localStorage.getItem(`form_draft_${token}`) || '{}');
+            } catch {
+              localBackup = {};
             }
+            setSessionToken(savedTok);
+            setVerified(true);
+            setFormData({
+              ...(res.data.profile || {}),
+              ...(res.data.requested_changes || {}),
+              ...(res.data.draft_data || {}),
+              ...localBackup,
+            });
+            isDirtyRef.current = false;
+          } else if (res.data.session_other_device) {
+            setError('Session failed: this form was opened on another device.');
+          } else if (savedTok) {
+            localStorage.removeItem(`form_session_${token}`);
+            setSessionToken('');
           }
         }
       } catch (err) {
-        setError(err.response?.data?.message || 'Invalid or expired link.');
+        setError(err.response?.data?.message || 'Unable to load link. Please check your connection and refresh.');
       } finally {
         setLoading(false);
       }
@@ -220,7 +240,11 @@ export default function EmployeeProfileEditShare() {
     try {
       setBusy(true);
       setError('');
-      const res = await api.post(`/profile-update-requests/public/${token}/verify-otp`, { otp });
+      const res = await api.post(
+        `/profile-update-requests/public/${token}/verify-otp`,
+        { otp },
+        { skipServerDown: true }
+      );
       if (res.data?.success) {
         if (res.data.session_token) {
           localStorage.setItem(`form_session_${token}`, res.data.session_token);
@@ -233,6 +257,7 @@ export default function EmployeeProfileEditShare() {
           ...(res.data.requested_changes || {}),
           ...(res.data.draft_data || {}),
         });
+        isDirtyRef.current = false;
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid OTP.');
@@ -243,14 +268,14 @@ export default function EmployeeProfileEditShare() {
 
   const handleResendOtp = async () => {
     try {
-      setBusy(true);
+      setResendingOtp(true);
       setError('');
-      const res = await api.post(`/profile-update-requests/public/${token}/send-otp`);
+      const res = await api.post(`/profile-update-requests/public/${token}/send-otp`, {}, { skipServerDown: true });
       setStatusMsg(res.data?.message || 'OTP sent.');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to resend OTP.');
     } finally {
-      setBusy(false);
+      setResendingOtp(false);
     }
   };
 
@@ -263,7 +288,8 @@ export default function EmployeeProfileEditShare() {
     }
     try {
       await api.post(`/profile-update-requests/public/${token}/validate-session`, {}, {
-        headers: { 'x-form-session': activeTok }
+        headers: { 'x-form-session': activeTok },
+        skipServerDown: true,
       });
       return true;
     } catch (err) {
@@ -289,10 +315,11 @@ export default function EmployeeProfileEditShare() {
       if (!silent) setSavingDraft(true);
       const res = await api.post(
         `/profile-update-requests/public/${token}/save-draft`,
-        { draft_data: formData },
-        { headers: { 'x-form-session': activeTok } }
+        { draft_data: formDataRef.current },
+        { headers: { 'x-form-session': activeTok }, skipServerDown: true }
       );
       if (res.data?.success && res.data.draft_data) {
+        isDirtyRef.current = false;
         setFormData((prev) => ({ ...prev, ...res.data.draft_data }));
         if (!silent) setStatusMsg('Draft saved! Your details and uploaded files are safely stored.');
       }
@@ -316,11 +343,13 @@ export default function EmployeeProfileEditShare() {
   useEffect(() => {
     if (!verified || submitted || !sessionToken) return;
     const timer = setInterval(() => {
-      void handleSaveDraft(true);
+      if (isDirtyRef.current && document.visibilityState === 'visible') {
+        void handleSaveDraft(true);
+      }
     }, 30000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verified, submitted, sessionToken, formData]);
+  }, [verified, submitted, sessionToken]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -333,10 +362,11 @@ export default function EmployeeProfileEditShare() {
       const res = await api.post(
         `/profile-update-requests/public/${token}/submit`,
         { submitted_data: formData },
-        { headers: { 'x-form-session': activeTok } }
+        { headers: { 'x-form-session': activeTok }, skipServerDown: true }
       );
       if (res.data?.success) {
         localStorage.removeItem(`form_session_${token}`);
+        localStorage.removeItem(`form_draft_${token}`);
         setSubmitted(true);
         setStatusMsg(res.data.message);
       }
@@ -409,11 +439,11 @@ export default function EmployeeProfileEditShare() {
     return true;
   };
 
-  const handleNextStep = async () => {
-    const ok = await checkSession();
-    if (!ok) return;
+  const handleNextStep = () => {
     if (validateStep(step)) {
-      void handleSaveDraft(true);
+      if (isDirtyRef.current) {
+        void handleSaveDraft(true);
+      }
       setStep((s) => Math.min(4, s + 1));
     }
   };
@@ -479,18 +509,32 @@ export default function EmployeeProfileEditShare() {
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || resendingOtp}
                 onClick={handleResendOtp}
-                className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50"
               >
-                <FiRefreshCw size={13} /> Resend OTP
+                {resendingOtp ? (
+                  <>
+                    <FiLoader className="animate-spin" size={13} /> Sending...
+                  </>
+                ) : (
+                  <>
+                    <FiRefreshCw size={13} /> Resend OTP
+                  </>
+                )}
               </button>
               <button
                 type="submit"
-                disabled={busy || otp.length < 6}
-                className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                disabled={busy || resendingOtp || otp.length < 6}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
               >
-                Verify & Unlock Form
+                {busy ? (
+                  <>
+                    <FiLoader className="animate-spin" size={15} /> Verifying...
+                  </>
+                ) : (
+                  'Verify & Unlock Form'
+                )}
               </button>
             </div>
           </form>
@@ -730,9 +774,15 @@ export default function EmployeeProfileEditShare() {
                   type="button"
                   disabled={savingDraft || busy}
                   onClick={() => handleSaveDraft(false)}
-                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
                 >
-                  {savingDraft ? 'Saving...' : 'Save Draft'}
+                  {savingDraft ? (
+                    <>
+                      <FiLoader className="animate-spin" size={14} /> Saving...
+                    </>
+                  ) : (
+                    'Save Draft'
+                  )}
                 </button>
               </div>
               {step < 4 ? (
@@ -750,9 +800,15 @@ export default function EmployeeProfileEditShare() {
                   onClick={(e) => {
                     if (!validateStep(4)) e.preventDefault();
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {busy ? 'Submitting...' : 'Submit to HR'}
+                  {busy ? (
+                    <>
+                      <FiLoader className="animate-spin" size={15} /> Submitting...
+                    </>
+                  ) : (
+                    'Submit to HR'
+                  )}
                 </button>
               )}
             </div>

@@ -47,8 +47,9 @@ api.interceptors.response.use(
     }
 
     // 2. Check if server is down (502, 503 non-maintenance, 504, or network error while online)
+    const skipServerDown = Boolean(error.config?.skipServerDown);
     const isServerUnreachable = 
-      !isMaintenance && (
+      !skipServerDown && !isMaintenance && (
         (error.response && [502, 503, 504].includes(error.response.status)) ||
         (!error.response && (error.code === 'ERR_NETWORK' || error.message === 'Network Error' || error.code === 'ECONNABORTED') && navigator.onLine)
       );

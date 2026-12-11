@@ -223,7 +223,7 @@ export default function NotificationsInboxScreen() {
                 style={[
                   styles.timeText,
                   {
-                    color: isUnread ? colors.primaryBlue : colors.textMuted,
+                    color: isUnread ? colors.textPrimary : colors.textMuted,
                     fontWeight: isUnread ? '700' : '500',
                   },
                 ]}
@@ -231,7 +231,7 @@ export default function NotificationsInboxScreen() {
                 {formatSmsTimestamp(item.created_at)}
               </Text>
               {isUnread && (
-                <View style={[styles.unreadDot, { backgroundColor: colors.primaryBlue }]} />
+                <View style={[styles.unreadDot, { backgroundColor: '#2563EB' }]} />
               )}
             </View>
           </View>

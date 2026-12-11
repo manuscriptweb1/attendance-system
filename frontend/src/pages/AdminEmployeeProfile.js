@@ -85,6 +85,7 @@ const AdminEmployeeProfile = () => {
   const [sharingProfile, setSharingProfile] = useState(false);
   const [shareModalData, setShareModalData] = useState(null);
   const [sendingCompletion, setSendingCompletion] = useState(false);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
 
   const handleSendProfileCompletion = async () => {
     if (!profileData?.employee) return;
@@ -417,25 +418,35 @@ const AdminEmployeeProfile = () => {
                   {/* Left: Avatar & Key Identifiers */}
                   <div className="flex items-center gap-4 sm:gap-5">
                     {/* Big Avatar / Employee Photo from Bucket */}
-                    <div className="relative shrink-0">
+                    <div className="relative shrink-0 group">
                       {(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? (
-                        <img
-                          src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
-                          alt={employee.name || 'Employee'}
-                          className="w-20 h-24 sm:w-24 sm:h-28 rounded-xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                            if (e.currentTarget.nextSibling) {
-                              e.currentTarget.nextSibling.style.display = 'flex';
-                            }
-                          }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreviewOpen(true)}
+                          title="Click to view full-resolution photo"
+                          className="relative block rounded-xl overflow-hidden focus:outline-none"
+                        >
+                          <img
+                            src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
+                            alt={employee.name || 'Employee'}
+                            className="w-24 h-28 sm:w-28 sm:h-32 rounded-xl object-cover object-top shadow-lg border-2 border-white/15 bg-admin-elevated transition-transform duration-200 group-hover:scale-[1.02]"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                              if (e.currentTarget.parentElement?.nextSibling) {
+                                e.currentTarget.parentElement.nextSibling.style.display = 'flex';
+                              }
+                            }}
+                          />
+                          <span className="absolute bottom-1.5 right-1.5 p-1 rounded-md bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                            <FiEye size={12} />
+                          </span>
+                        </button>
                       ) : null}
                       <div
                         style={{
                           display: (employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? 'none' : 'flex'
                         }}
-                        className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl bg-gradient-to-br from-[#3B82F6] to-purple-600 items-center justify-center text-white text-xl sm:text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10"
+                        className="w-24 h-28 sm:w-28 sm:h-32 rounded-xl bg-gradient-to-br from-[#3B82F6] to-purple-600 items-center justify-center text-white text-2xl sm:text-3xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/10"
                       >
                         {employee.name ? employee.name.charAt(0).toUpperCase() : 'E'}
                       </div>
@@ -1035,6 +1046,40 @@ const AdminEmployeeProfile = () => {
                   employee={employee}
                   onClose={() => setShowFormModal(false)}
                 />
+              )}
+
+              {/* Full-Resolution Photo Lightbox Modal */}
+              {photoPreviewOpen && (employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+                  onClick={() => setPhotoPreviewOpen(false)}
+                >
+                  <div
+                    className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full overflow-hidden shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-admin-border">
+                      <div>
+                        <p className="text-sm font-bold text-admin-text">{employee.name}</p>
+                        <p className="text-[11px] text-admin-secondary font-mono">{employee.employee_id}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoPreviewOpen(false)}
+                        className="p-1.5 rounded-lg text-admin-secondary hover:text-admin-text hover:bg-admin-bg"
+                      >
+                        <FiX size={18} />
+                      </button>
+                    </div>
+                    <div className="p-4 bg-admin-bg flex items-center justify-center">
+                      <img
+                        src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
+                        alt={employee.name || 'Employee'}
+                        className="max-h-[70vh] w-auto rounded-xl object-contain shadow-md"
+                      />
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* Master Profile Quick-Edit Modal */}

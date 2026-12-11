@@ -684,7 +684,7 @@ export default function AdminEmployeeRequests() {
                                         <FiShare2 size={14} />
                                       </button>
                                     )}
-                                    {item.status !== 'Approved' && item.status !== 'Rejected' && (
+                                    {(item.status === 'Pending' || item.status === 'Shared') && (
                                       <button
                                         disabled={isBusy}
                                         onClick={() => { setRejectModal(item); setRejectReason(''); }}

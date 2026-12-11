@@ -11,6 +11,7 @@ import { getAllAttendance, resetAttendance, deleteAttendance, clearDataByDate } 
 import { formatTime, formatDate, formatWorkingHours, formatTimeWithSeconds } from '../utils/formatTime';
 import { getErrorMessage } from '../utils/errorHandler';
 import { validateDateString } from '../utils/dateValidation';
+import { resolveStorageUrl } from '../utils/storageUrl';
 import { FiFilter, FiRefreshCw, FiTrash2, FiRotateCcw, FiCalendar, FiCheckCircle, FiClock, FiHome, FiTrendingUp, FiX, FiCamera } from 'react-icons/fi';
 import { sortEmployeeRows } from '../utils/sorting';
 
@@ -29,11 +30,9 @@ const AdminAttendance = () => {
   const [clearDialog, setClearDialog] = useState({ isOpen: false });
   const [selfieModal, setSelfieModal] = useState(null);
 
-  const resolveSelfieUrl = (raw) => {
+  const resolveSelfieUrl = (raw, opts = null) => {
     if (!raw) return null;
-    if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
-    const base = (process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '');
-    return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
+    return resolveStorageUrl(raw, opts);
   };
 
   const fetchAttendance = async () => {
@@ -413,11 +412,19 @@ const AdminAttendance = () => {
                   <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
                     <p className="text-xs font-bold uppercase tracking-wider text-admin-text">Check-In Selfie</p>
                     {resolveSelfieUrl(selfieModal.checkin_selfie_url) ? (
-                      <img
-                        src={resolveSelfieUrl(selfieModal.checkin_selfie_url)}
-                        alt="Check-In Selfie"
-                        className="w-full h-64 object-cover rounded-xl border border-admin-border"
-                      />
+                      <a
+                        href={resolveSelfieUrl(selfieModal.checkin_selfie_url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open full-resolution check-in selfie"
+                        className="block"
+                      >
+                        <img
+                          src={resolveSelfieUrl(selfieModal.checkin_selfie_url, { w: 560 })}
+                          alt="Check-In Selfie"
+                          className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                        />
+                      </a>
                     ) : (
                       <div className="h-64 px-4 text-center rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
                         {emptyText}
@@ -428,11 +435,19 @@ const AdminAttendance = () => {
                   <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-2">
                     <p className="text-xs font-bold uppercase tracking-wider text-admin-text">Check-Out Selfie</p>
                     {resolveSelfieUrl(selfieModal.checkout_selfie_url) ? (
-                      <img
-                        src={resolveSelfieUrl(selfieModal.checkout_selfie_url)}
-                        alt="Check-Out Selfie"
-                        className="w-full h-64 object-cover rounded-xl border border-admin-border"
-                      />
+                      <a
+                        href={resolveSelfieUrl(selfieModal.checkout_selfie_url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open full-resolution check-out selfie"
+                        className="block"
+                      >
+                        <img
+                          src={resolveSelfieUrl(selfieModal.checkout_selfie_url, { w: 560 })}
+                          alt="Check-Out Selfie"
+                          className="w-full h-64 object-cover rounded-xl border border-admin-border"
+                        />
+                      </a>
                     ) : (
                       <div className="h-64 px-4 text-center rounded-xl border border-dashed border-admin-border flex items-center justify-center text-xs text-admin-secondary">
                         {emptyText}

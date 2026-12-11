@@ -1,11 +1,23 @@
 const express = require('express');
 const router = express.Router();
+const sharp = require('sharp');
 const { 
   getPublicAttendanceMatrix, 
   getPublicHolidayInfo 
 } = require('../controllers/publicController');
 const { getSharedEmployeeProfile } = require('../controllers/mobileEmployeeController');
 const { fetchSupabaseObject } = require('../services/s3StorageService');
+
+// Bounded in-memory LRU cache for Lanczos3 + sharpened 2x Retina thumbnails
+const thumbCache = new Map();
+const MAX_THUMB_CACHE = 150;
+function setThumbCache(cacheKey, buf) {
+  if (thumbCache.size >= MAX_THUMB_CACHE) {
+    const oldestKey = thumbCache.keys().next().value;
+    if (oldestKey) thumbCache.delete(oldestKey);
+  }
+  thumbCache.set(cacheKey, buf);
+}
 
 // Public endpoints (no authentication required)
 router.get('/attendance-matrix', getPublicAttendanceMatrix);
@@ -24,15 +36,56 @@ router.get('/storage/file', async (req, res) => {
     if (!key || key.includes('..') || !allowedPrefix) {
       return res.status(400).json({ success: false, message: 'Invalid storage key.' });
     }
+
+    const rawW = parseInt(req.query.w, 10);
+    const rawH = parseInt(req.query.h, 10);
+    const w = Number.isFinite(rawW) && rawW >= 40 && rawW <= 1200 ? rawW : null;
+    const h = Number.isFinite(rawH) && rawH >= 40 && rawH <= 1200 ? rawH : null;
+
+    if (w) {
+      const cacheKey = `${key}|${w}|${h || 0}`;
+      const cached = thumbCache.get(cacheKey);
+      if (cached) {
+        thumbCache.delete(cacheKey);
+        thumbCache.set(cacheKey, cached);
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(cached);
+      }
+    }
+
     const supaRes = await fetchSupabaseObject(key);
     if (!supaRes.ok) {
       return res.status(supaRes.status === 404 ? 404 : 502).json({ success: false, message: 'File not found.' });
     }
     const contentType = supaRes.headers.get('content-type') || 'application/octet-stream';
+    const origBuf = Buffer.from(await supaRes.arrayBuffer());
+
+    if (w && /^image\//i.test(contentType) && !contentType.includes('svg')) {
+      try {
+        const resized = await sharp(origBuf)
+          .rotate()
+          .resize(w, h || null, {
+            kernel: sharp.kernel.lanczos3,
+            fit: h ? 'cover' : 'inside',
+            position: 'top',
+            withoutEnlargement: true,
+          })
+          .sharpen({ sigma: 0.7, m1: 0.6, m2: 1.5 })
+          .jpeg({ quality: 92, mozjpeg: true })
+          .toBuffer();
+        setThumbCache(`${key}|${w}|${h || 0}`, resized);
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(resized);
+      } catch (sharpErr) {
+        console.warn('sharp thumbnail fallback:', sharpErr.message);
+      }
+    }
+
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'private, max-age=300');
-    const arrayBuf = await supaRes.arrayBuffer();
-    return res.send(Buffer.from(arrayBuf));
+    return res.send(origBuf);
   } catch (err) {
     console.error('storage/file proxy error:', err.message);
     return res.status(500).json({ success: false, message: 'Failed to load file.' });

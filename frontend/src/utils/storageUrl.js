@@ -4,7 +4,17 @@
  * so they load in <img> tags without 400/401 SigV4 authorization errors.
  */
 
-export const resolveStorageUrl = (urlOrKey) => {
+const appendThumbParams = (url, opts) => {
+  if (!opts || (!opts.w && !opts.h)) return url;
+  if (!url.includes('/public/storage/file') && !url.includes('/storage/file')) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  const parts = [];
+  if (opts.w) parts.push(`w=${encodeURIComponent(opts.w)}`);
+  if (opts.h) parts.push(`h=${encodeURIComponent(opts.h)}`);
+  return parts.length ? `${url}${sep}${parts.join('&')}` : url;
+};
+
+export const resolveStorageUrl = (urlOrKey, opts = null) => {
   if (!urlOrKey || typeof urlOrKey !== 'string') return '';
   const trimmed = urlOrKey.trim();
   if (!trimmed) return '';
@@ -24,12 +34,12 @@ export const resolveStorageUrl = (urlOrKey) => {
   // e.g. https://<bucket>.<account_id>.r2.cloudflarestorage.com/<key>
   if (trimmed.includes('.r2.cloudflarestorage.com/')) {
     const key = trimmed.split('.r2.cloudflarestorage.com/')[1];
-    return `${apiBase}/public/storage/file?key=${encodeURIComponent(key)}`;
+    return appendThumbParams(`${apiBase}/public/storage/file?key=${encodeURIComponent(key)}`, opts);
   }
 
   // If it already points to our streaming proxy endpoint
   if (trimmed.startsWith('/api/public/storage/file') || trimmed.startsWith('/api/storage/file')) {
-    return `${rootBase}${trimmed}`;
+    return appendThumbParams(`${rootBase}${trimmed}`, opts);
   }
 
   // If it's a local upload path like /uploads/...
@@ -39,10 +49,10 @@ export const resolveStorageUrl = (urlOrKey) => {
 
   // If it's a raw key like "companies/...", "platform/...", "founder/..."
   if (trimmed.startsWith('companies/') || trimmed.startsWith('platform/') || trimmed.startsWith('founder/')) {
-    return `${apiBase}/public/storage/file?key=${encodeURIComponent(trimmed)}`;
+    return appendThumbParams(`${apiBase}/public/storage/file?key=${encodeURIComponent(trimmed)}`, opts);
   }
 
-  return trimmed;
+  return appendThumbParams(trimmed, opts);
 };
 
 export default resolveStorageUrl;

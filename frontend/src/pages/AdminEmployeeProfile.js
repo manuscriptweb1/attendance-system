@@ -427,7 +427,7 @@ const AdminEmployeeProfile = () => {
                           className="relative block rounded-xl overflow-hidden focus:outline-none"
                         >
                           <img
-                            src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
+                            src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url, { w: 224, h: 256 })}
                             alt={employee.name || 'Employee'}
                             className="w-24 h-28 sm:w-28 sm:h-32 rounded-xl object-cover object-top shadow-lg border-2 border-white/15 bg-admin-elevated transition-transform duration-200 group-hover:scale-[1.02]"
                             onError={(e) => {

@@ -482,15 +482,66 @@ export const verifyPinResetOtp = (employee_id, otp) =>
 export const getMyProfile = () =>
   api.get('/employees/my-profile');
 
+const postMultipart = async (path, formData, timeoutMs = 45000) => {
+  const sendWithToken = async (token) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const headers = { Accept: 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const resp = await fetch(`${API_URL}${path}`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+      const json = await resp.json().catch(() => ({}));
+      return { status: resp.status, ok: resp.ok, data: json };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        const tErr = new Error('Request timed out. Please try again.');
+        tErr.code = 'ECONNABORTED';
+        throw tErr;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let token = await getAccessToken();
+  let result = await sendWithToken(token);
+
+  if (result.status === 401) {
+    const refreshToken = await getRefreshToken();
+    if (refreshToken) {
+      const refreshRes = await axios
+        .post(`${API_URL}/auth/refresh-token`, { refreshToken }, { timeout: 15000 })
+        .catch(() => null);
+      const newAccess = refreshRes?.data?.accessToken;
+      if (newAccess) {
+        await setAccessToken(newAccess);
+        if (refreshRes?.data?.refreshToken) {
+          await setRefreshToken(refreshRes.data.refreshToken);
+        }
+        result = await sendWithToken(newAccess);
+      }
+    }
+  }
+
+  if (!result.ok) {
+    const err = new Error(result.data?.message || 'Upload failed.');
+    err.response = { status: result.status, data: result.data };
+    throw err;
+  }
+  return { data: result.data };
+};
+
 export const uploadProfilePhoto = (formData) =>
-  api.post('/employees/photo', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  postMultipart('/employees/photo', formData);
 
 export const createProfileUpdateRequest = (formData) =>
-  api.post('/profile-update-requests', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  postMultipart('/profile-update-requests', formData);
 
 export const getMyProfileUpdateRequests = () =>
   api.get('/profile-update-requests/my-requests');

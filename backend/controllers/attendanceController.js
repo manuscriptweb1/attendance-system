@@ -1488,6 +1488,7 @@ const getAllAttendance = async (req, res) => {
 
     const result = await pool.query(query, values);
 
+    const settings = await getSettingsFromDB();
     const officeTimes = getOfficeTimes(settings);
     const lateTimeInMinutes = officeTimes.lateTime;
     const endTimeInMinutes = officeTimes.endTime;

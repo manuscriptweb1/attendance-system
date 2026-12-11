@@ -251,18 +251,19 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         suppressNextBackgroundLock();
         await Location.enableNetworkProviderAsync().catch(() => {});
       }
-      // Give the OS/GPS hardware a few seconds to turn on and initialize
-      for (let i = 0; i < 6; i++) {
-        await delay(600);
+      // Give the OS/GPS hardware time to turn on and initialize
+      for (let i = 0; i < 8; i++) {
+        await delay(500);
         servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
         if (servicesEnabled) {
-          await delay(1200); // Extra warm-up once toggled on
+          await delay(800);
           break;
         }
       }
     }
 
-    // Sample GPS fixes via watchPositionAsync so we don't settle on an initial coarse (e.g. 100m) network fix
+    // Use Accuracy.High (Android FusedLocationProvider: GPS + Wi-Fi + Cell) so indoor fixes succeed quickly.
+    // Watch for up to 5s to prefer <= 45m accuracy, while racing getCurrentPositionAsync(High) as immediate backup.
     let pos = await new Promise((resolve) => {
       let best = null;
       let settled = false;
@@ -275,12 +276,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         }
         resolve(result);
       };
-      const timer = setTimeout(() => finish(best), 7500);
+      const timer = setTimeout(() => finish(best), 5000);
 
       Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.BestForNavigation,
-          timeInterval: 400,
+          accuracy: Location.Accuracy.High,
+          timeInterval: 300,
           distanceInterval: 0,
         },
         (update) => {
@@ -292,7 +293,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           if (!best || (Number.isFinite(acc) && (!Number.isFinite(bestAcc) || acc < bestAcc))) {
             best = update;
           }
-          if (Number.isFinite(acc) && acc <= 40) {
+          if (Number.isFinite(acc) && acc <= 45) {
             clearTimeout(timer);
             finish(update);
           }
@@ -313,9 +314,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
       const attempts = [
-        { accuracy: Location.Accuracy.BestForNavigation, timeout: 10000, waitBefore: 0 },
-        { accuracy: Location.Accuracy.High, timeout: 10000, waitBefore: 1000 },
-        { accuracy: Location.Accuracy.Balanced, timeout: 8000, waitBefore: 1000 },
+        { accuracy: Location.Accuracy.High, timeout: 6000, waitBefore: 0 },
+        { accuracy: Location.Accuracy.Balanced, timeout: 6000, waitBefore: 400 },
+        { accuracy: Location.Accuracy.Low, timeout: 4000, waitBefore: 300 },
       ];
 
       for (const attempt of attempts) {
@@ -338,8 +339,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
       pos = await Location.getLastKnownPositionAsync({
-        maxAge: 120000,
-        requiredAccuracy: 100,
+        maxAge: 600000,
+        requiredAccuracy: 500,
       }).catch(() => null);
     }
 

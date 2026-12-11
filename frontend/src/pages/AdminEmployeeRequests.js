@@ -665,30 +665,22 @@ export default function AdminEmployeeRequests() {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="inline-flex items-center gap-1.5">
-                                    {(item.status === 'Submitted' || (hasSubmitted && item.status === 'Approved')) && (
+                                    {(item.status === 'Submitted' ||
+                                      hasSubmitted ||
+                                      (item.requested_changes && Object.keys(item.requested_changes).length > 0)) && (
                                       <button
                                         onClick={() => setViewSubmissionModal(item)}
-                                        title="View Submitted Form"
+                                        title="View Request Details"
                                         className="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25"
                                       >
                                         <FiEye size={14} />
                                       </button>
                                     )}
-                                    {(item.status === 'Pending' || item.status === 'Shared') && (
-                                      <button
-                                        disabled={isBusy}
-                                        onClick={() => handleShare(item)}
-                                        title="Share OTP Link"
-                                        className="p-2 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25"
-                                      >
-                                        <FiShare2 size={14} />
-                                      </button>
-                                    )}
-                                    {(item.status === 'Pending' || item.status === 'Shared') && (
+                                    {item.status === 'Shared' && (
                                       <button
                                         disabled={isBusy}
                                         onClick={() => { setRejectModal(item); setRejectReason(''); }}
-                                        title="Revoke & Reject with Reason"
+                                        title="Revoke Link & Reject with Reason"
                                         className="p-2 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25"
                                       >
                                         <FiXCircle size={14} />
@@ -801,6 +793,13 @@ export default function AdminEmployeeRequests() {
           { label: 'PAN Card', url: dataObj.pan_card_url || dataObj.pan_card_file },
           { label: 'Aadhaar Card', url: dataObj.aadhar_card_url || dataObj.aadhar_card_file },
           { label: 'Bank Passbook', url: dataObj.bank_passbook_url || dataObj.bank_passbook_file },
+          {
+            label: 'Supporting Proof',
+            url:
+              viewSubmissionModal.document_proof_url && viewSubmissionModal.document_proof_url !== photoUrl
+                ? viewSubmissionModal.document_proof_url
+                : null,
+          },
         ].filter((d) => typeof d.url === 'string' && (d.url.startsWith('/api/') || d.url.startsWith('http') || d.url.startsWith('data:')));
         const textEntries = Object.entries(dataObj).filter(
           ([k, v]) =>
@@ -836,11 +835,11 @@ export default function AdminEmployeeRequests() {
                 </div>
               )}
 
-              {textEntries.length === 0 ? (
+              {textEntries.length === 0 && !photoUrl && docLinks.length === 0 ? (
                 <div className="p-6 text-center rounded-xl bg-admin-bg border border-admin-border text-xs text-admin-secondary">
                   No submitted details yet.
                 </div>
-              ) : (
+              ) : textEntries.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-admin-bg border border-admin-border text-xs">
                   {textEntries.map(([k, v]) => (
                     <div key={k} className={k.includes('address') ? 'sm:col-span-2' : ''}>
@@ -849,7 +848,7 @@ export default function AdminEmployeeRequests() {
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
 
               {docLinks.length > 0 && (
                 <div className="space-y-2">

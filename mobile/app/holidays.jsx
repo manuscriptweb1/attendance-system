@@ -150,8 +150,8 @@ export default function HolidaysScreen() {
       >
         {/* Compact Banner */}
         <Card style={styles.banner}>
-          <View style={[styles.bannerIcon, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
-            <Feather name="calendar" size={20} color={colors.textPrimary} />
+          <View style={[styles.bannerIcon, { backgroundColor: 'rgba(124, 58, 237, 0.12)', borderColor: 'rgba(124, 58, 237, 0.25)' }]}>
+            <Feather name="calendar" size={20} color="#7C3AED" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>Company Holiday Calendar</Text>

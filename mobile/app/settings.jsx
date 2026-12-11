@@ -625,8 +625,8 @@ export default function SettingsScreen() {
             activeOpacity={0.7}
             style={[styles.permRow, { borderBottomColor: colors.borderSubtle }]}
           >
-            <View style={[styles.permIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="map-pin" size={16} color={colors.textPrimary} />
+            <View style={[styles.permIcon, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
+              <Feather name="map-pin" size={16} color="#2563EB" />
             </View>
             <View style={{ flex: 1, flexShrink: 1, paddingRight: 10 }}>
               <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Location Access</Text>
@@ -652,8 +652,8 @@ export default function SettingsScreen() {
             activeOpacity={0.7}
             style={[styles.permRow, { borderBottomColor: colors.borderSubtle }]}
           >
-            <View style={[styles.permIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="camera" size={16} color={colors.textPrimary} />
+            <View style={[styles.permIcon, { backgroundColor: 'rgba(13, 148, 136, 0.12)' }]}>
+              <Feather name="camera" size={16} color="#0D9488" />
             </View>
             <View style={{ flex: 1, flexShrink: 1, paddingRight: 10 }}>
               <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Camera Access</Text>

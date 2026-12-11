@@ -23,12 +23,12 @@ import Skeleton from '../../components/ui/Skeleton';
 import { formatDateDMY, formatNotificationTextDates } from '../../utils/dateUtils';
 
 const TYPE_META = {
-  holiday: { icon: 'calendar', color: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
+  holiday: { icon: 'calendar', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
   request: { icon: 'file-text', color: '#059669', bg: 'rgba(5, 150, 105, 0.12)' },
   attendance: { icon: 'clock', color: '#D97706', bg: 'rgba(217, 119, 6, 0.12)' },
-  payroll: { icon: 'credit-card', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
+  payroll: { icon: 'credit-card', color: '#4F46E5', bg: 'rgba(79, 70, 229, 0.12)' },
   profile: { icon: 'user', color: '#0891B2', bg: 'rgba(8, 145, 178, 0.12)' },
-  general: { icon: 'bell', color: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
+  general: { icon: 'bell', color: '#2563EB', bg: 'rgba(59, 130, 246, 0.12)' },
 };
 
 function formatSmsTimestamp(isoStr) {
@@ -184,13 +184,13 @@ export default function NotificationsInboxScreen() {
         style={[
           styles.rowItem,
           {
-            backgroundColor: isUnread ? colors.cardElevated : colors.surface,
+            backgroundColor: isUnread ? 'rgba(59, 130, 246, 0.06)' : colors.surface,
             borderBottomColor: colors.border,
           },
         ]}
       >
-        <View style={[styles.avatarCircle, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-          <Feather name={meta.icon} size={20} color={colors.textPrimary} />
+        <View style={[styles.avatarCircle, { backgroundColor: meta.bg }]}>
+          <Feather name={meta.icon} size={20} color={meta.color} />
         </View>
 
         <View style={styles.rowCenter}>
@@ -268,8 +268,8 @@ export default function NotificationsInboxScreen() {
         <View style={styles.headerTitleWrap}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Notifications</Text>
           {unreadCount > 0 && (
-            <View style={[styles.unreadChip, { backgroundColor: colors.textPrimary }]}>
-              <Text style={[styles.unreadChipText, { color: colors.card }]}>{unreadCount}</Text>
+            <View style={[styles.unreadChip, { backgroundColor: '#2563EB' }]}>
+              <Text style={[styles.unreadChipText, { color: '#FFFFFF' }]}>{unreadCount}</Text>
             </View>
           )}
         </View>
@@ -281,12 +281,12 @@ export default function NotificationsInboxScreen() {
             style={[
               styles.markAllBtn,
               {
-                backgroundColor: colors.cardElevated,
-                borderColor: colors.border,
+                backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                borderColor: 'rgba(59, 130, 246, 0.28)',
               },
             ]}
           >
-            <Text style={[styles.markAllText, { color: colors.textPrimary }]}>
+            <Text style={[styles.markAllText, { color: '#2563EB' }]}>
               {markingAll ? '...' : 'Read all'}
             </Text>
           </TouchableOpacity>

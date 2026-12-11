@@ -607,8 +607,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               </View>
             )}
           </View>
-          <View style={[styles.iconPill, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-            <Feather name="clock" size={18} color={colors.textPrimary} />
+          <View style={[styles.iconPill, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
+            <Feather name="clock" size={18} color="#2563EB" />
           </View>
         </View>
 
@@ -768,8 +768,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             }
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="clock" size={16} color={colors.textPrimary} />
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
+              <Feather name="clock" size={16} color="#2563EB" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance</Text>
@@ -782,8 +782,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/id-card')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="credit-card" size={16} color={colors.textPrimary} />
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(13, 148, 136, 0.12)' }]}>
+              <Feather name="credit-card" size={16} color="#0D9488" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
@@ -798,8 +798,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/holidays')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="calendar" size={16} color={colors.textPrimary} />
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(124, 58, 237, 0.12)' }]}>
+              <Feather name="calendar" size={16} color="#7C3AED" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Holidays</Text>
@@ -812,8 +812,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/settings')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="settings" size={16} color={colors.textPrimary} />
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(100, 116, 139, 0.12)' }]}>
+              <Feather name="settings" size={16} color="#475569" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Settings</Text>
@@ -829,8 +829,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           activeOpacity={0.8}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name="credit-card" size={16} color={colors.textPrimary} />
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(79, 70, 229, 0.12)' }]}>
+              <Feather name="credit-card" size={16} color="#4F46E5" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Employee ID Card</Text>

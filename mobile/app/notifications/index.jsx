@@ -150,7 +150,11 @@ export default function NotificationsInboxScreen() {
     try {
       setMarkingAll(true);
       await markNotificationsRead({ all: true });
-      setNotifications((prev) => prev.map((item) => ({ ...item, is_read: true })));
+      setNotifications((prev) => {
+        const updated = prev.map((item) => ({ ...item, is_read: true }));
+        setCachedData(user, 'notifications_inbox', updated).catch(() => {});
+        return updated;
+      });
       setUnreadNotificationCount(0);
       Notifications.setBadgeCountAsync(0).catch(() => {});
       refreshUnreadNotifications();

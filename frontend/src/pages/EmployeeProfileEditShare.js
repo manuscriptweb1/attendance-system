@@ -38,6 +38,13 @@ const STEP_FIELDS = {
   ],
 };
 
+const resolveFileUrl = (raw) => {
+  if (!raw || typeof raw !== 'string') return '';
+  if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
+  const base = (process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '');
+  return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
+};
+
 export default function EmployeeProfileEditShare() {
   const { token } = useParams();
   const [loading, setLoading] = useState(true);
@@ -197,35 +204,11 @@ export default function EmployeeProfileEditShare() {
     (async () => {
       try {
         setLoading(true);
-        const savedTok = localStorage.getItem(`form_session_${token}`);
         const res = await api.get(`/profile-update-requests/public/${token}`, {
-          headers: savedTok ? { 'x-form-session': savedTok } : undefined,
           skipServerDown: true,
         });
         if (res.data?.success) {
           setInfo(res.data.request);
-          if (res.data.session_valid && savedTok) {
-            let localBackup = {};
-            try {
-              localBackup = JSON.parse(localStorage.getItem(`form_draft_${token}`) || '{}');
-            } catch {
-              localBackup = {};
-            }
-            setSessionToken(savedTok);
-            setVerified(true);
-            setFormData({
-              ...(res.data.profile || {}),
-              ...(res.data.requested_changes || {}),
-              ...(res.data.draft_data || {}),
-              ...localBackup,
-            });
-            isDirtyRef.current = false;
-          } else if (res.data.session_other_device) {
-            setError('Session failed: this form was opened on another device.');
-          } else if (savedTok) {
-            localStorage.removeItem(`form_session_${token}`);
-            setSessionToken('');
-          }
         }
       } catch (err) {
         setError(err.response?.data?.message || 'Unable to load link. Please check your connection and refresh.');
@@ -315,13 +298,13 @@ export default function EmployeeProfileEditShare() {
       if (!silent) setSavingDraft(true);
       const res = await api.post(
         `/profile-update-requests/public/${token}/save-draft`,
-        { draft_data: formDataRef.current },
+        { draft_data: formDataRef.current, send_email: !silent },
         { headers: { 'x-form-session': activeTok }, skipServerDown: true }
       );
       if (res.data?.success && res.data.draft_data) {
         isDirtyRef.current = false;
         setFormData((prev) => ({ ...prev, ...res.data.draft_data }));
-        if (!silent) setStatusMsg('Draft saved! Your details and uploaded files are safely stored.');
+        if (!silent) setStatusMsg(res.data.message || 'Saved! A continue link has been sent to your email.');
       }
     } catch (err) {
       const code = err.response?.data?.errorCode;
@@ -495,7 +478,9 @@ export default function EmployeeProfileEditShare() {
         ) : !verified && info ? (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <p className="text-sm text-slate-600">
-              Enter the 6-digit OTP sent to <span className="font-semibold text-slate-900">{info.masked_email}</span>
+              {info.share_verified
+                ? <>Enter your 6-digit OTP or click <strong>Send New OTP</strong> to receive a fresh code at <span className="font-semibold text-slate-900">{info.masked_email}</span></>
+                : <>Enter the 6-digit OTP sent to <span className="font-semibold text-slate-900">{info.masked_email}</span></>}
             </p>
             <input
               type="text"
@@ -519,7 +504,7 @@ export default function EmployeeProfileEditShare() {
                   </>
                 ) : (
                   <>
-                    <FiRefreshCw size={13} /> Resend OTP
+                    <FiRefreshCw size={13} /> {info.share_verified ? 'Send New OTP' : 'Resend OTP'}
                   </>
                 )}
               </button>
@@ -565,8 +550,8 @@ export default function EmployeeProfileEditShare() {
             {step === 1 && (
               <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-                  {formData.profile_photo ? (
-                    <img src={formData.profile_photo} alt="Profile" className="w-full h-full object-cover" />
+                  {(formData.profile_photo || formData.photo_url) ? (
+                    <img src={resolveFileUrl(formData.profile_photo || formData.photo_url)} alt="Profile" className="w-full h-full object-cover" />
                   ) : (
                     <FiUser size={24} className="text-slate-400" />
                   )}
@@ -781,7 +766,7 @@ export default function EmployeeProfileEditShare() {
                       <FiLoader className="animate-spin" size={14} /> Saving...
                     </>
                   ) : (
-                    'Save Draft'
+                    'Save'
                   )}
                 </button>
               </div>

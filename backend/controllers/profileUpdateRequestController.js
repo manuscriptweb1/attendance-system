@@ -137,6 +137,46 @@ async function sendShareOtpEmail({ toEmail, employeeName, otp, shareUrl, request
   }
 }
 
+async function sendSaveContinueEmail({ toEmail, employeeName, shareUrl, requestNumber }) {
+  try {
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASSWORD
+      }
+    });
+
+    const fromName = process.env.MAIL_FROM_NAME || 'MTM Attendance';
+    const fromEmail = process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL;
+
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: toEmail,
+      subject: `Profile Update Saved — Continue Your Form (${requestNumber})`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #0f172a; margin-top: 0;">Your Progress Has Been Saved</h2>
+          <p>Hello <strong>${employeeName || 'Employee'}</strong>,</p>
+          <p>Your profile update details for request <strong>${requestNumber}</strong> have been safely saved.</p>
+          <p>To continue completing and submitting your form later, click the button below and verify with an OTP:</p>
+          <p style="text-align: center; margin: 24px 0;">
+            <a href="${shareUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Continue Profile Form</a>
+          </p>
+          <p style="font-size: 12px; color: #64748b;">If your previous OTP has expired, click "Send New OTP" on the verification page to receive a fresh 6-digit code.</p>
+        </div>
+      `
+    });
+    return true;
+  } catch (err) {
+    console.warn('sendSaveContinueEmail warning:', err.message);
+    return false;
+  }
+}
+
 /**
  * POST /api/profile-update-requests (Employee)
  */
@@ -934,10 +974,14 @@ const validatePublicShareSession = async (req, res) => {
 const savePublicProfileDraft = async (req, res) => {
   try {
     const { token } = req.params;
-    const { draft_data } = req.body || {};
+    const { draft_data, send_email } = req.body || {};
     const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
     const r = await pool.query(
-      `SELECT id, request_number, employee_id, status, share_verified, active_session_token FROM profile_update_requests WHERE share_token = $1 LIMIT 1`,
+      `SELECT r.id, r.request_number, r.employee_id, r.status, r.share_verified, r.active_session_token,
+              e.email, e.name AS emp_name
+       FROM profile_update_requests r
+       JOIN employees e ON e.employee_id = r.employee_id
+       WHERE r.share_token = $1 LIMIT 1`,
       [token]
     );
     if (r.rows.length === 0) {
@@ -984,7 +1028,24 @@ const savePublicProfileDraft = async (req, res) => {
       `UPDATE profile_update_requests SET draft_data = $1::jsonb, updated_at = NOW() WHERE id = $2`,
       [JSON.stringify(cleanDraft), row.id]
     );
-    return res.json({ success: true, message: 'Draft saved.', draft_data: cleanDraft });
+
+    let emailSent = false;
+    if (send_email && row.email) {
+      const frontendBase = (process.env.FRONTEND_URL || 'https://hr.mstm.app').replace(/\/$/, '');
+      emailSent = await sendSaveContinueEmail({
+        toEmail: row.email,
+        employeeName: row.emp_name,
+        shareUrl: `${frontendBase}/employee/profile-edit/${token}`,
+        requestNumber: row.request_number
+      });
+    }
+
+    return res.json({
+      success: true,
+      email_sent: emailSent,
+      message: emailSent ? 'Saved! A continue link has been sent to your email.' : 'Progress saved.',
+      draft_data: cleanDraft
+    });
   } catch (err) {
     console.error('savePublicProfileDraft error:', err);
     return res.status(500).json({ success: false, message: 'Failed to save draft.' });

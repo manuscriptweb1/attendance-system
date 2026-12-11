@@ -27,47 +27,55 @@ const validateAttendance = async (req, latitude, longitude, accuracy, isWFH = fa
     console.log('Allowed Radius:', settings.companyLocation.allowedRadius, 'meters');
     console.log('Received GPS Accuracy:', accuracy, 'meters');
 
-    // Perform location validation
+    // Perform location validation only when required by mode
     let locationValid = false;
     let locationMessage = '';
     let locationDistance = null;
     let accuracyInfo = null;
 
-    // Check GPS accuracy first
-    const accuracyCheck = await validateGPSAccuracy(accuracy);
-    accuracyInfo = {
-      accuracy: accuracyCheck.accuracy,
-      threshold: accuracyCheck.threshold
-    };
+    if (validationMode !== 'network_only') {
+      // Check GPS accuracy first
+      const accuracyCheck = await validateGPSAccuracy(accuracy);
+      accuracyInfo = {
+        accuracy: accuracyCheck.accuracy,
+        threshold: accuracyCheck.threshold
+      };
 
-    if (!accuracyCheck.valid) {
-      console.log('❌ GPS accuracy validation FAILED:', accuracyCheck.message);
-      locationValid = false;
-      locationMessage = accuracyCheck.message;
-    } else {
-      console.log('✅ GPS accuracy validation PASSED');
-      // GPS accuracy is acceptable, check location
-      const locationCheck = await validateLocation(
-        parseFloat(latitude),
-        parseFloat(longitude),
-        false
-      );
-      locationValid = locationCheck.valid;
-      locationMessage = locationCheck.message;
-      locationDistance = locationCheck.distance;
+      if (!accuracyCheck.valid) {
+        console.log('❌ GPS accuracy validation FAILED:', accuracyCheck.message);
+        locationValid = false;
+        locationMessage = accuracyCheck.message;
+      } else {
+        console.log('✅ GPS accuracy validation PASSED');
+        // GPS accuracy is acceptable, check location
+        const locationCheck = await validateLocation(
+          parseFloat(latitude),
+          parseFloat(longitude),
+          false
+        );
+        locationValid = locationCheck.valid;
+        locationMessage = locationCheck.message;
+        locationDistance = locationCheck.distance;
 
-      console.log(locationValid ? '✅ Location validation PASSED' : '❌ Location validation FAILED');
+        console.log(locationValid ? '✅ Location validation PASSED' : '❌ Location validation FAILED');
+      }
     }
 
-    // Perform network validation
-    const networkCheck = await validateNetwork(req);
-    const networkValid = networkCheck.valid;
-    const networkMessage = networkCheck.message;
+    // Perform network/IP validation only when required by mode (skip for location_only)
+    let networkValid = false;
+    let networkMessage = 'Skipped (location_only mode)';
+    if (validationMode !== 'location_only') {
+      const networkCheck = await validateNetwork(req);
+      networkValid = networkCheck.valid;
+      networkMessage = networkCheck.message;
+      console.log('Network Valid:', networkValid, '-', networkMessage);
+    }
 
-    console.log('Network Valid:', networkValid, '-', networkMessage);
     console.log('=== VALIDATION RESULTS ===');
     console.log('Location Valid:', locationValid);
-    console.log('Network Valid:', networkValid);
+    if (validationMode !== 'location_only') {
+      console.log('Network Valid:', networkValid);
+    }
     console.log('Mode:', validationMode);
 
     // Apply validation mode

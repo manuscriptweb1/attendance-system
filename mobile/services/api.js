@@ -483,31 +483,30 @@ export const getMyProfile = () =>
   api.get('/employees/my-profile');
 
 const postMultipart = async (path, formData, timeoutMs = 45000) => {
-  const sendWithToken = async (token) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const headers = { Accept: 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const resp = await fetch(`${API_URL}${path}`, {
-        method: 'POST',
-        headers,
-        body: formData,
-        signal: controller.signal,
-      });
-      const json = await resp.json().catch(() => ({}));
-      return { status: resp.status, ok: resp.ok, data: json };
-    } catch (err) {
-      if (err?.name === 'AbortError') {
+  const sendWithToken = (token) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_URL}${path}`);
+      xhr.timeout = timeoutMs;
+      xhr.setRequestHeader('Accept', 'application/json');
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.onload = () => {
+        let json = {};
+        try {
+          json = JSON.parse(xhr.responseText || '{}');
+        } catch {
+          json = {};
+        }
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data: json });
+      };
+      xhr.onerror = () => reject(new Error('Network error while uploading. Please try again.'));
+      xhr.ontimeout = () => {
         const tErr = new Error('Request timed out. Please try again.');
         tErr.code = 'ECONNABORTED';
-        throw tErr;
-      }
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+        reject(tErr);
+      };
+      xhr.send(formData);
+    });
 
   let token = await getAccessToken();
   let result = await sendWithToken(token);

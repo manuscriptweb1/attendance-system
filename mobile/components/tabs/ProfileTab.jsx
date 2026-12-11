@@ -319,7 +319,7 @@ export default function ProfileScreen({ isActive = false }) {
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 0.78,
+        quality: 0.95,
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const a = res.assets[0];

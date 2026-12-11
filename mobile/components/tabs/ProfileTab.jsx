@@ -319,7 +319,7 @@ export default function ProfileScreen({ isActive = false }) {
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 1,
+        quality: 0.78,
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const a = res.assets[0];
@@ -1113,12 +1113,12 @@ export default function ProfileScreen({ isActive = false }) {
                 paddingHorizontal: 14,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: colors.primaryBlue,
-                backgroundColor: colors.primaryBlueLight,
+                borderColor: colors.borderDark || colors.border,
+                backgroundColor: colors.cardElevated,
               }}
             >
-              <Feather name="image" size={16} color={colors.primaryBlue} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primaryBlue, marginLeft: 8 }}>
+              <Feather name="image" size={16} color={colors.textPrimary} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary, marginLeft: 8 }}>
                 {proofFile ? 'Change Selected Photo' : 'Select Profile Photo from Gallery'}
               </Text>
             </TouchableOpacity>

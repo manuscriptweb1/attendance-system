@@ -286,15 +286,21 @@ const createUpdateRequest = async (req, res) => {
 
     let proofUrl = null;
     let proofName = null;
-    if (req.file) {
-      const uploaded = await uploadEmployeeFile({
-        employeeId: emp.employee_id,
-        subFolder: 'proof',
-        filename: req.file.originalname || 'proof.pdf',
-        buffer: req.file.buffer,
-        contentType: req.file.mimetype || 'application/pdf'
-      });
-      proofUrl = uploaded.url;
+    const [uploadedProof, hasHr] = await Promise.all([
+      req.file
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: req.file.originalname || 'proof.pdf',
+            buffer: req.file.buffer,
+            contentType: req.file.mimetype || 'application/pdf'
+          })
+        : Promise.resolve(null),
+      hasActiveHrAccount()
+    ]);
+
+    if (uploadedProof) {
+      proofUrl = uploadedProof.url;
       proofName = req.file.originalname;
       if (cardType === 'card_9' || String(category).toLowerCase().includes('profile photo')) {
         requestedChanges.photo_url = proofUrl;
@@ -309,7 +315,6 @@ const createUpdateRequest = async (req, res) => {
       }
     });
 
-    const hasHr = await hasActiveHrAccount();
     const assignedRole = hasHr ? 'hr' : 'admin';
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const randPart = crypto.randomBytes(2).toString('hex').toUpperCase();
@@ -337,7 +342,7 @@ const createUpdateRequest = async (req, res) => {
     );
 
     const created = insertRes.rows[0];
-    await addRequestLog({
+    addRequestLog({
       requestId: created.id,
       requestNumber: created.request_number,
       employeeId: emp.employee_id,
@@ -348,7 +353,7 @@ const createUpdateRequest = async (req, res) => {
       oldData: previousValues,
       newData: requestedChanges,
       notes: reason || `Requested update for ${category}`
-    });
+    }).catch(() => {});
 
     return res.status(201).json({
       success: true,

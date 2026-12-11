@@ -1104,22 +1104,29 @@ export default function ProfileScreen({ isActive = false }) {
               Choose a clear passport-style photo. HR will review and update your profile picture.
             </Text>
             <TouchableOpacity
-              onPress={pickProofImage}
-              style={[
-                styles.uploadBtn,
-                {
-                  borderColor: colors.primaryBlue,
-                  backgroundColor: colors.primaryBlueLight,
-                  justifyContent: 'center',
-                  paddingVertical: 14,
-                },
-              ]}
+              onPress={handlePickProofImage}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 14,
+                paddingHorizontal: 14,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.primaryBlue,
+                backgroundColor: colors.primaryBlueLight,
+              }}
             >
               <Feather name="image" size={16} color={colors.primaryBlue} />
               <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primaryBlue, marginLeft: 8 }}>
                 {proofFile ? 'Change Selected Photo' : 'Select Profile Photo from Gallery'}
               </Text>
             </TouchableOpacity>
+            {updateErrors.proof ? (
+              <Text style={{ fontSize: 12, color: colors.danger, marginTop: 8 }}>
+                {updateErrors.proof}
+              </Text>
+            ) : null}
             {proofFile ? (
               <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Feather name="check-circle" size={14} color={colors.success} />

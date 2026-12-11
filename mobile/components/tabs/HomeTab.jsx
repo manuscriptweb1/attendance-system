@@ -233,33 +233,60 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       throw new Error('Location permission is required to check in or check out.');
     }
 
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const withTimeout = (promise, ms) =>
       Promise.race([
         promise,
         new Promise((_, reject) => setTimeout(() => reject(new Error('GPS_TIMEOUT')), ms)),
       ]);
 
-    let pos = null;
-    try {
-      pos = await withTimeout(
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-        10000
-      );
-    } catch {
-      const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
-      if (servicesEnabled) {
-        try {
-          pos = await withTimeout(
-            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-            8000
-          );
-        } catch {
-          pos = await Location.getLastKnownPositionAsync({
-            maxAge: 120000,
-            requiredAccuracy: 200,
-          }).catch(() => null);
+    // Check if device location services are enabled; if off, prompt & allow warm-up time
+    let servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
+    if (!servicesEnabled) {
+      if (typeof Location.enableNetworkProviderAsync === 'function') {
+        suppressNextBackgroundLock();
+        await Location.enableNetworkProviderAsync().catch(() => {});
+      }
+      // Give the OS/GPS hardware a few seconds to turn on and initialize
+      for (let i = 0; i < 6; i++) {
+        await delay(600);
+        servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
+        if (servicesEnabled) {
+          await delay(1200); // Extra warm-up once toggled on
+          break;
         }
       }
+    }
+
+    let pos = null;
+    const attempts = [
+      { accuracy: Location.Accuracy.High, timeout: 12000, waitBefore: 0 },
+      { accuracy: Location.Accuracy.High, timeout: 10000, waitBefore: 1500 },
+      { accuracy: Location.Accuracy.Balanced, timeout: 10000, waitBefore: 1500 },
+    ];
+
+    for (const attempt of attempts) {
+      if (attempt.waitBefore > 0) {
+        await delay(attempt.waitBefore);
+      }
+      try {
+        pos = await withTimeout(
+          Location.getCurrentPositionAsync({ accuracy: attempt.accuracy }),
+          attempt.timeout
+        );
+        if (pos?.coords?.latitude !== undefined && pos?.coords?.longitude !== undefined) {
+          break;
+        }
+      } catch {
+        // Retry next attempt
+      }
+    }
+
+    if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
+      pos = await Location.getLastKnownPositionAsync({
+        maxAge: 120000,
+        requiredAccuracy: 200,
+      }).catch(() => null);
     }
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {

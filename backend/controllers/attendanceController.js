@@ -2043,15 +2043,10 @@ const validateLocationPreCheck = async (req, res) => {
     const { action = 'checkin', latitude, longitude, accuracy } = req.body || {};
 
     const settings = await getSettingsFromDB();
-    const empAccessRes = await pool.query(
-      'SELECT checkin_checkout_mode FROM employees WHERE employee_id = $1',
-      [employeeCode]
-    );
-    const empRow = empAccessRes.rows[0] || {};
-    const access = computeEffectiveAttendanceAccess(empRow, settings);
+    const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
 
     if (action === 'checkout') {
-      if (!access.checkOutAllowed) {
+      if (!access.canCheckOut) {
         return res.status(403).json({
           success: false,
           message: access.mode === 'disabled'
@@ -2060,7 +2055,7 @@ const validateLocationPreCheck = async (req, res) => {
         });
       }
     } else {
-      if (!access.checkInAllowed) {
+      if (!access.canCheckIn) {
         return res.status(403).json({
           success: false,
           message: access.mode === 'disabled'

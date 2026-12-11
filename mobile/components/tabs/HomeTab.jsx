@@ -786,8 +786,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Feather name="credit-card" size={16} color="#0D9488" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Digital QR pass</Text>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>QR Pass</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Attendance QR &amp; ID</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -833,9 +833,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Feather name="credit-card" size={16} color="#4F46E5" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Employee ID Card</Text>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance QR Pass</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
-                View digital badge &amp; attendance QR
+                Open QR code &amp; digital ID card
               </Text>
             </View>
           </View>

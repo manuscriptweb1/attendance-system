@@ -97,13 +97,13 @@ export default function EmployeeIdCardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [idCard, setIdCard] = useState(null);
-  const [isFlipped, setIsFlipped] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(true);
   const [photoError, setPhotoError] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   // flipProgress runs over [-1, 2] (half-turn units: 1 unit = 180deg) and normalizes cleanly to 0 (Front) or 1 (Back)
-  const flipProgress = useRef(new Animated.Value(0)).current;
-  const sideRef = useRef(0); // 0 = Front, 1 = Back
+  const flipProgress = useRef(new Animated.Value(1)).current;
+  const sideRef = useRef(1); // 0 = Front, 1 = Back
   const isAnimatingRef = useRef(false);
 
   // Portrait CR80 dimensions (tight vertical balance, minimal empty space across phones & tablets)
@@ -289,9 +289,9 @@ export default function EmployeeIdCardScreen() {
           <Feather name="arrow-left" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Employee ID Card</Text>
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>QR Pass</Text>
           <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
-            Digital Identity &amp; Attendance Badge
+            Attendance QR &amp; Employee ID
           </Text>
         </View>
       </View>

@@ -35,7 +35,7 @@ const SIDEBAR_SECTIONS = [
     label: 'Account',
     items: [
       { route: '/(tabs)/profile', match: '/profile', icon: 'user', label: 'Profile' },
-      { route: '/id-card', match: '/id-card', icon: 'credit-card', label: 'ID Card' },
+      { route: '/id-card', match: '/id-card', icon: 'credit-card', label: 'QR Pass' },
       { route: '/settings', match: '/settings', icon: 'settings', label: 'Settings' },
     ],
   },

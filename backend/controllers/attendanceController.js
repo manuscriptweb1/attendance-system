@@ -2036,9 +2036,111 @@ const clearAttendanceRange = async (req, res) => {
   }
 };
 
+// Pre-check location, network, and office hours BEFORE opening the selfie camera on mobile
+const validateLocationPreCheck = async (req, res) => {
+  try {
+    const employeeCode = req.user.employee_id;
+    const { action = 'checkin', latitude, longitude, accuracy } = req.body || {};
+
+    const settings = await getSettingsFromDB();
+    const empAccessRes = await pool.query(
+      'SELECT checkin_checkout_mode FROM employees WHERE employee_id = $1',
+      [employeeCode]
+    );
+    const empRow = empAccessRes.rows[0] || {};
+    const access = computeEffectiveAttendanceAccess(empRow, settings);
+
+    if (action === 'checkout') {
+      if (!access.checkOutAllowed) {
+        return res.status(403).json({
+          success: false,
+          message: access.mode === 'disabled'
+            ? 'Check-out is disabled for your account. Please contact administrator.'
+            : 'Check-out is currently disabled by administrator'
+        });
+      }
+    } else {
+      if (!access.checkInAllowed) {
+        return res.status(403).json({
+          success: false,
+          message: access.mode === 'disabled'
+            ? 'Check-in is disabled for your account. Please contact administrator.'
+            : 'Check-in is currently disabled by administrator'
+        });
+      }
+
+      const currentTime = new Date();
+      const istOffset = 5.5 * 60;
+      const localTime = new Date(currentTime.getTime() + (istOffset * 60 * 1000));
+      const currentTimeInMinutes = localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
+      const officeTimes = getOfficeTimes(settings);
+      const allowCheckInFrom = settings.workingHours.allowCheckInFrom;
+      let effectiveCheckInMinutes = officeTimes.startTime;
+      if (allowCheckInFrom && /^\d{2}:\d{2}$/.test(allowCheckInFrom)) {
+        const [ah, am] = allowCheckInFrom.split(':').map(Number);
+        effectiveCheckInMinutes = ah * 60 + am;
+      }
+
+      if (currentTimeInMinutes < effectiveCheckInMinutes) {
+        return res.status(403).json({
+          success: false,
+          errorCode: 'EARLY_CHECKIN',
+          message: settings.workingHours.allowCheckInFrom
+            ? `Check-in is not allowed before ${format24To12Hour(settings.workingHours.allowCheckInFrom)}`
+            : `Office starts at ${format24To12Hour(settings.workingHours.officeStartTime)}. Check-in is not allowed before office start time.`
+        });
+      }
+
+      if (currentTimeInMinutes > officeTimes.endTime) {
+        return res.status(403).json({
+          success: false,
+          message: `Check-in is not allowed after office end time (${format24To12Hour(settings.workingHours.officeEndTime)}). Office hours are ${format24To12Hour(settings.workingHours.officeStartTime)} to ${format24To12Hour(settings.workingHours.officeEndTime)}`
+        });
+      }
+    }
+
+    const wfhResult = await pool.query(
+      'SELECT is_enabled FROM wfh_permissions WHERE employee_id = $1',
+      [employeeCode]
+    );
+    const isWFH = wfhResult.rows.length > 0 && wfhResult.rows[0].is_enabled;
+    if (isWFH) {
+      return res.json({ success: true, valid: true, is_wfh: true });
+    }
+
+    const validationResult = await validateAttendance(
+      req,
+      latitude,
+      longitude,
+      accuracy,
+      isWFH
+    );
+
+    if (!validationResult.valid) {
+      return res.status(400).json({
+        success: false,
+        message: validationResult.message,
+        distance: validationResult.distance,
+        validationMode: settings.validation.attendanceValidationMode
+      });
+    }
+
+    return res.json({
+      success: true,
+      valid: true,
+      method: validationResult.method,
+      distance: validationResult.distance
+    });
+  } catch (error) {
+    console.error('validateLocationPreCheck error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to validate location' });
+  }
+};
+
 module.exports = {
   checkIn,
   checkOut,
+  validateLocationPreCheck,
   getTodayAttendance,
   getEmployeeMonthlyAttendance,
   getAllAttendance,

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Path, Rect } from 'react-native-svg';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useTheme } from '../context/ThemeContext';
@@ -91,20 +91,29 @@ function MatrixQrSvg({ qrModules, size = 148 }) {
 export default function EmployeeIdCardScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
+  const { side } = useLocalSearchParams();
+  const startOnFront = side === 'front';
   const { width: windowWidth, isSmallPhone, isTablet, horizontalPadding, containerStyle } = useResponsive();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [idCard, setIdCard] = useState(null);
-  const [isFlipped, setIsFlipped] = useState(true);
+  const [isFlipped, setIsFlipped] = useState(!startOnFront);
   const [photoError, setPhotoError] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   // flipProgress runs over [-1, 2] (half-turn units: 1 unit = 180deg) and normalizes cleanly to 0 (Front) or 1 (Back)
-  const flipProgress = useRef(new Animated.Value(1)).current;
-  const sideRef = useRef(1); // 0 = Front, 1 = Back
+  const flipProgress = useRef(new Animated.Value(startOnFront ? 0 : 1)).current;
+  const sideRef = useRef(startOnFront ? 0 : 1); // 0 = Front, 1 = Back
   const isAnimatingRef = useRef(false);
+
+  useEffect(() => {
+    const targetSide = startOnFront ? 0 : 1;
+    sideRef.current = targetSide;
+    flipProgress.setValue(targetSide);
+    setIsFlipped(targetSide === 1);
+  }, [startOnFront, flipProgress]);
 
   // Portrait CR80 dimensions (tight vertical balance, minimal empty space across phones & tablets)
   const cardWidth = Math.min(Math.max(windowWidth - (isSmallPhone ? 36 : 56), 248), isTablet ? 340 : 304);
@@ -289,9 +298,11 @@ export default function EmployeeIdCardScreen() {
           <Feather name="arrow-left" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>QR Pass</Text>
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+            {startOnFront ? 'ID Card' : 'QR Pass'}
+          </Text>
           <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
-            Attendance QR &amp; Employee ID
+            {startOnFront ? 'Digital Employee ID Card' : 'Attendance QR & Employee ID'}
           </Text>
         </View>
       </View>

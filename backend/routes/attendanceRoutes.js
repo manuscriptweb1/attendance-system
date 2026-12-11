@@ -5,6 +5,7 @@ const { attendanceRateLimit } = require('../middleware/attendanceRateLimit');
 const {
   checkIn,
   checkOut,
+  validateLocationPreCheck,
   getTodayAttendance,
   getEmployeeMonthlyAttendance,
   getAllAttendance,
@@ -39,6 +40,7 @@ router.post('/trigger-auto-checkout', verifyToken, isAdmin, requirePermission('a
 });
 
 // Employee routes (with rate limiting)
+router.post('/validate-location', verifyToken, isEmployee, validateLocationPreCheck);
 router.post('/checkin', verifyToken, isEmployee, attendanceRateLimit, checkIn);
 router.post('/checkout', verifyToken, isEmployee, attendanceRateLimit, checkOut);
 router.get('/today', verifyToken, isEmployee, getTodayAttendance);

@@ -513,6 +513,15 @@ export const recordPinLockAttempt = (success) =>
 export const getTodayAttendance = () =>
   api.get('/attendance/today');
 
+export const validateAttendanceLocation = async (data = {}) => {
+  const deviceId = await getMobileDeviceId().catch(() => null);
+  return api.post('/attendance/validate-location', {
+    ...data,
+    channel: 'mobile',
+    device_id: deviceId,
+  });
+};
+
 export const checkIn = async (data = {}) => {
   const deviceId = await getMobileDeviceId().catch(() => null);
   return api.post('/attendance/checkin', {

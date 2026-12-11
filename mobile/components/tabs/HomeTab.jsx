@@ -23,6 +23,7 @@ import SelfieCameraModal from '../common/SelfieCameraModal';
 import {
   getMobileDashboardData,
   getTodayAttendance,
+  validateAttendanceLocation,
   checkIn,
   checkOut,
   getAllHolidays,
@@ -261,34 +262,84 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       }
     }
 
-    let pos = null;
-    const attempts = [
-      { accuracy: Location.Accuracy.High, timeout: 12000, waitBefore: 0 },
-      { accuracy: Location.Accuracy.High, timeout: 10000, waitBefore: 1500 },
-      { accuracy: Location.Accuracy.Balanced, timeout: 10000, waitBefore: 1500 },
-    ];
-
-    for (const attempt of attempts) {
-      if (attempt.waitBefore > 0) {
-        await delay(attempt.waitBefore);
-      }
-      try {
-        pos = await withTimeout(
-          Location.getCurrentPositionAsync({ accuracy: attempt.accuracy }),
-          attempt.timeout
-        );
-        if (pos?.coords?.latitude !== undefined && pos?.coords?.longitude !== undefined) {
-          break;
+    // Sample GPS fixes via watchPositionAsync so we don't settle on an initial coarse (e.g. 100m) network fix
+    let pos = await new Promise((resolve) => {
+      let best = null;
+      let settled = false;
+      let subscription = null;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        if (subscription) {
+          try { subscription.remove(); } catch {}
         }
-      } catch {
-        // Retry next attempt
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(best), 7500);
+
+      Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.BestForNavigation,
+          timeInterval: 400,
+          distanceInterval: 0,
+        },
+        (update) => {
+          if (!update?.coords || update.coords.latitude === undefined || update.coords.longitude === undefined) {
+            return;
+          }
+          const acc = Number(update.coords.accuracy);
+          const bestAcc = Number(best?.coords?.accuracy);
+          if (!best || (Number.isFinite(acc) && (!Number.isFinite(bestAcc) || acc < bestAcc))) {
+            best = update;
+          }
+          if (Number.isFinite(acc) && acc <= 40) {
+            clearTimeout(timer);
+            finish(update);
+          }
+        }
+      )
+        .then((sub) => {
+          if (settled) {
+            try { sub.remove(); } catch {}
+          } else {
+            subscription = sub;
+          }
+        })
+        .catch(() => {
+          clearTimeout(timer);
+          finish(best);
+        });
+    });
+
+    if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
+      const attempts = [
+        { accuracy: Location.Accuracy.BestForNavigation, timeout: 10000, waitBefore: 0 },
+        { accuracy: Location.Accuracy.High, timeout: 10000, waitBefore: 1000 },
+        { accuracy: Location.Accuracy.Balanced, timeout: 8000, waitBefore: 1000 },
+      ];
+
+      for (const attempt of attempts) {
+        if (attempt.waitBefore > 0) {
+          await delay(attempt.waitBefore);
+        }
+        try {
+          pos = await withTimeout(
+            Location.getCurrentPositionAsync({ accuracy: attempt.accuracy }),
+            attempt.timeout
+          );
+          if (pos?.coords?.latitude !== undefined && pos?.coords?.longitude !== undefined) {
+            break;
+          }
+        } catch {
+          // Retry next attempt
+        }
       }
     }
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
       pos = await Location.getLastKnownPositionAsync({
         maxAge: 120000,
-        requiredAccuracy: 200,
+        requiredAccuracy: 100,
       }).catch(() => null);
     }
 
@@ -357,11 +408,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     try {
       setActionLoading(true);
       const coords = await getRequiredCoords();
+      await validateAttendanceLocation({ action: 'checkin', ...coords });
       suppressNextBackgroundLock();
       setSelfieModal({ visible: true, action: 'checkin', coords });
     } catch (err) {
       if (!isOfflineNetworkError(err)) {
-        const msg = err.userMessage || err.message || 'Unable to check in.';
+        const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check in.';
         showAlert({
           type: 'error',
           title: 'Check-In Failed',
@@ -384,11 +436,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         try {
           setActionLoading(true);
           const coords = await getRequiredCoords();
+          await validateAttendanceLocation({ action: 'checkout', ...coords });
           suppressNextBackgroundLock();
           setSelfieModal({ visible: true, action: 'checkout', coords });
         } catch (err) {
           if (!isOfflineNetworkError(err)) {
-            const msg = err.userMessage || err.message || 'Unable to check out.';
+            const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check out.';
             showAlert({
               type: 'error',
               title: 'Check-Out Failed',
@@ -779,7 +832,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => router.push('/id-card')}
+            onPress={() => router.push('/id-card?side=back')}
             activeOpacity={0.8}
           >
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(13, 148, 136, 0.12)' }]}>
@@ -822,10 +875,10 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           </TouchableOpacity>
         </View>
 
-        {/* Sleek Full-Width 2D Employee ID Card Quick Access */}
+        {/* Sleek Full-Width 2D Employee ID Card Quick Access (opens front side) */}
         <TouchableOpacity
           style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'space-between' }]}
-          onPress={() => router.push('/id-card')}
+          onPress={() => router.push('/id-card?side=front')}
           activeOpacity={0.8}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -833,9 +886,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Feather name="credit-card" size={16} color="#4F46E5" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance QR Pass</Text>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
-                Open QR code &amp; digital ID card
+                View front &amp; back digital ID card
               </Text>
             </View>
           </View>

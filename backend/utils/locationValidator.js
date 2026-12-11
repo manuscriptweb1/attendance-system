@@ -79,9 +79,10 @@ const validateLocation = async (employeeLat, employeeLon, isWFH = false) => {
 
 // Validate GPS Accuracy
 const validateGPSAccuracy = async (accuracy) => {
-  // Get threshold from database
+  // Get threshold from database (enforce at least 100m floor so indoor GPS fixes don't falsely block check-in)
   const settings = await getSettingsFromDB();
-  const threshold = settings.companyLocation.gpsAccuracyThreshold;
+  const configured = Number(settings.companyLocation.gpsAccuracyThreshold) || 100;
+  const threshold = Math.max(configured, 100);
   
   console.log('=== GPS ACCURACY VALIDATION ===');
   console.log('GPS Accuracy (from device):', accuracy, 'meters');

@@ -236,7 +236,6 @@ async function sendProfileDecisionEmail({ toEmail, employeeName, requestNumber, 
           <h2 style="color: #059669; margin-top: 0;">Profile Update Verified & Approved</h2>
           <p>Hello <strong>${employeeName || 'Employee'}</strong>,</p>
           <p>Your profile update request <strong>${requestNumber}</strong> has been verified and applied to your employee profile.</p>
-          ${reviewNotes ? `<p style="color: #475569; font-size: 13px;"><strong>Notes:</strong> ${reviewNotes}</p>` : ''}
         </div>
       `
       : `
@@ -778,7 +777,10 @@ const getPublicShareInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid or expired profile edit link.' });
     }
     const row = r.rows[0];
-    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+    if (row.status === 'Approved') {
+      return res.status(410).json({ success: false, message: 'You have already submitted the form.' });
+    }
+    if (['Rejected', 'Revoked'].includes(row.status)) {
       return res.status(410).json({ success: false, message: `This link is no longer valid (request was ${row.status.toLowerCase()}).` });
     }
     if (row.is_link_expired) {
@@ -943,7 +945,10 @@ const submitPublicProfileEdit = async (req, res) => {
     const row = r.rows[0];
     const empObj = row.emp_json || {};
     const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
-    if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
+    if (row.status === 'Approved') {
+      return res.status(410).json({ success: false, message: 'You have already submitted the form.' });
+    }
+    if (['Rejected', 'Revoked'].includes(row.status)) {
       return res.status(410).json({ success: false, message: `This link is no longer valid (request was ${row.status.toLowerCase()}).` });
     }
     if (!row.share_verified || !row.active_session_token) {

@@ -624,11 +624,13 @@ export default function AdminEmployeeRequests() {
                                     </div>
                                   )}
                                 </td>
-                                <td className="px-4 py-3.5 max-w-sm text-xs text-admin-secondary">
-                                  {hasSubmitted
-                                    ? renderDataPreview(item.submitted_data)
+                                <td className="px-4 py-3.5 max-w-xs text-xs text-admin-secondary truncate">
+                                  {item.status === 'Approved' && hasSubmitted
+                                    ? 'Verified & applied — click View icon'
+                                    : hasSubmitted || item.status === 'Submitted'
+                                    ? 'Form submitted — click View icon to review'
                                     : item.requested_changes && Object.keys(item.requested_changes).length > 0
-                                    ? renderDataPreview(item.requested_changes)
+                                    ? `${Object.keys(item.requested_changes).length} field(s) requested`
                                     : 'Waiting for employee submission'}
                                 </td>
                                 <td className="px-4 py-3.5 whitespace-nowrap">

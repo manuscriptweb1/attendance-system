@@ -239,32 +239,32 @@ const AdminSettings = () => {
                 <Field label="Late After Time" hint="Flagged as late after this"><input type="time" name="lateAfterTime" value={settings.lateAfterTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Auto Checkout Time" hint="System sweeps at this time"><input type="time" name="autoCheckoutTime" value={settings.autoCheckoutTime} onChange={handleChange} className="admin-input py-2.5 text-sm" required /></Field>
                 <Field label="Allow Check-In From" hint="Select None to enforce Office Start Time, or set an earlier allowed time (e.g. 08:30 AM) marked as On-Time">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <select
                       value={settings.allowCheckInFrom ? 'custom' : 'none'}
                       onChange={(e) => setSettings(s => ({ ...s, allowCheckInFrom: e.target.value === 'none' ? '' : (s.allowCheckInFrom || '08:30') }))}
-                      className="admin-select py-2.5 px-3 text-sm min-w-[115px] shrink-0"
+                      className="admin-select py-2.5 px-3 text-sm w-full"
                     >
                       <option value="none" className="text-slate-900">None</option>
                       <option value="custom" className="text-slate-900">Custom</option>
                     </select>
                     {settings.allowCheckInFrom ? (
-                      <input type="time" name="allowCheckInFrom" value={settings.allowCheckInFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1 min-w-0" />
+                      <input type="time" name="allowCheckInFrom" value={settings.allowCheckInFrom} onChange={handleChange} className="admin-input py-2.5 text-sm w-full text-slate-900 font-semibold" />
                     ) : null}
                   </div>
                 </Field>
                 <Field label="Allow Check-Out From" hint="Select None to enforce Office End Time, or set an earlier allowed time (e.g. 05:55 PM) marked as On-Time">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <select
                       value={settings.allowCheckOutFrom ? 'custom' : 'none'}
                       onChange={(e) => setSettings(s => ({ ...s, allowCheckOutFrom: e.target.value === 'none' ? '' : (s.allowCheckOutFrom || '17:55') }))}
-                      className="admin-select py-2.5 px-3 text-sm min-w-[115px] shrink-0"
+                      className="admin-select py-2.5 px-3 text-sm w-full"
                     >
                       <option value="none" className="text-slate-900">None</option>
                       <option value="custom" className="text-slate-900">Custom</option>
                     </select>
                     {settings.allowCheckOutFrom ? (
-                      <input type="time" name="allowCheckOutFrom" value={settings.allowCheckOutFrom} onChange={handleChange} className="admin-input py-2.5 text-sm flex-1 min-w-0" />
+                      <input type="time" name="allowCheckOutFrom" value={settings.allowCheckOutFrom} onChange={handleChange} className="admin-input py-2.5 text-sm w-full text-slate-900 font-semibold" />
                     ) : null}
                   </div>
                 </Field>

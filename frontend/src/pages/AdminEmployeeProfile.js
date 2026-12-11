@@ -417,13 +417,7 @@ const AdminEmployeeProfile = () => {
                     <div className="relative shrink-0">
                       {(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url) ? (
                         <img
-                          src={(() => {
-                            const raw = employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url;
-                            if (!raw) return '';
-                            if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
-                            const base = (process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '');
-                            return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
-                          })()}
+                          src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
                           alt={employee.name || 'Employee'}
                           className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
                           onError={(e) => {

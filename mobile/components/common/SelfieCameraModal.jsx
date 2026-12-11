@@ -39,7 +39,7 @@ export default function SelfieCameraModal({
     try {
       setTaking(true);
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 1,
+        quality: 0.72,
         base64: true,
         skipProcessing: false,
         shutterSound: false,

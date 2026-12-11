@@ -244,26 +244,38 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         new Promise((_, reject) => setTimeout(() => reject(new Error('GPS_TIMEOUT')), ms)),
       ]);
 
-    // Check if device location services are enabled; if off, prompt & allow warm-up time
+    // Check if device location services are enabled; if off, prompt & allow brief warm-up
     let servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
     if (!servicesEnabled) {
       if (typeof Location.enableNetworkProviderAsync === 'function') {
         suppressNextBackgroundLock();
         await Location.enableNetworkProviderAsync().catch(() => {});
       }
-      // Give the OS/GPS hardware time to turn on and initialize
-      for (let i = 0; i < 8; i++) {
-        await delay(500);
+      for (let i = 0; i < 6; i++) {
+        await delay(400);
         servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
         if (servicesEnabled) {
-          await delay(800);
+          await delay(400);
           break;
         }
       }
     }
 
-    // Use Accuracy.High (Android FusedLocationProvider: GPS + Wi-Fi + Cell) so indoor fixes succeed quickly.
-    // Watch for up to 5s to prefer <= 45m accuracy, while racing getCurrentPositionAsync(High) as immediate backup.
+    // Fast path: if device already has a fresh (<45s) accurate (<=100m) fix, use it immediately
+    const recentPos = await Location.getLastKnownPositionAsync({
+      maxAge: 45000,
+      requiredAccuracy: 100,
+    }).catch(() => null);
+    if (recentPos?.coords?.latitude !== undefined && recentPos?.coords?.longitude !== undefined) {
+      return {
+        latitude: recentPos.coords.latitude,
+        longitude: recentPos.coords.longitude,
+        accuracy: recentPos.coords.accuracy,
+      };
+    }
+
+    // Race watchPositionAsync(High) + getCurrentPositionAsync(High) + getCurrentPositionAsync(Balanced)
+    // in parallel with a hard 3.5s cap so Check-In / Check-Out responds in 1-3.5s instead of 20s+.
     let pos = await new Promise((resolve) => {
       let best = null;
       let settled = false;
@@ -276,28 +288,30 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         }
         resolve(result);
       };
-      const timer = setTimeout(() => finish(best), 5000);
+      const consider = (update) => {
+        if (!update?.coords || update.coords.latitude === undefined || update.coords.longitude === undefined) {
+          return;
+        }
+        const acc = Number(update.coords.accuracy);
+        const bestAcc = Number(best?.coords?.accuracy);
+        if (!best || (Number.isFinite(acc) && (!Number.isFinite(bestAcc) || acc < bestAcc))) {
+          best = update;
+        }
+        if (Number.isFinite(acc) && acc <= 65) {
+          clearTimeout(timer);
+          finish(update);
+        }
+      };
+
+      const timer = setTimeout(() => finish(best), 3500);
 
       Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
-          timeInterval: 300,
+          timeInterval: 250,
           distanceInterval: 0,
         },
-        (update) => {
-          if (!update?.coords || update.coords.latitude === undefined || update.coords.longitude === undefined) {
-            return;
-          }
-          const acc = Number(update.coords.accuracy);
-          const bestAcc = Number(best?.coords?.accuracy);
-          if (!best || (Number.isFinite(acc) && (!Number.isFinite(bestAcc) || acc < bestAcc))) {
-            best = update;
-          }
-          if (Number.isFinite(acc) && acc <= 45) {
-            clearTimeout(timer);
-            finish(update);
-          }
-        }
+        consider
       )
         .then((sub) => {
           if (settled) {
@@ -306,36 +320,16 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             subscription = sub;
           }
         })
-        .catch(() => {
-          clearTimeout(timer);
-          finish(best);
-        });
+        .catch(() => {});
+
+      withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), 3400)
+        .then(consider)
+        .catch(() => {});
+
+      withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 3000)
+        .then(consider)
+        .catch(() => {});
     });
-
-    if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
-      const attempts = [
-        { accuracy: Location.Accuracy.High, timeout: 6000, waitBefore: 0 },
-        { accuracy: Location.Accuracy.Balanced, timeout: 6000, waitBefore: 400 },
-        { accuracy: Location.Accuracy.Low, timeout: 4000, waitBefore: 300 },
-      ];
-
-      for (const attempt of attempts) {
-        if (attempt.waitBefore > 0) {
-          await delay(attempt.waitBefore);
-        }
-        try {
-          pos = await withTimeout(
-            Location.getCurrentPositionAsync({ accuracy: attempt.accuracy }),
-            attempt.timeout
-          );
-          if (pos?.coords?.latitude !== undefined && pos?.coords?.longitude !== undefined) {
-            break;
-          }
-        } catch {
-          // Retry next attempt
-        }
-      }
-    }
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
       pos = await Location.getLastKnownPositionAsync({

@@ -11,6 +11,7 @@ import api, { getAllEmployees, getResignedEmployees, updateResignedEmployee, del
 import { FiPlus, FiEdit, FiTrash2, FiSearch, FiHome, FiClock, FiEye, FiEyeOff, FiX, FiUsers, FiUserX, FiRotateCcw, FiCalendar, FiDownload, FiFileText, FiSend, FiCopy, FiShare2 } from 'react-icons/fi';
 import { sortEmployeeRows } from '../utils/sorting';
 import { toDateInputValue, formatDate } from '../utils/dateUtils';
+import { resolveStorageUrl } from '../utils/storageUrl';
 import ClearDataModal from '../components/ClearDataModal';
 import EmployeeDetailsFormModal from '../components/EmployeeDetailsFormModal';
 
@@ -250,7 +251,7 @@ const AdminEmployees = () => {
   const handleEdit = emp => {
     const dob = emp.date_of_birth ? toDateInputValue(emp.date_of_birth) : '';
     const joinDate = emp.joining_date ? toDateInputValue(emp.joining_date) : '';
-    setFormData({ ...emp, personal_email: emp.personal_email || '', password:'', date_of_birth: dob, joining_date: joinDate });
+    setFormData({ ...emp, personal_email: emp.personal_email || '', password:'', date_of_birth: dob, joining_date: joinDate, photo_url: emp.photo_url || '', photo_base64: null, remove_photo: false });
     setEditMode(true);
     setShowModal(true);
   };
@@ -811,6 +812,71 @@ const AdminEmployees = () => {
             </div>
             <div className="overflow-y-auto flex-1 px-6 py-5 dark-scroll">
               <form onSubmit={handleSubmit} id="employee-form" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {editMode && (
+                  <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-admin-bg border border-admin-border">
+                    <div className="flex items-center gap-3.5">
+                      {(formData.photo_base64 || (!formData.remove_photo && formData.photo_url)) ? (
+                        <img
+                          src={formData.photo_base64 || resolveStorageUrl(formData.photo_url)}
+                          alt={formData.name || 'Employee'}
+                          className="w-12 h-14 rounded-xl object-cover border border-admin-border shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-14 rounded-xl bg-admin-surface border border-admin-border flex items-center justify-center text-admin-secondary font-bold text-base shrink-0">
+                          {formData.name ? formData.name.charAt(0).toUpperCase() : 'E'}
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs font-bold text-admin-text">Profile Picture</p>
+                        <p className="text-[11px] text-admin-secondary mt-0.5">
+                          {formData.remove_photo
+                            ? 'Photo will be deleted (employee will show Pending Profile badge).'
+                            : 'Select a new image or delete the current photo.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 text-xs font-semibold transition">
+                        Select Image
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/jpg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              setFormData((prev) => ({
+                                ...prev,
+                                photo_base64: reader.result,
+                                remove_photo: false
+                              }));
+                            };
+                            reader.readAsDataURL(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {(formData.photo_base64 || (!formData.remove_photo && formData.photo_url)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              photo_base64: null,
+                              photo_url: '',
+                              remove_photo: true
+                            }))
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition"
+                        >
+                          Delete Image
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {[
                   { label:'Employee ID (Auto)', name:'employee_id', type:'text', disabled:true },
                   { label:'Full Name',   name:'name',        type:'text' },

@@ -509,6 +509,35 @@ const updateEmployee = async (req, res) => {
 
     // Determine what changed for the activity log description
     const oldEmp = checkResult.rows[0];
+
+    // Handle profile photo upload / deletion from Admin Edit modal
+    if (req.body.remove_photo === true || req.body.remove_photo === 'true') {
+      await pool.query(`UPDATE ${targetTable} SET photo_url = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [targetId]);
+      if (oldEmp.employee_id) {
+        await pool.query(
+          `UPDATE employee_face_profiles SET card_photo = NULL, photo_data = NULL WHERE employee_id = $1`,
+          [oldEmp.employee_id]
+        ).catch(() => {});
+      }
+      if (result.rows[0]) result.rows[0].photo_url = null;
+    } else if (typeof req.body.photo_base64 === 'string' && req.body.photo_base64.startsWith('data:image/')) {
+      const m = /^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i.exec(req.body.photo_base64);
+      if (m) {
+        const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+        const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+        const buffer = Buffer.from(m[2], 'base64');
+        const { uploadEmployeeFile } = require('../services/s3StorageService');
+        const uploaded = await uploadEmployeeFile({
+          employeeId: oldEmp.employee_id || String(targetId),
+          subFolder: 'photo',
+          filename: `profile_photo_${Date.now()}.${ext}`,
+          buffer,
+          contentType: mime
+        });
+        await pool.query(`UPDATE ${targetTable} SET photo_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [uploaded.url, targetId]);
+        if (result.rows[0]) result.rows[0].photo_url = uploaded.url;
+      }
+    }
     
     const bankFieldsChanged = (
       (oldEmp.bank_name || '') !== (bank_name || '') ||

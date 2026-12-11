@@ -41,6 +41,7 @@ const CARD_OPTIONS = [
   { id: 'card_6', label: '6. Experience', category: 'Professional Background' },
   { id: 'card_7', label: '7. Govt Identity', category: 'Government Identity' },
   { id: 'card_8', label: '8. Bank Details', category: 'Bank Account Details' },
+  { id: 'card_9', label: '9. Profile Photo', category: 'Profile Photo Update' },
 ];
 
 const EMPTY_ADDR = {
@@ -437,6 +438,13 @@ export default function ProfileScreen({ isActive = false }) {
         const formattedBranch = formatBankBranchString(bankBranch);
         if (formattedBranch) requestedChanges.bank_address = formattedBranch;
       }
+    } else if (selectedCard === 'card_9') {
+      if (!proofFile) {
+        nextErrors.general = 'Please select a new profile photo before submitting.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else {
+        requestedChanges.photo_update = true;
+      }
     }
 
     if (
@@ -444,13 +452,14 @@ export default function ProfileScreen({ isActive = false }) {
       !nextErrors.pan &&
       !nextErrors.aadhaar &&
       !nextErrors.confirmAccount &&
+      !nextErrors.general &&
       Object.keys(requestedChanges).length === 0
     ) {
       nextErrors.general = 'Please modify at least one field in the selected detail category before submitting.';
       firstScrollKey = firstScrollKey || 'cardSection';
     }
 
-    if (!isDocumentExempt && !proofFile) {
+    if (!isDocumentExempt && selectedCard !== 'card_9' && !proofFile) {
       nextErrors.proof = 'A supporting verification document (PDF or Image) is required for this detail category.';
       firstScrollKey = firstScrollKey || 'proof';
     }
@@ -470,6 +479,9 @@ export default function ProfileScreen({ isActive = false }) {
       setSubmittingUpdate(true);
       const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
       const data = new FormData();
+      data.append('card_type', selectedCard);
+      data.append('card_label', categoryObj ? categoryObj.category : 'Profile Information Update');
+      data.append('category', categoryObj ? categoryObj.category : 'Profile Information Update');
       data.append('changeCategory', categoryObj ? categoryObj.category : 'Profile Information Update');
       data.append('requestedChanges', JSON.stringify(requestedChanges));
       if (proofFile) {
@@ -1082,10 +1094,46 @@ export default function ProfileScreen({ isActive = false }) {
             <AddressFieldsForm addr={bankBranch} setAddr={setBankBranch} hideCountry />
           </View>
         )}
+
+        {selectedCard === 'card_9' && (
+          <View style={styles.cardForm}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 4 }]}>
+              Request Profile Picture Change
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 12 }}>
+              Choose a clear passport-style photo. HR will review and update your profile picture.
+            </Text>
+            <TouchableOpacity
+              onPress={pickProofImage}
+              style={[
+                styles.uploadBtn,
+                {
+                  borderColor: colors.primaryBlue,
+                  backgroundColor: colors.primaryBlueLight,
+                  justifyContent: 'center',
+                  paddingVertical: 14,
+                },
+              ]}
+            >
+              <Feather name="image" size={16} color={colors.primaryBlue} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primaryBlue, marginLeft: 8 }}>
+                {proofFile ? 'Change Selected Photo' : 'Select Profile Photo from Gallery'}
+              </Text>
+            </TouchableOpacity>
+            {proofFile ? (
+              <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Feather name="check-circle" size={14} color={colors.success} />
+                <Text style={{ fontSize: 12, color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                  {proofFile.name}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )}
         </View>
 
-        {/* Document Proof Attachment Section (Exempt for Contact & Emergency Contact) */}
-        {selectedCard ? (
+        {/* Document Proof Attachment Section (Exempt for Contact & Emergency Contact & Profile Photo) */}
+        {selectedCard && selectedCard !== 'card_9' ? (
           <View
             style={{ marginTop: 6, marginBottom: 14 }}
             onLayout={(e) => {

@@ -297,6 +297,10 @@ const createUpdateRequest = async (req, res) => {
       });
       proofUrl = uploaded.url;
       proofName = req.file.originalname;
+      if (cardType === 'card_9' || String(category).toLowerCase().includes('profile photo')) {
+        requestedChanges.photo_url = proofUrl;
+        delete requestedChanges.photo_update;
+      }
     }
 
     const previousValues = {};

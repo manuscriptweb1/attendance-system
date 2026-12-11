@@ -254,7 +254,10 @@ const AdminEmployeeProfile = () => {
       account_number: employee.account_number || '',
       ifsc_code: employee.ifsc_code || '',
       pan_card_number: employee.pan_card_number || '',
-      aadhar_card_number: employee.aadhar_card_number || ''
+      aadhar_card_number: employee.aadhar_card_number || '',
+      photo_url: employee.photo_url || '',
+      photo_base64: null,
+      remove_photo: false
     });
     setShowEditModal(true);
   };
@@ -1061,6 +1064,71 @@ const AdminEmployeeProfile = () => {
 
                     {/* Form Body */}
                     <form onSubmit={handleSaveProfile} className="p-6 space-y-6 max-h-[75vh] overflow-y-auto dark-scroll">
+                      {/* Profile Picture Upload / Delete */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-admin-bg border border-admin-border">
+                        <div className="flex items-center gap-3.5">
+                          {(editFormData.photo_base64 || (!editFormData.remove_photo && editFormData.photo_url)) ? (
+                            <img
+                              src={editFormData.photo_base64 || resolveStorageUrl(editFormData.photo_url)}
+                              alt={employee.name || 'Employee'}
+                              className="w-14 h-16 rounded-xl object-cover border border-admin-border shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-16 rounded-xl bg-admin-surface border border-admin-border flex items-center justify-center text-admin-secondary font-bold text-lg shrink-0">
+                              {employee.name ? employee.name.charAt(0).toUpperCase() : 'E'}
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-xs font-bold text-admin-text">Profile Picture</p>
+                            <p className="text-[11px] text-admin-secondary mt-0.5">
+                              {editFormData.remove_photo
+                                ? 'Photo will be removed (profile will show Pending Profile badge).'
+                                : 'Upload a clear JPG/PNG/WEBP image or delete existing photo.'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 text-xs font-semibold transition">
+                            Select Image
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/jpg,image/png,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  setEditFormData((prev) => ({
+                                    ...prev,
+                                    photo_base64: reader.result,
+                                    remove_photo: false
+                                  }));
+                                };
+                                reader.readAsDataURL(file);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {(editFormData.photo_base64 || (!editFormData.remove_photo && editFormData.photo_url)) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditFormData((prev) => ({
+                                  ...prev,
+                                  photo_base64: null,
+                                  photo_url: '',
+                                  remove_photo: true
+                                }))
+                              }
+                              className="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition"
+                            >
+                              Delete Image
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
                       {/* Section 1: Basic & Employment */}
                       <div>
                         <h4 className="text-xs font-bold text-admin-secondary uppercase tracking-wider mb-3 flex items-center gap-1.5">

@@ -459,6 +459,22 @@ export default function EmployeeProfileEditShare() {
               </p>
             )}
           </div>
+          {verified && !submitted && (
+            <button
+              type="button"
+              disabled={savingDraft || busy}
+              onClick={() => handleSaveDraft(false)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 disabled:opacity-50 shrink-0"
+            >
+              {savingDraft ? (
+                <>
+                  <FiLoader className="animate-spin" size={14} /> Saving...
+                </>
+              ) : (
+                'Save'
+              )}
+            </button>
+          )}
         </div>
 
         {error && (
@@ -804,43 +820,30 @@ export default function EmployeeProfileEditShare() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2.5 flex-wrap pt-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={step === 1}
-                  onClick={() => setStep((s) => Math.max(1, s - 1))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <FiArrowLeft size={14} /> Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={savingDraft || busy}
-                  onClick={() => handleSaveDraft(false)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
-                >
-                  {savingDraft ? (
-                    <>
-                      <FiLoader className="animate-spin" size={14} /> Saving...
-                    </>
-                  ) : (
-                    'Save'
-                  )}
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2 pt-3">
+              <button
+                type="button"
+                disabled={step === 1}
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"
+              >
+                <FiArrowLeft size={14} /> Previous
+              </button>
               {step < 5 ? (
                 <button
+                  key="next-step-btn"
                   type="button"
                   onClick={handleNextStep}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700"
                 >
-                  {step === 4 ? 'Preview & Next' : 'Next'} <FiArrowRight size={14} />
+                  {step === 4 ? 'Preview' : 'Next'} <FiArrowRight size={14} />
                 </button>
               ) : (
                 <button
-                  type="submit"
+                  key="submit-form-btn"
+                  type="button"
                   disabled={busy}
+                  onClick={handleSubmit}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
                   {busy ? (

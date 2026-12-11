@@ -644,40 +644,34 @@ export default function AdminEmployeeRequests() {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="inline-flex items-center gap-1.5">
-                                    <button
-                                      onClick={() => setViewSubmissionModal(item)}
-                                      title="View Submitted Form"
-                                      className="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25"
-                                    >
-                                      <FiEye size={14} />
-                                    </button>
+                                    {(item.status === 'Submitted' || (hasSubmitted && item.status === 'Approved')) && (
+                                      <button
+                                        onClick={() => setViewSubmissionModal(item)}
+                                        title="View Submitted Form"
+                                        className="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25"
+                                      >
+                                        <FiEye size={14} />
+                                      </button>
+                                    )}
+                                    {(item.status === 'Pending' || item.status === 'Shared') && (
+                                      <button
+                                        disabled={isBusy}
+                                        onClick={() => handleShare(item)}
+                                        title="Share OTP Link"
+                                        className="p-2 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25"
+                                      >
+                                        <FiShare2 size={14} />
+                                      </button>
+                                    )}
                                     {item.status !== 'Approved' && item.status !== 'Rejected' && (
-                                      <>
-                                        <button
-                                          disabled={isBusy}
-                                          onClick={() => handleShare(item)}
-                                          title="Share OTP Link"
-                                          className="p-2 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25"
-                                        >
-                                          <FiShare2 size={14} />
-                                        </button>
-                                        <button
-                                          disabled={isBusy}
-                                          onClick={() => handleApprove(item)}
-                                          title="Approve & Apply"
-                                          className="p-2 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
-                                        >
-                                          <FiCheckCircle size={14} />
-                                        </button>
-                                        <button
-                                          disabled={isBusy}
-                                          onClick={() => { setRejectModal(item); setRejectReason(''); }}
-                                          title="Reject"
-                                          className="p-2 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25"
-                                        >
-                                          <FiXCircle size={14} />
-                                        </button>
-                                      </>
+                                      <button
+                                        disabled={isBusy}
+                                        onClick={() => { setRejectModal(item); setRejectReason(''); }}
+                                        title="Revoke & Reject with Reason"
+                                        className="p-2 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25"
+                                      >
+                                        <FiXCircle size={14} />
+                                      </button>
                                     )}
                                     <button
                                       onClick={() => openAuditLog(item)}

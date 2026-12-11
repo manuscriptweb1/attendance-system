@@ -97,6 +97,12 @@ export default function EmployeeProfileEditShare() {
   }, [error]);
 
   useEffect(() => {
+    if (!statusMsg) return;
+    const timer = setTimeout(() => setStatusMsg(''), 3000);
+    return () => clearTimeout(timer);
+  }, [statusMsg]);
+
+  useEffect(() => {
     api.get('/settings/upload-limits', { skipServerDown: true }).then((res) => {
       if (res.data?.success && res.data.uploadLimits) {
         setUploadLimits(res.data.uploadLimits);

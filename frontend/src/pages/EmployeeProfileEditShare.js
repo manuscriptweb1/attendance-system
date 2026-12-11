@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
-import { FiShield, FiCheckCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser, FiLoader } from 'react-icons/fi';
+import { FiShield, FiCheckCircle, FiAlertCircle, FiMail, FiRefreshCw, FiUpload, FiArrowRight, FiArrowLeft, FiUser, FiLoader } from 'react-icons/fi';
 
 const STEPS = [
   { id: 1, title: 'Personal & Photo' },
@@ -490,11 +490,26 @@ export default function EmployeeProfileEditShare() {
           )}
         </div>
 
-        {error && (
-          <div ref={errorRef} className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm break-words">
-            {error}
-          </div>
-        )}
+        {error && (() => {
+          const isPositiveStatus = /approved|submitted|completed/i.test(error);
+          return (
+            <div
+              ref={errorRef}
+              className={`p-3.5 rounded-xl border text-sm break-words flex items-center gap-2.5 ${
+                isPositiveStatus
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {isPositiveStatus ? (
+                <FiCheckCircle className="shrink-0 text-emerald-600" size={18} />
+              ) : (
+                <FiAlertCircle className="shrink-0 text-rose-600" size={18} />
+              )}
+              <span>{error}</span>
+            </div>
+          );
+        })()}
         {statusMsg && (
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
             {statusMsg}

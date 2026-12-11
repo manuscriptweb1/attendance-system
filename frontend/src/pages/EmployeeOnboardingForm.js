@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
-import { FiUserPlus, FiLock, FiCheckCircle, FiUpload, FiLoader } from 'react-icons/fi';
+import { FiUserPlus, FiLock, FiCheckCircle, FiAlertCircle, FiUpload, FiLoader } from 'react-icons/fi';
 
 export default function EmployeeOnboardingForm() {
   const { token } = useParams();
@@ -141,11 +141,25 @@ export default function EmployeeOnboardingForm() {
           </div>
         </div>
 
-        {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-            {error}
-          </div>
-        )}
+        {error && (() => {
+          const isPositiveStatus = /approved|submitted|completed/i.test(error);
+          return (
+            <div
+              className={`p-3.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+                isPositiveStatus
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {isPositiveStatus ? (
+                <FiCheckCircle className="shrink-0 text-emerald-600" size={18} />
+              ) : (
+                <FiAlertCircle className="shrink-0 text-rose-600" size={18} />
+              )}
+              <span>{error}</span>
+            </div>
+          );
+        })()}
 
         {submitted ? (
           <div className="text-center py-10 space-y-3">

@@ -216,6 +216,9 @@ export default function EmployeeProfileEditShare() {
         });
         if (res.data?.success) {
           setInfo(res.data.request);
+          if (res.data.request?.status === 'Submitted' || res.data.request?.status === 'Approved') {
+            setSubmitted(true);
+          }
         }
       } catch (err) {
         setError(err.response?.data?.message || 'Unable to load link. Please check your connection and refresh.');
@@ -506,7 +509,7 @@ export default function EmployeeProfileEditShare() {
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <p className="text-sm text-slate-600">
               {info.share_verified
-                ? <>Enter your 6-digit OTP or click <strong>Send New OTP</strong> to receive a fresh code at <span className="font-semibold text-slate-900">{info.masked_email}</span></>
+                ? <>Click <strong>Send New OTP</strong> below to receive a fresh 6-digit OTP at <span className="font-semibold text-slate-900">{info.masked_email}</span> and continue your form.</>
                 : <>Enter the 6-digit OTP sent to <span className="font-semibold text-slate-900">{info.masked_email}</span></>}
             </p>
             <input

@@ -166,13 +166,48 @@ async function sendSaveContinueEmail({ toEmail, employeeName, shareUrl, requestN
           <p style="text-align: center; margin: 24px 0;">
             <a href="${shareUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Continue Profile Form</a>
           </p>
-          <p style="font-size: 12px; color: #64748b;">If your previous OTP has expired, click "Send New OTP" on the verification page to receive a fresh 6-digit code.</p>
+          <p style="font-size: 12px; color: #64748b;"><strong>Note:</strong> Click "Send New OTP" on the verification page to receive a new 6-digit OTP and continue your form.</p>
         </div>
       `
     });
     return true;
   } catch (err) {
     console.warn('sendSaveContinueEmail warning:', err.message);
+    return false;
+  }
+}
+
+async function sendProfileSubmittedUserEmail({ toEmail, employeeName, requestNumber }) {
+  try {
+    if (!toEmail) return false;
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASSWORD
+      }
+    });
+    const fromName = process.env.MAIL_FROM_NAME || 'MTM Attendance';
+    const fromEmail = process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL;
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: toEmail,
+      subject: `Profile Form Submitted (${requestNumber})`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 22px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #059669; margin-top: 0;">Form Submitted</h2>
+          <p>Hello <strong>${employeeName || 'Employee'}</strong>,</p>
+          <p>Your profile update form (<strong>${requestNumber}</strong>) has been submitted successfully for HR verification.</p>
+          <p style="font-size: 12px; color: #64748b;">You will be notified once HR reviews your details.</p>
+        </div>
+      `
+    });
+    return true;
+  } catch (err) {
+    console.warn('sendProfileSubmittedUserEmail warning:', err.message);
     return false;
   }
 }
@@ -986,9 +1021,17 @@ const submitPublicProfileEdit = async (req, res) => {
 
     const { notifyHrAccounts } = require('../services/emailService');
     void notifyHrAccounts({
-      subject: `Profile Update Submitted: ${row.employee_name || row.employee_id}`,
-      message: `${row.employee_name || 'An employee'} (${row.employee_id}) submitted their updated profile (${row.request_number}) for HR review.`
+      subject: `Profile Form Submitted: ${row.employee_name || row.employee_id} (${row.employee_id})`,
+      message: `${row.employee_name || 'Employee'} (${row.employee_id}) submitted their profile update form (${row.request_number}) for HR verification.`
     });
+
+    if (empObj.email) {
+      void sendProfileSubmittedUserEmail({
+        toEmail: empObj.email,
+        employeeName: row.employee_name || empObj.name,
+        requestNumber: row.request_number
+      });
+    }
 
     return res.json({
       success: true,

@@ -293,11 +293,26 @@ export default function ProfileScreen({ isActive = false }) {
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const a = res.assets[0];
+        const mime = a.mimeType || 'application/pdf';
+        let base64DataUrl = null;
+        try {
+          const resp = await fetch(a.uri);
+          const blob = await resp.blob();
+          base64DataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          base64DataUrl = null;
+        }
         validateAndAttachFile({
           uri: a.uri,
           name: a.name || 'document_proof.pdf',
-          mimeType: a.mimeType || 'application/pdf',
+          mimeType: mime,
           size: a.size || 0,
+          base64DataUrl,
         });
       }
     } catch (e) {
@@ -319,18 +334,21 @@ export default function ProfileScreen({ isActive = false }) {
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 0.95,
+        quality: 0.9,
+        base64: true,
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const a = res.assets[0];
         const filename = a.fileName || a.uri.split('/').pop() || 'proof.jpg';
         const ext = filename.split('.').pop()?.toLowerCase();
         const mime = a.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+        const base64DataUrl = a.base64 ? `data:${mime};base64,${a.base64}` : null;
         validateAndAttachFile({
           uri: a.uri,
           name: filename,
           mimeType: mime,
-          size: a.fileSize || 0,
+          size: a.fileSize || (a.base64 ? Math.ceil((a.base64.length * 3) / 4) : 0),
+          base64DataUrl,
         });
       }
     } catch (e) {
@@ -478,21 +496,35 @@ export default function ProfileScreen({ isActive = false }) {
     try {
       setSubmittingUpdate(true);
       const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
-      const data = new FormData();
-      data.append('card_type', selectedCard);
-      data.append('card_label', categoryObj ? categoryObj.category : 'Profile Information Update');
-      data.append('category', categoryObj ? categoryObj.category : 'Profile Information Update');
-      data.append('changeCategory', categoryObj ? categoryObj.category : 'Profile Information Update');
-      data.append('requestedChanges', JSON.stringify(requestedChanges));
+      const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
+      const payload = {
+        card_type: selectedCard,
+        card_label: categoryLabel,
+        category: categoryLabel,
+        changeCategory: categoryLabel,
+        requestedChanges,
+      };
       if (proofFile) {
-        data.append('document_proof', {
-          uri: proofFile.uri,
-          name: proofFile.name,
-          type: proofFile.mimeType || 'application/pdf',
-        });
+        if (proofFile.base64DataUrl) {
+          payload.document_proof_base64 = proofFile.base64DataUrl;
+          payload.document_proof_name = proofFile.name;
+          payload.document_proof_mime = proofFile.mimeType || 'application/pdf';
+        } else {
+          const resp = await fetch(proofFile.uri);
+          const blob = await resp.blob();
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          payload.document_proof_base64 = dataUrl;
+          payload.document_proof_name = proofFile.name;
+          payload.document_proof_mime = proofFile.mimeType || 'application/pdf';
+        }
       }
 
-      const res = await createProfileUpdateRequest(data);
+      const res = await createProfileUpdateRequest(payload);
       if (res.data?.success) {
         setShowUpdateModal(false);
         fetchProfileData({ silent: true, force: true });

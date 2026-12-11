@@ -284,16 +284,35 @@ const createUpdateRequest = async (req, res) => {
     const category = req.body?.category || cardLabel;
     const reason = req.body?.reason || '';
 
+    let filePayload = null;
+    if (req.file) {
+      filePayload = {
+        filename: req.file.originalname || 'proof.pdf',
+        buffer: req.file.buffer,
+        contentType: req.file.mimetype || 'application/pdf'
+      };
+    } else if (typeof req.body?.document_proof_base64 === 'string' && req.body.document_proof_base64.trim()) {
+      const rawB64 = req.body.document_proof_base64.trim();
+      const match = /^data:([^;]+);base64,(.+)$/i.exec(rawB64);
+      const mime = match ? match[1] : (req.body.document_proof_mime || 'image/jpeg');
+      const b64Body = match ? match[2] : rawB64;
+      filePayload = {
+        filename: req.body.document_proof_name || 'proof.jpg',
+        buffer: Buffer.from(b64Body, 'base64'),
+        contentType: mime
+      };
+    }
+
     let proofUrl = null;
     let proofName = null;
     const [uploadedProof, hasHr] = await Promise.all([
-      req.file
+      filePayload
         ? uploadEmployeeFile({
             employeeId: emp.employee_id,
             subFolder: 'proof',
-            filename: req.file.originalname || 'proof.pdf',
-            buffer: req.file.buffer,
-            contentType: req.file.mimetype || 'application/pdf'
+            filename: filePayload.filename,
+            buffer: filePayload.buffer,
+            contentType: filePayload.contentType
           })
         : Promise.resolve(null),
       hasActiveHrAccount()
@@ -301,7 +320,7 @@ const createUpdateRequest = async (req, res) => {
 
     if (uploadedProof) {
       proofUrl = uploadedProof.url;
-      proofName = req.file.originalname;
+      proofName = filePayload.filename;
       if (cardType === 'card_9' || String(category).toLowerCase().includes('profile photo')) {
         requestedChanges.photo_url = proofUrl;
         delete requestedChanges.photo_update;

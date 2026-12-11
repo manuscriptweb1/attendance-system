@@ -195,7 +195,7 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, '0.0.0.0', async () => {
+const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`📍 http://localhost:${PORT}`);
   
@@ -288,3 +288,7 @@ app.listen(PORT, '0.0.0.0', async () => {
   console.log('   - Daily absent records: 12:01 AM daily');
   console.log('   - Employee Loan Month-End Deductions: 2:00 AM daily (Asia/Kolkata)');
 });
+
+// Keep HTTP connections alive longer than Render/proxy 60s idle timeout
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;

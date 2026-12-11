@@ -539,8 +539,12 @@ const postMultipart = async (path, formData, timeoutMs = 45000) => {
 export const uploadProfilePhoto = (formData) =>
   postMultipart('/employees/photo', formData);
 
-export const createProfileUpdateRequest = (formData) =>
-  postMultipart('/profile-update-requests', formData);
+export const createProfileUpdateRequest = (payload) => {
+  if (typeof FormData !== 'undefined' && payload instanceof FormData) {
+    return postMultipart('/profile-update-requests', payload);
+  }
+  return api.post('/profile-update-requests', payload);
+};
 
 export const getMyProfileUpdateRequests = () =>
   api.get('/profile-update-requests/my-requests');

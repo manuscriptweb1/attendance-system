@@ -510,7 +510,7 @@ const checkIn = async (req, res) => {
       }
     }
 
-    // Insert or update attendance (store IST literal timestamp consistently with manual/scan/autoCheckout)
+    // Insert or update attendance atomically (prevents duplicate/race-condition 500s on concurrent check-ins)
     const loginTimeIST = getIndiaDateTime();
     let result;
     if (existingAttendance.rows.length > 0) {
@@ -535,7 +535,7 @@ const checkIn = async (req, res) => {
              checkin_status = $16,
              late_minutes = $17,
              updated_at = CURRENT_TIMESTAMP
-         WHERE employee_id = $18 AND attendance_date = $19
+         WHERE employee_id = $18 AND attendance_date = $19 AND login_time IS NULL
          RETURNING *`,
         [latitude, longitude, address, attendanceStatus, isWFH, 
          device_info, browser_info, clientIP, accuracy, 
@@ -552,12 +552,40 @@ const checkIn = async (req, res) => {
           ip_address, gps_accuracy, device_fingerprint, validation_method, session_id,
           trusted_device_id, device_source, desktop_public_key_hash, checkin_status, late_minutes)
          VALUES ($1, $2, $20, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         ON CONFLICT (employee_id, attendance_date) DO UPDATE
+         SET login_time = EXCLUDED.login_time,
+             latitude_login = EXCLUDED.latitude_login,
+             longitude_login = EXCLUDED.longitude_login,
+             address_login = EXCLUDED.address_login,
+             attendance_status = EXCLUDED.attendance_status,
+             is_wfh = EXCLUDED.is_wfh,
+             device_info = EXCLUDED.device_info,
+             browser_info = EXCLUDED.browser_info,
+             ip_address = EXCLUDED.ip_address,
+             gps_accuracy = EXCLUDED.gps_accuracy,
+             device_fingerprint = EXCLUDED.device_fingerprint,
+             validation_method = EXCLUDED.validation_method,
+             session_id = EXCLUDED.session_id,
+             trusted_device_id = EXCLUDED.trusted_device_id,
+             device_source = EXCLUDED.device_source,
+             desktop_public_key_hash = EXCLUDED.desktop_public_key_hash,
+             checkin_status = EXCLUDED.checkin_status,
+             late_minutes = EXCLUDED.late_minutes,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE attendance.login_time IS NULL
          RETURNING *`,
         [employeeCode, today, latitude, longitude, address, attendanceStatus, 
          isWFH, device_info, browser_info, clientIP, accuracy,
          deviceData ? deviceData.fingerprint : null, validationResult.method, sessionId,
          trustedDeviceId, deviceSource, desktopPublicKeyHash, checkin_status, late_minutes, loginTimeIST]
       );
+    }
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already checked in today'
+      });
     }
 
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
@@ -998,7 +1026,7 @@ const checkOut = async (req, res) => {
       early_minutes = effectiveCheckOutMinutes - currentTimeInMinutes;
     }
 
-    // Update attendance (include device fingerprint and validation method from checkout)
+    // Update attendance atomically (only if not already checked out)
     const result = await pool.query(
       `UPDATE attendance 
        SET logout_time = $14,
@@ -1014,12 +1042,19 @@ const checkOut = async (req, res) => {
            checkout_status = $10,
            early_minutes = $11,
            updated_at = CURRENT_TIMESTAMP
-       WHERE employee_id = $6 AND attendance_date = $7
+       WHERE employee_id = $6 AND attendance_date = $7 AND logout_time IS NULL
        RETURNING *`,
       [latitude, longitude, address, workingHours, finalStatus, employeeCode, today,
        deviceValidation.fingerprint || null,
        validationMethod, checkout_status, early_minutes, totalHours, totalMinutes, logoutTimeIST]
     );
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already checked out today'
+      });
+    }
 
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)
     const checkoutUserAgent = req.headers['user-agent'];

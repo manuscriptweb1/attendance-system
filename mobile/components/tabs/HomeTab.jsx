@@ -302,13 +302,13 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const handleSelfieCaptured = async (selfieBase64) => {
     const action = selfieModal.action;
     const coords = selfieModal.coords || {};
+    setSelfieModal({ visible: false, action: 'checkin', coords: null });
     try {
-      setSelfieSubmitting(true);
+      setActionLoading(true);
       const res =
         action === 'checkout'
           ? await checkOut({ ...coords, selfie_base64: selfieBase64 })
           : await checkIn({ ...coords, selfie_base64: selfieBase64 });
-      setSelfieModal({ visible: false, action: 'checkin', coords: null });
       const markedRecord = res.data?.attendance || null;
       if (markedRecord && typeof onAttendanceMarked === 'function') {
         onAttendanceMarked(markedRecord);
@@ -325,7 +325,6 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       animateFromZeroNextRef.current = true;
       loadDashboardData({ notifyRequests: true });
     } catch (err) {
-      setSelfieModal({ visible: false, action: 'checkin', coords: null });
       if (!isOfflineNetworkError(err)) {
         const errCode = err.response?.data?.errorCode;
         const msg =
@@ -345,7 +344,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         });
       }
     } finally {
-      setSelfieSubmitting(false);
+      setActionLoading(false);
     }
   };
 

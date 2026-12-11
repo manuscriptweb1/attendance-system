@@ -14,6 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import { Camera } from 'expo-camera';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
@@ -64,6 +65,7 @@ export default function SettingsScreen() {
 
   // OS Permission states
   const [locationStatus, setLocationStatus] = useState('unknown');
+  const [cameraStatus, setCameraStatus] = useState('unknown');
   const [notifStatus, setNotifStatus] = useState('unknown');
 
   // PIN verification modal state when disabling PIN or App Lock
@@ -91,10 +93,41 @@ export default function SettingsScreen() {
       setLocationStatus('undetermined');
     }
     try {
+      const cam = await Camera.getCameraPermissionsAsync();
+      setCameraStatus(cam.status);
+    } catch {
+      setCameraStatus('undetermined');
+    }
+    try {
       const notif = await Notifications.getPermissionsAsync();
       setNotifStatus(notif.status);
     } catch {
       setNotifStatus('undetermined');
+    }
+  };
+
+  const handleRequestCamera = async () => {
+    try {
+      suppressNextBackgroundLock();
+      const res = await Camera.requestCameraPermissionsAsync();
+      setCameraStatus(res.status);
+      if (res.status === 'granted') {
+        showAlert({
+          type: 'success',
+          title: 'Camera Enabled',
+          message: 'Camera access granted for attendance selfie verification.',
+        });
+      } else if (!res.canAskAgain) {
+        showConfirm({
+          type: 'info',
+          title: 'Camera Permission Blocked',
+          message: 'Please enable Camera permission in your phone Settings to capture attendance selfies.',
+          confirmText: 'Open Settings',
+          onConfirm: () => Linking.openSettings(),
+        });
+      }
+    } catch (e) {
+      showAlert({ type: 'error', title: 'Error', message: 'Could not request camera permission.' });
     }
   };
 
@@ -606,6 +639,33 @@ export default function SettingsScreen() {
             ) : (
               <TouchableOpacity
                 onPress={handleRequestLocation}
+                activeOpacity={0.75}
+                style={[styles.allowBtn, { backgroundColor: colors.primary }]}
+              >
+                <Text style={styles.allowBtnText}>Allow</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleRequestCamera}
+            activeOpacity={0.7}
+            style={[styles.permRow, { borderBottomColor: colors.borderSubtle }]}
+          >
+            <View style={[styles.permIcon, { backgroundColor: colors.primaryBlueLight }]}>
+              <Feather name="camera" size={16} color={colors.primaryBlue} />
+            </View>
+            <View style={{ flex: 1, flexShrink: 1, paddingRight: 10 }}>
+              <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Camera Access</Text>
+              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                Required for check-in/out selfie verification
+              </Text>
+            </View>
+            {cameraStatus === 'granted' ? (
+              <StatusBadge status="Allowed" size="sm" />
+            ) : (
+              <TouchableOpacity
+                onPress={handleRequestCamera}
                 activeOpacity={0.75}
                 style={[styles.allowBtn, { backgroundColor: colors.primary }]}
               >

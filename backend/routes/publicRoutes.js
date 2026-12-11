@@ -12,11 +12,16 @@ router.get('/attendance-matrix', getPublicAttendanceMatrix);
 router.get('/holiday-info', getPublicHolidayInfo);
 router.get('/shared-profile/:token', getSharedEmployeeProfile);
 
-// Stream private Supabase Storage object safely by key (employees/ or onboarding/)
+// Stream private Supabase Storage object safely by key
 router.get('/storage/file', async (req, res) => {
   try {
     const key = String(req.query.key || '').trim();
-    if (!key || key.includes('..') || (!key.startsWith('employees/') && !key.startsWith('onboarding/'))) {
+    const allowedPrefix =
+      key.startsWith('employees/') ||
+      key.startsWith('onboarding/') ||
+      key.startsWith('attendance-selfies/') ||
+      key.startsWith('temp-drafts/');
+    if (!key || key.includes('..') || !allowedPrefix) {
       return res.status(400).json({ success: false, message: 'Invalid storage key.' });
     }
     const supaRes = await fetchSupabaseObject(key);

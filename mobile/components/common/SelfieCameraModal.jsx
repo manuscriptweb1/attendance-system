@@ -42,6 +42,7 @@ export default function SelfieCameraModal({
         quality: 0.5,
         base64: true,
         skipProcessing: false,
+        shutterSound: false,
       });
       if (photo?.base64) {
         onCapture(`data:image/jpeg;base64,${photo.base64}`);

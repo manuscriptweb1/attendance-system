@@ -1,6 +1,7 @@
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
+const { getOfficeTimes, computeDayAttendanceCredit } = require('../utils/timeUtils');
 
 function formatYMD(date) {
   const d = new Date(date);
@@ -79,7 +80,7 @@ const getMobileDashboard = async (req, res) => {
         .catch(() => ({ rows: [] })),
       pool
         .query(
-          `SELECT TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date, attendance_status, total_working_hours, login_time, logout_time, is_wfh
+          `SELECT TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date, attendance_status, total_working_hours, total_minutes, late_minutes, validation_method, login_time, logout_time, is_wfh
            FROM attendance
            WHERE employee_id = $1 AND attendance_date >= $2 AND attendance_date <= $3
            ORDER BY attendance_date DESC`,
@@ -142,6 +143,10 @@ const getMobileDashboard = async (req, res) => {
     let halfDays = 0;
     let absentDays = 0;
 
+    const officeTimes = getOfficeTimes(settings);
+    const expectedDayMinutes =
+      officeTimes.endTime > officeTimes.startTime ? officeTimes.endTime - officeTimes.startTime : 540;
+
     for (let d = 1; d <= maxDay; d++) {
       const iterDate = new Date(currentYear, currentMonth - 1, d);
       if (iterDate.getDay() === 0) continue; // Skip Sundays
@@ -156,21 +161,20 @@ const getMobileDashboard = async (req, res) => {
 
       eligibleDays++;
       const st = String(status || '').toLowerCase();
-      if (st === 'present' || st === 'work from home' || st === 'wfh') {
-        attendedDays += 1;
+      const valMethod = String(record?.validation_method || '').toLowerCase();
+      if (valMethod === 'paid leave' || st === 'paid leave' || st === 'present' || st === 'work from home' || st === 'wfh') {
         presentDays += 1;
       } else if (st === 'late') {
-        attendedDays += 1;
         lateDays += 1;
       } else if (st === 'half day' || st === 'half_day') {
-        attendedDays += 0.5;
         halfDays += 1;
       } else {
         absentDays += 1;
       }
+      attendedDays += computeDayAttendanceCredit(record, expectedDayMinutes, officeTimes.startTime);
     }
 
-    const attendancePercentage = eligibleDays > 0 ? Math.round((attendedDays / eligibleDays) * 100) : 0;
+    const attendancePercentage = eligibleDays > 0 ? Math.min(100, Math.round((attendedDays / eligibleDays) * 100)) : 0;
 
     const lockRow = pinLockRes.rows[0];
     const isPinLocked = Boolean(lockRow?.locked_until && new Date(lockRow.locked_until) > new Date());

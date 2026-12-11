@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const { validateAttendance, calculateAttendanceStatus } = require('../utils/attendanceValidator');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { getEmployeeAttendanceAccess } = require('../utils/attendanceAccessHelper');
-const { getIndiaDateTime, parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinutes } = require('../utils/timeUtils');
+const { getIndiaDateTime, parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinutes, computeDayAttendanceCredit } = require('../utils/timeUtils');
 const { logDeviceFingerprint, registerTrustedDevice, isTrustedDeviceApproved, generateFingerprint, validateTrustedDevice, parseDeviceInfo } = require('../services/deviceFingerprintService');
 const { getClientIP, validateNetwork } = require('../services/networkValidationService');
 const { logAudit, AUDIT_ACTIONS, AUDIT_STATUS } = require('../services/auditService');
@@ -1351,6 +1351,10 @@ const getEmployeeMonthlyAttendance = async (req, res) => {
     let isCurrentMonth = (targetYear === now.getFullYear() && targetMonth === now.getMonth());
     let maxDay = isCurrentMonth ? now.getDate() : new Date(targetYear, targetMonth + 1, 0).getDate();
 
+    const officeTimes = getOfficeTimes(settings);
+    const expectedDayMinutes =
+      officeTimes.endTime > officeTimes.startTime ? officeTimes.endTime - officeTimes.startTime : 540;
+
     let eligibleDays = 0;
     let attendedDays = 0;
     let presentDays = 0;
@@ -1395,19 +1399,18 @@ const getEmployeeMonthlyAttendance = async (req, res) => {
 
       eligibleDays++;
 
-      if (status === 'Present' || status === 'Late' || status === 'Work From Home') {
-        attendedDays += 1;
-        if (status === 'Present' || status === 'Work From Home') presentDays++;
-        if (status === 'Late') lateDays++;
+      if (status === 'Present' || status === 'Work From Home' || status === 'Paid Leave' || String(record?.validation_method || '').toLowerCase() === 'paid leave') {
+        presentDays++;
         if (isWfh) wfhDays++;
+      } else if (status === 'Late') {
+        lateDays++;
       } else if (status === 'Half Day') {
-        attendedDays += 0.5;
         halfDays++;
       }
-      // Absent or past 'Not Mention' adds 0 to attendedDays
+      attendedDays += computeDayAttendanceCredit(record, expectedDayMinutes, officeTimes.startTime);
     }
 
-    const attendanceRate = eligibleDays > 0 ? Math.round((attendedDays / eligibleDays) * 100) : 0;
+    const attendanceRate = eligibleDays > 0 ? Math.min(100, Math.round((attendedDays / eligibleDays) * 100)) : 0;
 
     const dashboardStats = {
       presentDays,
@@ -1485,7 +1488,6 @@ const getAllAttendance = async (req, res) => {
 
     const result = await pool.query(query, values);
 
-    const settings = await getSettingsFromDB();
     const officeTimes = getOfficeTimes(settings);
     const lateTimeInMinutes = officeTimes.lateTime;
     const endTimeInMinutes = officeTimes.endTime;

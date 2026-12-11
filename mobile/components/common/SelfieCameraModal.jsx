@@ -39,7 +39,7 @@ export default function SelfieCameraModal({
     try {
       setTaking(true);
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.5,
+        quality: 0.85,
         base64: true,
         skipProcessing: false,
         shutterSound: false,
@@ -82,6 +82,7 @@ export default function SelfieCameraModal({
             ref={cameraRef}
             style={StyleSheet.absoluteFill}
             facing="front"
+            mirror={false}
             flash={flash}
           >
             {/* Top Bar: Close (left) & Flash toggle (right) */}

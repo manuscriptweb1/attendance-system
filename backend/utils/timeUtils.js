@@ -232,6 +232,51 @@ const getLocalMinutesFromUTC = (utcDateStr) => {
   return getLocalTimeMinutes(utcDateStr);
 };
 
+/**
+ * Computes attendance credit (0.0 to 1.0) for a single eligible working day
+ * based on status, Paid Leave, late_minutes, and worked hours vs expectedDayMinutes.
+ */
+const computeDayAttendanceCredit = (record, expectedDayMinutes = 540, officeStartTimeMins = null) => {
+  if (!record) return 0;
+  const st = String(record.attendance_status || '').trim().toLowerCase();
+  const valMethod = String(record.validation_method || '').trim().toLowerCase();
+  if (valMethod === 'paid leave' || st === 'paid leave') return 1;
+
+  const shiftMins = expectedDayMinutes > 0 ? expectedDayMinutes : 540;
+  const workedMins =
+    Number(record.total_minutes || 0) > 0
+      ? Number(record.total_minutes)
+      : Math.round((Number(record.total_working_hours || 0) || 0) * 60);
+
+  if (st === 'present' || st === 'work from home' || st === 'wfh') {
+    if (record.logout_time && workedMins > 0) {
+      return Math.min(1, workedMins / shiftMins);
+    }
+    return 1;
+  }
+
+  if (st === 'late') {
+    if (record.logout_time && workedMins > 0) {
+      return Math.min(1, workedMins / shiftMins);
+    }
+    let lateMins = Math.max(0, Number(record.late_minutes || 0));
+    if (lateMins === 0 && record.login_time && officeStartTimeMins !== null) {
+      const loginMins = getLocalTimeMinutes(record.login_time);
+      if (loginMins > officeStartTimeMins) lateMins = loginMins - officeStartTimeMins;
+    }
+    return Math.max(0, (shiftMins - lateMins) / shiftMins);
+  }
+
+  if (st === 'half day' || st === 'half_day') {
+    if (record.logout_time && workedMins > 0) {
+      return Math.min(0.5, workedMins / shiftMins);
+    }
+    return 0.5;
+  }
+
+  return 0;
+};
+
 module.exports = {
   getIndiaDateTime,
   parseTime,
@@ -243,5 +288,6 @@ module.exports = {
   calculateCheckOutStatus,
   calculateWorkedMinutes,
   formatTime12Hour,
-  getLocalMinutesFromUTC
+  getLocalMinutesFromUTC,
+  computeDayAttendanceCredit
 };

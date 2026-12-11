@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   Animated,
   Easing,
+  Modal,
+  ActivityIndicator,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import * as Location from 'expo-location';
@@ -59,6 +61,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const [actionLoading, setActionLoading] = useState(false);
   const [selfieModal, setSelfieModal] = useState({ visible: false, action: 'checkin', coords: null });
   const [selfieSubmitting, setSelfieSubmitting] = useState(false);
+  const [processingAction, setProcessingAction] = useState(null);
   const [animTrigger, setAnimTrigger] = useState(0);
   const ringAnim = useRef(new Animated.Value(0)).current;
   const hasAnimatedInitialRef = useRef(false);
@@ -305,6 +308,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     setSelfieModal({ visible: false, action: 'checkin', coords: null });
     try {
       setActionLoading(true);
+      setProcessingAction(action);
       const res =
         action === 'checkout'
           ? await checkOut({ ...coords, selfie_base64: selfieBase64 })
@@ -344,6 +348,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         });
       }
     } finally {
+      setProcessingAction(null);
       setActionLoading(false);
     }
   };
@@ -602,8 +607,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               </View>
             )}
           </View>
-          <View style={[styles.iconPill, { backgroundColor: colors.primaryBlueLight }]}>
-            <Feather name="clock" size={18} color={colors.primaryBlue} />
+          <View style={[styles.iconPill, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+            <Feather name="clock" size={18} color={colors.textPrimary} />
           </View>
         </View>
 
@@ -646,6 +651,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                   title="Mark Attendance (Check In)"
                   onPress={handleCheckIn}
                   loading={actionLoading}
+                  style={{ backgroundColor: '#059669' }}
                   icon={<Feather name="log-in" size={15} color="#FFFFFF" />}
                 />
               ) : null
@@ -762,8 +768,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             }
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.primaryBlueLight }]}>
-              <Feather name="clock" size={16} color={colors.primaryBlue} />
+            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+              <Feather name="clock" size={16} color={colors.textPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance</Text>
@@ -776,8 +782,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/id-card')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.tealBg }]}>
-              <Feather name="credit-card" size={16} color={colors.teal} />
+            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+              <Feather name="credit-card" size={16} color={colors.textPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
@@ -792,8 +798,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/holidays')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.purpleBg }]}>
-              <Feather name="calendar" size={16} color={colors.purple} />
+            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+              <Feather name="calendar" size={16} color={colors.textPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Holidays</Text>
@@ -806,8 +812,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/settings')}
             activeOpacity={0.8}
           >
-            <View style={[styles.tileIcon, { backgroundColor: colors.slateBg }]}>
-              <Feather name="settings" size={16} color={colors.slate} />
+            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+              <Feather name="settings" size={16} color={colors.textPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Settings</Text>
@@ -823,8 +829,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           activeOpacity={0.8}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <View style={[styles.tileIcon, { backgroundColor: colors.primaryBlueLight }]}>
-              <Feather name="credit-card" size={16} color={colors.primaryBlue} />
+            <View style={[styles.tileIcon, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+              <Feather name="credit-card" size={16} color={colors.textPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Employee ID Card</Text>
@@ -980,6 +986,20 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         onCapture={handleSelfieCaptured}
         onClose={() => !selfieSubmitting && setSelfieModal({ visible: false, action: 'checkin', coords: null })}
       />
+
+      <Modal visible={Boolean(processingAction)} transparent animationType="fade" statusBarTranslucent>
+        <View style={styles.centerLoadingBackdrop}>
+          <View style={[styles.centerLoadingCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ActivityIndicator size="large" color={processingAction === 'checkout' ? '#DC2626' : '#059669'} />
+            <Text style={[styles.centerLoadingTitle, { color: colors.textPrimary }]}>
+              {processingAction === 'checkout' ? 'Marking Check-Out...' : 'Marking Check-In...'}
+            </Text>
+            <Text style={[styles.centerLoadingSub, { color: colors.textSecondary }]}>
+              Verifying selfie &amp; attendance
+            </Text>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1067,6 +1087,32 @@ const styles = StyleSheet.create({
   completedText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  centerLoadingBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  centerLoadingCard: {
+    width: '100%',
+    maxWidth: 260,
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    gap: 10,
+  },
+  centerLoadingTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  centerLoadingSub: {
+    fontSize: 12,
+    textAlign: 'center',
   },
   ringCardRow: {
     flexDirection: 'row',

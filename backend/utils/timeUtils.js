@@ -58,15 +58,16 @@ const getISTMinuteData = (dateInput) => {
 const getIndiaDateTime = () => {
   // Use Intl.DateTimeFormat to avoid adding moment if not installed, but since it's backend let's use native robustly
   const now = new Date();
-  const options = { timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+  const options = { timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, hourCycle: 'h23' };
   const parts = new Intl.DateTimeFormat('en-GB', options).formatToParts(now);
   
   const p = {};
   parts.forEach(({ type, value }) => { p[type] = value; });
+  const hour = p.hour === '24' ? '00' : p.hour;
   
   // en-GB format is DD/MM/YYYY, HH:mm:ss
   // We want YYYY-MM-DDTHH:mm:ss
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;
+  return `${p.year}-${p.month}-${p.day}T${hour}:${p.minute}:${p.second}`;
 };
 
 /**
@@ -216,8 +217,8 @@ const formatTime12Hour = (dateOrTimeStr) => {
       }
     }
 
-    const d = new Date(dateOrTimeStr);
-    if (isNaN(d.getTime())) return '-';
+    const d = parseToDate(dateOrTimeStr);
+    if (!d || isNaN(d.getTime())) return '-';
     
     const options = { timeZone: TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: true };
     return new Intl.DateTimeFormat('en-US', options).format(d);

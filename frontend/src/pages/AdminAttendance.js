@@ -384,7 +384,7 @@ const AdminAttendance = () => {
               <div>
                 <h3 className="text-base font-bold text-admin-text flex items-center gap-2">
                   <FiCamera className="text-indigo-400" />
-                  Attendance Selfies — {selfieModal.employee_name} ({selfieModal.employee_id})
+                  Attendance Selfies — {selfieModal.employee_name || selfieModal.name} ({selfieModal.employee_id})
                 </h3>
                 <p className="text-xs text-admin-secondary mt-0.5">{formatDate(selfieModal.attendance_date)}</p>
               </div>
@@ -397,7 +397,7 @@ const AdminAttendance = () => {
               </button>
             </div>
 
-            {selfieModal.is_manual_entry || selfieModal.validation_method === 'manual' ? (
+            {selfieModal.is_manual_entry || String(selfieModal.validation_method || '').toLowerCase() === 'manual' ? (
               <div className="py-10 text-center rounded-xl bg-admin-bg border border-admin-border">
                 <p className="text-sm font-semibold text-admin-secondary">Attendance marked manually</p>
               </div>

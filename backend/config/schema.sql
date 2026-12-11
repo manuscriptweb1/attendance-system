@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS attendance (
     session_id VARCHAR(255),
     validation_method VARCHAR(50),
     absent_reason TEXT,
+    checkin_selfie_url TEXT,
+    checkout_selfie_url TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(employee_id, attendance_date)

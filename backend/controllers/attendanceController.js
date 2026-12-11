@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const { validateAttendance, calculateAttendanceStatus } = require('../utils/attendanceValidator');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { getEmployeeAttendanceAccess } = require('../utils/attendanceAccessHelper');
-const { parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinutes } = require('../utils/timeUtils');
+const { getIndiaDateTime, parseTime, getOfficeTimes, getLocalMinutesFromUTC, calculateWorkedMinutes } = require('../utils/timeUtils');
 const { logDeviceFingerprint, registerTrustedDevice, isTrustedDeviceApproved, generateFingerprint, validateTrustedDevice, parseDeviceInfo } = require('../services/deviceFingerprintService');
 const { getClientIP, validateNetwork } = require('../services/networkValidationService');
 const { logAudit, AUDIT_ACTIONS, AUDIT_STATUS } = require('../services/auditService');
@@ -356,17 +356,18 @@ const checkIn = async (req, res) => {
 
       const attendanceStatus = await calculateAttendanceStatus(isWFH);
       const sessionId = crypto.randomUUID();
+      const loginTimeIST = getIndiaDateTime();
 
       let result;
       if (existingAttendance.rows.length > 0) {
         result = await pool.query(
-          `UPDATE attendance SET login_time = CURRENT_TIMESTAMP, latitude_login = $1, longitude_login = $2, address_login = $3, attendance_status = $4, is_wfh = $5, device_info = $6, browser_info = $7, ip_address = $8, gps_accuracy = $9, device_fingerprint = $10, validation_method = $11, session_id = $12, trusted_device_id = $13, device_source = $14, desktop_public_key_hash = $15, updated_at = CURRENT_TIMESTAMP WHERE employee_id = $16 AND attendance_date = $17 RETURNING *`,
-          [latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint || 'electron', electronMode, sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash, employeeCode, today]
+          `UPDATE attendance SET login_time = $1, latitude_login = $2, longitude_login = $3, address_login = $4, attendance_status = $5, is_wfh = $6, device_info = $7, browser_info = $8, ip_address = $9, gps_accuracy = $10, device_fingerprint = $11, validation_method = $12, session_id = $13, trusted_device_id = $14, device_source = $15, desktop_public_key_hash = $16, updated_at = CURRENT_TIMESTAMP WHERE employee_id = $17 AND attendance_date = $18 RETURNING *`,
+          [loginTimeIST, latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint || 'electron', electronMode, sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash, employeeCode, today]
         );
       } else {
         result = await pool.query(
-          `INSERT INTO attendance (employee_id, attendance_date, login_time, latitude_login, longitude_login, address_login, attendance_status, is_wfh, device_info, browser_info, ip_address, gps_accuracy, device_fingerprint, validation_method, session_id, trusted_device_id, device_source, desktop_public_key_hash) VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
-          [employeeCode, today, latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint || 'electron', electronMode, sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash]
+          `INSERT INTO attendance (employee_id, attendance_date, login_time, latitude_login, longitude_login, address_login, attendance_status, is_wfh, device_info, browser_info, ip_address, gps_accuracy, device_fingerprint, validation_method, session_id, trusted_device_id, device_source, desktop_public_key_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING *`,
+          [employeeCode, today, loginTimeIST, latitude, longitude, address, attendanceStatus, isWFH, device_info, browser_info, clientIP, accuracy, deviceValidation.fingerprint || 'electron', electronMode, sessionId, trustedDeviceId, deviceSource, desktopPublicKeyHash]
         );
       }
 
@@ -509,12 +510,13 @@ const checkIn = async (req, res) => {
       }
     }
 
-    // Insert or update attendance
+    // Insert or update attendance (store IST literal timestamp consistently with manual/scan/autoCheckout)
+    const loginTimeIST = getIndiaDateTime();
     let result;
     if (existingAttendance.rows.length > 0) {
       result = await pool.query(
         `UPDATE attendance 
-         SET login_time = CURRENT_TIMESTAMP,
+         SET login_time = $20,
              latitude_login = $1,
              longitude_login = $2,
              address_login = $3,
@@ -540,7 +542,7 @@ const checkIn = async (req, res) => {
          deviceData ? deviceData.fingerprint : null, validationResult.method, sessionId,
          trustedDeviceId, deviceSource, desktopPublicKeyHash,
          checkin_status, late_minutes,
-         employeeCode, today]
+         employeeCode, today, loginTimeIST]
       );
     } else {
       result = await pool.query(
@@ -549,12 +551,12 @@ const checkIn = async (req, res) => {
           address_login, attendance_status, is_wfh, device_info, browser_info, 
           ip_address, gps_accuracy, device_fingerprint, validation_method, session_id,
           trusted_device_id, device_source, desktop_public_key_hash, checkin_status, late_minutes)
-         VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         VALUES ($1, $2, $20, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
          RETURNING *`,
         [employeeCode, today, latitude, longitude, address, attendanceStatus, 
          isWFH, device_info, browser_info, clientIP, accuracy,
          deviceData ? deviceData.fingerprint : null, validationResult.method, sessionId,
-         trustedDeviceId, deviceSource, desktopPublicKeyHash, checkin_status, late_minutes]
+         trustedDeviceId, deviceSource, desktopPublicKeyHash, checkin_status, late_minutes, loginTimeIST]
       );
     }
 
@@ -974,9 +976,10 @@ const checkOut = async (req, res) => {
       console.log('✅ Check-out ALLOWED - Has early checkout permission');
     }
 
-    // Calculate working hours
+    // Calculate working hours using IST literal timestamp consistently with manual/scan/autoCheckout
+    const logoutTimeIST = getIndiaDateTime();
     const { startTime } = getOfficeTimes(settings);
-    const totalMinutes = calculateWorkedMinutes(attendance.login_time, (new Date()).toISOString(), startTime);
+    const totalMinutes = calculateWorkedMinutes(attendance.login_time, logoutTimeIST, startTime);
     const totalHours = parseFloat((totalMinutes / 60).toFixed(2));
     const workingHours = (totalMinutes / 60).toFixed(2);
 
@@ -998,7 +1001,7 @@ const checkOut = async (req, res) => {
     // Update attendance (include device fingerprint and validation method from checkout)
     const result = await pool.query(
       `UPDATE attendance 
-       SET logout_time = CURRENT_TIMESTAMP,
+       SET logout_time = $14,
            latitude_logout = $1,
            longitude_logout = $2,
            address_logout = $3,
@@ -1015,7 +1018,7 @@ const checkOut = async (req, res) => {
        RETURNING *`,
       [latitude, longitude, address, workingHours, finalStatus, employeeCode, today,
        deviceValidation.fingerprint || null,
-       validationMethod, checkout_status, early_minutes, totalHours, totalMinutes]
+       validationMethod, checkout_status, early_minutes, totalHours, totalMinutes, logoutTimeIST]
     );
 
     // Queue audit log + mobile notification asynchronously (no email, non-blocking)

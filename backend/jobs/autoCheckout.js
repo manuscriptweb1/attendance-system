@@ -1,8 +1,9 @@
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
-const { parseTime, getLocalTimeMinutes, getOfficeTimes, calculateCheckOutStatus, calculateWorkedMinutes } = require('../utils/timeUtils');
+const { parseTime, getLocalTimeMinutes, getOfficeTimes, calculateCheckOutStatus, calculateWorkedMinutes, formatTime12Hour } = require('../utils/timeUtils');
 const { autoCalculatePayroll } = require('./autoPayroll');
 const { resolveOpenSpecialLeaves } = require('../services/scanAttendanceService');
+const { createMobileNotification } = require('../controllers/mobileNotificationController');
 
 // Helper function to get local date in YYYY-MM-DD format (IST)
 const getLocalDateString = () => {
@@ -150,6 +151,19 @@ const autoCheckoutEmployees = async (options = {}) => {
 
         checkedOutCount++;
         console.log(`✅ Auto-checkout: ${attendance.name} (${attendance.employee_id}) - ${workingHours}h at ${autoCheckoutTimeStr}`);
+
+        await createMobileNotification({
+          employeeId: attendance.employee_id,
+          title: 'Auto Check-Out Recorded',
+          body: `You were automatically checked out for ${targetDate} at ${formatTime12Hour(autoCheckoutTimestamp)} (${finalStatus}).`,
+          type: 'attendance',
+          data: {
+            date: targetDate,
+            status: finalStatus,
+            workingHours,
+            isAutoCheckout: true
+          }
+        });
       }
     }
 

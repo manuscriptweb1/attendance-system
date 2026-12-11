@@ -215,6 +215,17 @@ app.listen(PORT, '0.0.0.0', async () => {
   } catch (migErr) {
     console.error('Settings migration check:', migErr.message);
   }
+
+  // Ensure attendance selfie columns exist
+  try {
+    await pool.query(`
+      ALTER TABLE attendance
+      ADD COLUMN IF NOT EXISTS checkin_selfie_url TEXT,
+      ADD COLUMN IF NOT EXISTS checkout_selfie_url TEXT;
+    `);
+  } catch (selfieMigErr) {
+    console.error('Attendance selfie column check:', selfieMigErr.message);
+  }
   
   // Ensure Smart Attendance (QR / barcode / face scan) tables exist
   try {

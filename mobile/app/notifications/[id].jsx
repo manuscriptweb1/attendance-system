@@ -31,28 +31,36 @@ const CATEGORY_MAP = {
   general: { label: 'Company Notice', icon: 'bell', route: null, cta: null },
 };
 
-function formatFullTimestamp(isoStr) {
-  if (!isoStr) return '';
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function toIstParts(isoStr) {
+  if (!isoStr) return null;
   const raw = String(isoStr).trim();
-  // Ensure bare SQL timestamps without timezone are treated as UTC
   const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)
     ? `${raw.replace(' ', 'T')}Z`
     : raw;
   const d = new Date(normalized);
-  if (isNaN(d.getTime())) return String(isoStr);
-  const datePart = d.toLocaleDateString('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-  const timePart = d.toLocaleTimeString('en-US', {
-    timeZone: 'Asia/Kolkata',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${datePart} · ${timePart}`;
+  if (isNaN(d.getTime())) return null;
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  const mmm = MONTHS_SHORT[ist.getUTCMonth()];
+  const yyyy = ist.getUTCFullYear();
+  const h24 = ist.getUTCHours();
+  const min = String(ist.getUTCMinutes()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return {
+    dateKey: `${yyyy}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${dd}`,
+    datePart: `${dd} ${mmm} ${yyyy}`,
+    timePart: `${h12}:${min} ${ampm}`,
+  };
+}
+
+function formatFullTimestamp(isoStr) {
+  const parts = toIstParts(isoStr);
+  if (!parts) return isoStr ? String(isoStr) : '';
+  return `${parts.datePart} · ${parts.timePart}`;
 }
 
 export default function NotificationDetailScreen() {

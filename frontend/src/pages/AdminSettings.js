@@ -132,6 +132,8 @@ const AdminSettings = () => {
           officeStartTime:s.workingHours.officeStartTime||'09:00', 
           officeEndTime:s.workingHours.officeEndTime||'18:00', 
           autoCheckoutTime:s.workingHours.autoCheckoutTime||'18:32', 
+          allowCheckInFrom:s.workingHours.allowCheckInFrom||'',
+          allowCheckOutFrom:s.workingHours.allowCheckOutFrom||'',
           halfDayThreshold:s.workingHours.halfDayThreshold||4, 
           checkInEnabled:s.workingHours.checkInEnabled!==undefined?s.workingHours.checkInEnabled:true, 
           checkOutEnabled:s.workingHours.checkOutEnabled!==undefined?s.workingHours.checkOutEnabled:true, 

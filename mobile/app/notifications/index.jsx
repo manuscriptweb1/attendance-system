@@ -31,37 +31,44 @@ const TYPE_META = {
   general: { icon: 'bell', color: '#2563EB', bg: 'rgba(59, 130, 246, 0.12)' },
 };
 
-function formatSmsTimestamp(isoStr) {
-  if (!isoStr) return '';
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function toIstParts(isoStr) {
+  if (!isoStr) return null;
   const raw = String(isoStr).trim();
   const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)
     ? `${raw.replace(' ', 'T')}Z`
     : raw;
   const d = new Date(normalized);
-  if (isNaN(d.getTime())) return '';
+  if (isNaN(d.getTime())) return null;
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  const mmm = MONTHS_SHORT[ist.getUTCMonth()];
+  const yyyy = ist.getUTCFullYear();
+  const h24 = ist.getUTCHours();
+  const min = String(ist.getUTCMinutes()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return {
+    dateKey: `${yyyy}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${dd}`,
+    datePart: `${dd} ${mmm} ${yyyy}`,
+    timePart: `${h12}:${min} ${ampm}`,
+  };
+}
 
-  const istKey = (dt) =>
-    dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-
-  const now = new Date();
-  if (istKey(d) === istKey(now)) {
-    return d.toLocaleTimeString('en-US', {
-      timeZone: 'Asia/Kolkata',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
+function formatSmsTimestamp(isoStr) {
+  const parts = toIstParts(isoStr);
+  if (!parts) return '';
+  const nowParts = toIstParts(new Date().toISOString());
+  if (nowParts && parts.dateKey === nowParts.dateKey) {
+    return parts.timePart;
   }
-
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  if (istKey(d) === istKey(yesterday)) return 'Yesterday';
-
-  return d.toLocaleDateString('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const yestParts = toIstParts(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+  if (yestParts && parts.dateKey === yestParts.dateKey) {
+    return 'Yesterday';
+  }
+  return parts.datePart;
 }
 
 function NotificationListSkeleton() {

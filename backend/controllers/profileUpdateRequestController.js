@@ -854,7 +854,10 @@ const validatePublicShareSession = async (req, res) => {
     const { token } = req.params;
     const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
     const r = await pool.query(
-      `SELECT id, status, share_verified, active_session_token FROM profile_update_requests WHERE share_token = $1 LIMIT 1`,
+      `SELECT r.*, e.*
+       FROM profile_update_requests r
+       JOIN employees e ON e.employee_id = r.employee_id
+       WHERE r.share_token = $1 LIMIT 1`,
       [token]
     );
     if (r.rows.length === 0) {
@@ -870,8 +873,22 @@ const validatePublicShareSession = async (req, res) => {
     if (clientSession !== row.active_session_token) {
       return res.status(409).json({ success: false, errorCode: 'SESSION_OTHER_DEVICE', message: 'Session failed: this form was opened on another device.' });
     }
-    return res.json({ success: true });
-  } catch {
+
+    const profileData = {};
+    ALLOWED_EMPLOYEE_UPDATE_FIELDS.forEach((f) => {
+      if (Object.prototype.hasOwnProperty.call(row, f)) {
+        profileData[f] = row[f] || '';
+      }
+    });
+
+    return res.json({
+      success: true,
+      profile: profileData,
+      requested_changes: row.requested_changes || {},
+      draft_data: row.draft_data || null
+    });
+  } catch (error) {
+    console.error('validatePublicShareSession error:', error);
     return res.status(500).json({ success: false, message: 'Failed to validate session.' });
   }
 };

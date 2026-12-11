@@ -226,6 +226,17 @@ app.listen(PORT, '0.0.0.0', async () => {
   } catch (selfieMigErr) {
     console.error('Attendance selfie column check:', selfieMigErr.message);
   }
+
+  // Ensure profile_update_requests session/draft columns exist
+  try {
+    await pool.query(`
+      ALTER TABLE profile_update_requests
+      ADD COLUMN IF NOT EXISTS active_session_token TEXT,
+      ADD COLUMN IF NOT EXISTS draft_data JSONB;
+    `);
+  } catch (reqMigErr) {
+    console.error('Profile update requests column check:', reqMigErr.message);
+  }
   
   // Ensure Smart Attendance (QR / barcode / face scan) tables exist
   try {

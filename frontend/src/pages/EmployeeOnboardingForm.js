@@ -220,6 +220,15 @@ export default function EmployeeOnboardingForm() {
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Marital Status</label>
+                <select value={form.marital_status} onChange={(e) => setForm({ ...form, marital_status: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  <option value="">Select Marital Status</option>
+                  <option value="Married">Married</option>
+                  <option value="Single">Single</option>
+                </select>
+              </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Current Address</label>
                 <input type="text" value={form.current_address} onChange={(e) => setForm({ ...form, current_address: e.target.value })}

@@ -2254,6 +2254,8 @@ CREATE TABLE IF NOT EXISTS profile_update_requests (
   share_otp_hash VARCHAR(255),
   share_otp_expires_at TIMESTAMP,
   share_verified BOOLEAN DEFAULT FALSE,
+  active_session_token TEXT,
+  draft_data JSONB,
   shared_at TIMESTAMP,
   shared_by_admin_id INTEGER,
   shared_by_name VARCHAR(150),

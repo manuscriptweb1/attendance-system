@@ -45,7 +45,7 @@ export default function EmployeeProfileEditShare() {
   const [error, setError] = useState('');
   const [otp, setOtp] = useState('');
   const [verified, setVerified] = useState(false);
-  const [sessionToken, setSessionToken] = useState(() => sessionStorage.getItem(`form_session_${token}`) || '');
+  const [sessionToken, setSessionToken] = useState(() => localStorage.getItem(`form_session_${token}`) || '');
   const [savingDraft, setSavingDraft] = useState(false);
   const [formData, setFormData] = useState({});
   const [busy, setBusy] = useState(false);
@@ -179,6 +179,33 @@ export default function EmployeeProfileEditShare() {
         const res = await api.get(`/profile-update-requests/public/${token}`);
         if (res.data?.success) {
           setInfo(res.data.request);
+          const savedTok = localStorage.getItem(`form_session_${token}`);
+          if (savedTok) {
+            try {
+              const sRes = await api.post(
+                `/profile-update-requests/public/${token}/validate-session`,
+                {},
+                { headers: { 'x-form-session': savedTok } }
+              );
+              if (sRes.data?.success) {
+                setSessionToken(savedTok);
+                setVerified(true);
+                setFormData({
+                  ...(sRes.data.profile || {}),
+                  ...(sRes.data.requested_changes || {}),
+                  ...(sRes.data.draft_data || {}),
+                });
+              }
+            } catch (sErr) {
+              const code = sErr.response?.data?.errorCode;
+              if (code === 'SESSION_OTHER_DEVICE') {
+                setError('Session failed: this form was opened on another device.');
+              } else {
+                localStorage.removeItem(`form_session_${token}`);
+                setSessionToken('');
+              }
+            }
+          }
         }
       } catch (err) {
         setError(err.response?.data?.message || 'Invalid or expired link.');
@@ -196,7 +223,7 @@ export default function EmployeeProfileEditShare() {
       const res = await api.post(`/profile-update-requests/public/${token}/verify-otp`, { otp });
       if (res.data?.success) {
         if (res.data.session_token) {
-          sessionStorage.setItem(`form_session_${token}`, res.data.session_token);
+          localStorage.setItem(`form_session_${token}`, res.data.session_token);
           setSessionToken(res.data.session_token);
         }
         setVerified(true);
@@ -228,7 +255,7 @@ export default function EmployeeProfileEditShare() {
   };
 
   const checkSession = async () => {
-    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
+    const activeTok = sessionToken || localStorage.getItem(`form_session_${token}`);
     if (!activeTok) {
       setVerified(false);
       setError('Session is not valid. Please verify OTP.');
@@ -243,18 +270,20 @@ export default function EmployeeProfileEditShare() {
       const code = err.response?.data?.errorCode;
       if (code === 'SESSION_OTHER_DEVICE') {
         setError('Session failed: this form was opened on another device.');
-      } else {
-        sessionStorage.removeItem(`form_session_${token}`);
+      } else if (err.response?.status === 401 || err.response?.status === 404 || code === 'SESSION_INVALID') {
+        localStorage.removeItem(`form_session_${token}`);
         setSessionToken('');
         setVerified(false);
-        setError(err.response?.data?.message || 'Session is not valid.');
+        setError(err.response?.data?.message || 'Session expired. Please verify OTP again.');
+      } else {
+        setError(err.response?.data?.message || 'Unable to verify session. Please try again.');
       }
       return false;
     }
   };
 
   const handleSaveDraft = async (silent = false) => {
-    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
+    const activeTok = sessionToken || localStorage.getItem(`form_session_${token}`);
     if (!activeTok) return;
     try {
       if (!silent) setSavingDraft(true);
@@ -272,7 +301,7 @@ export default function EmployeeProfileEditShare() {
       if (code === 'SESSION_OTHER_DEVICE') {
         setError('Session failed: this form was opened on another device.');
       } else if (err.response?.status === 401) {
-        sessionStorage.removeItem(`form_session_${token}`);
+        localStorage.removeItem(`form_session_${token}`);
         setSessionToken('');
         setVerified(false);
         setError('Session is not valid.');
@@ -297,7 +326,7 @@ export default function EmployeeProfileEditShare() {
     e.preventDefault();
     const ok = await checkSession();
     if (!ok) return;
-    const activeTok = sessionToken || sessionStorage.getItem(`form_session_${token}`);
+    const activeTok = sessionToken || localStorage.getItem(`form_session_${token}`);
     try {
       setBusy(true);
       setError('');
@@ -307,7 +336,7 @@ export default function EmployeeProfileEditShare() {
         { headers: { 'x-form-session': activeTok } }
       );
       if (res.data?.success) {
-        sessionStorage.removeItem(`form_session_${token}`);
+        localStorage.removeItem(`form_session_${token}`);
         setSubmitted(true);
         setStatusMsg(res.data.message);
       }
@@ -316,7 +345,7 @@ export default function EmployeeProfileEditShare() {
       if (code === 'SESSION_OTHER_DEVICE') {
         setError('Session failed: this form was opened on another device.');
       } else if (err.response?.status === 401) {
-        sessionStorage.removeItem(`form_session_${token}`);
+        localStorage.removeItem(`form_session_${token}`);
         setSessionToken('');
         setVerified(false);
         setError(err.response?.data?.message || 'Session is not valid.');
@@ -544,6 +573,16 @@ export default function EmployeeProfileEditShare() {
                       {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
                         <option key={bg} value={bg}>{bg}</option>
                       ))}
+                    </select>
+                  ) : f.key === 'marital_status' ? (
+                    <select
+                      value={formData[f.key] || ''}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">Select Marital Status</option>
+                      <option value="Married">Married</option>
+                      <option value="Single">Single</option>
                     </select>
                   ) : (
                     <input

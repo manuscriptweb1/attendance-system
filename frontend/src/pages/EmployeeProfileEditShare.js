@@ -388,22 +388,24 @@ export default function EmployeeProfileEditShare() {
     if (!cropSrc) return;
     const img = new Image();
     img.onload = () => {
-      const targetW = 360;
-      const targetH = 480;
+      const targetW = 720;
+      const targetH = 960;
       const canvas = document.createElement('canvas');
       canvas.width = targetW;
       canvas.height = targetH;
       const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, targetW, targetH);
       const baseScale = Math.max(targetW / img.width, targetH / img.height);
       const scale = baseScale * cropZoom;
       const drawW = img.width * scale;
       const drawH = img.height * scale;
-      const dx = (targetW - drawW) / 2 + cropX * 2;
-      const dy = (targetH - drawH) / 2 + cropY * 2;
+      const dx = (targetW - drawW) / 2 + cropX * 4;
+      const dy = (targetH - drawH) / 2 + cropY * 4;
       ctx.drawImage(img, dx, dy, drawW, drawH);
-      const cropped = canvas.toDataURL('image/jpeg', 0.9);
+      const cropped = canvas.toDataURL('image/jpeg', 0.98);
       setFormData((prev) => ({
         ...prev,
         profile_photo: cropped,

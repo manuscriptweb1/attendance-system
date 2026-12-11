@@ -422,7 +422,7 @@ const AdminEmployeeProfile = () => {
                         <img
                           src={resolveStorageUrl(employee.photo_url || employee.profile_photo || profileData?.id_card?.employee?.profile_photo_url)}
                           alt={employee.name || 'Employee'}
-                          className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
+                          className="w-20 h-24 sm:w-24 sm:h-28 rounded-xl object-cover shadow-lg border-2 border-white/15 bg-admin-elevated"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                             if (e.currentTarget.nextSibling) {

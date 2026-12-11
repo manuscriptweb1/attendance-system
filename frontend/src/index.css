@@ -1893,8 +1893,3 @@ body.admin-theme-dark .clear-range-cancel-btn,
 .fixed.inset-0 {
   margin: 0 !important;
 }
-
-/* Global fix: prevent Chrome/Edge bilinear downscaling from blurring high-resolution photos */
-img {
-  image-rendering: -webkit-optimize-contrast;
-}

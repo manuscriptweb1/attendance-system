@@ -18,6 +18,7 @@ import {
   downloadRelievingLetterPdf,
   downloadEmployeeDetailsForm
 } from '../../services/api';
+import { resolveStorageUrl } from '../../utils/storageUrl';
 import OfferLetterPreviewModal from '../OfferLetterPreviewModal';
 import ExperienceLetterPreviewModal from '../ExperienceLetterPreviewModal';
 import RelievingLetterPreviewModal from '../RelievingLetterPreviewModal';
@@ -259,8 +260,13 @@ const EmployeeDocumentsTab = ({ employeeId, employee, fullProfileData, onRefresh
             </h4>
             <span className="text-[11px] text-admin-muted">Stored in employee bucket</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             {[
+              {
+                label: 'Profile Photo',
+                number: employee?.employee_id || 'Portrait',
+                url: employee?.photo_url || employee?.profile_photo,
+              },
               {
                 label: 'PAN Card',
                 number: employee?.pan_card_number ? `••••${String(employee.pan_card_number).slice(-4)}` : 'Not provided',
@@ -277,11 +283,7 @@ const EmployeeDocumentsTab = ({ employeeId, employee, fullProfileData, onRefresh
                 url: employee?.bank_passbook_url,
               },
             ].map((doc) => {
-              const resolvedUrl = doc.url
-                ? (doc.url.startsWith('http') || doc.url.startsWith('data:')
-                    ? doc.url
-                    : `${(process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '')}${doc.url.startsWith('/') ? '' : '/'}${doc.url}`)
-                : null;
+              const resolvedUrl = doc.url ? resolveStorageUrl(doc.url) : null;
               return (
                 <div key={doc.label} className="p-4 rounded-xl bg-admin-bg border border-admin-border flex flex-col justify-between gap-3">
                   <div>

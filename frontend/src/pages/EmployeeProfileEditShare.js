@@ -179,7 +179,7 @@ export default function EmployeeProfileEditShare() {
           const img2 = new Image();
           img1.onload = () => {
             img2.onload = () => {
-              const w = Math.max(img1.width, img2.width, 600);
+              const w = Math.max(img1.width, img2.width, 1200);
               const h1 = (img1.height / img1.width) * w;
               const h2 = (img2.height / img2.width) * w;
               const canvas = document.createElement('canvas');
@@ -188,9 +188,11 @@ export default function EmployeeProfileEditShare() {
               const ctx = canvas.getContext('2d');
               ctx.fillStyle = '#ffffff';
               ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
               ctx.drawImage(img1, 0, 0, w, h1);
               ctx.drawImage(img2, 0, h1 + 20, w, h2);
-              const merged = canvas.toDataURL('image/jpeg', 0.88);
+              const merged = canvas.toDataURL('image/jpeg', 0.96);
               setFormData((p) => ({
                 ...p,
                 aadhar_card_file: merged,

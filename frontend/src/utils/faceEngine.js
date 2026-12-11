@@ -69,8 +69,8 @@ export const descriptorDistance = (a, b) => {
   return Math.sqrt(sum);
 };
 
-/** Crop the face area (with margin) into a small JPEG data URL for the profile photo */
-export const cropFaceThumbnail = (source, box, size = 200) => {
+/** Crop the face area (with margin) into a high-resolution JPEG data URL for the profile photo */
+export const cropFaceThumbnail = (source, box, size = 720) => {
   const srcW = source.videoWidth || source.naturalWidth || source.width;
   const srcH = source.videoHeight || source.naturalHeight || source.height;
   const margin = 0.45;
@@ -83,15 +83,17 @@ export const cropFaceThumbnail = (source, box, size = 200) => {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, sx, sy, Math.min(side, srcW), Math.min(side, srcH), 0, 0, size, size);
-  return canvas.toDataURL('image/jpeg', 0.82);
+  return canvas.toDataURL('image/jpeg', 0.98);
 };
 
 /**
  * Passport-style portrait (head and shoulders, 3:4) for the printed ID card.
  * Areas outside the source image are filled with white.
  */
-export const cropPortrait = (source, box, width = 360, height = 480) => {
+export const cropPortrait = (source, box, width = 720, height = 960) => {
   const srcW = source.videoWidth || source.naturalWidth || source.width;
   const srcH = source.videoHeight || source.naturalHeight || source.height;
   const cropH = box.height * 2.6;
@@ -105,9 +107,11 @@ export const cropPortrait = (source, box, width = 360, height = 480) => {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const scale = width / cropW;
   ctx.drawImage(source, 0, 0, srcW, srcH, -sx * scale, -top * scale, srcW * scale, srcH * scale);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.98);
 };
 
 /** Load a File (photo upload) into an <img> element */

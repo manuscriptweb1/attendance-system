@@ -20,6 +20,7 @@ import api, {
   toggleEarlyCheckout
 } from '../services/api';
 import { formatDate } from '../utils/dateUtils';
+import { resolveStorageUrl } from '../utils/storageUrl';
 import {
   FiArrowLeft,
   FiUser,
@@ -907,6 +908,87 @@ const AdminEmployeeProfile = () => {
                         <p className="text-[10px] font-bold text-admin-secondary uppercase">Professional Tax (PT)</p>
                         <p className="font-semibold text-admin-text mt-0.5">{formatCurrency(employee.professional_tax)}</p>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Card 5: Attached Documents & KYC Proofs */}
+                  <div className="lg:col-span-2 bg-admin-surface border border-admin-border rounded-2xl p-5 sm:p-6 shadow-clay-admin space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-admin-border/60">
+                      <div className="flex items-center gap-2">
+                        <FiFileText size={16} className="text-indigo-400" />
+                        <h3 className="text-sm font-bold text-admin-text uppercase tracking-wider">
+                          Attached Documents &amp; KYC Proofs
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('documents')}
+                        className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-admin-bg border border-admin-border text-[11px] font-semibold text-admin-secondary hover:text-admin-text"
+                      >
+                        <FiExternalLink size={12} />
+                        <span>All Letters &amp; Docs</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      {[
+                        {
+                          label: 'Profile Photo',
+                          sub: 'Employee portrait',
+                          url: employee.photo_url || employee.profile_photo,
+                          isPhoto: true,
+                        },
+                        {
+                          label: 'PAN Card',
+                          sub: employee.pan_card_number ? `PAN: ${maskLast4(employee.pan_card_number)}` : 'Not provided',
+                          url: employee.pan_card_url,
+                        },
+                        {
+                          label: 'Aadhaar Card',
+                          sub: employee.aadhar_card_number ? `Aadhaar: ${maskLast4(employee.aadhar_card_number)}` : 'Not provided',
+                          url: employee.aadhar_card_url,
+                        },
+                        {
+                          label: 'Bank Passbook / Cheque',
+                          sub: employee.account_number ? `A/C: ${maskLast4(employee.account_number)}` : 'Not provided',
+                          url: employee.bank_passbook_url,
+                        },
+                      ].map((doc) => {
+                        const resolved = doc.url ? resolveStorageUrl(doc.url) : null;
+                        return (
+                          <div
+                            key={doc.label}
+                            className="p-3.5 rounded-xl bg-admin-bg border border-admin-border flex flex-col justify-between gap-2.5"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              {doc.isPhoto && resolved ? (
+                                <img
+                                  src={resolved}
+                                  alt={employee.name || 'Profile'}
+                                  className="w-10 h-10 rounded-lg object-cover border border-admin-border shrink-0"
+                                />
+                              ) : null}
+                              <div className="min-w-0">
+                                <p className="font-bold text-admin-text truncate">{doc.label}</p>
+                                <p className="text-[11px] text-admin-secondary font-mono mt-0.5 truncate">{doc.sub}</p>
+                              </div>
+                            </div>
+                            {resolved ? (
+                              <a
+                                href={resolved}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 font-semibold transition"
+                              >
+                                <FiEye size={12} />
+                                <span>{doc.isPhoto ? 'View Full Image' : 'View Document'}</span>
+                              </a>
+                            ) : (
+                              <span className="text-[11px] text-amber-400 font-medium">Not uploaded yet</span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 

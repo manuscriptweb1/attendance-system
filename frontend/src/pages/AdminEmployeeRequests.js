@@ -3,8 +3,15 @@ import Sidebar from '../components/Sidebar';
 import api from '../services/api';
 import {
   FiSearch, FiShare2, FiCheckCircle, FiXCircle, FiClock,
-  FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText
+  FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText, FiEye, FiX
 } from 'react-icons/fi';
+
+const resolveFileUrl = (raw) => {
+  if (!raw || typeof raw !== 'string') return '';
+  if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
+  const base = (process.env.REACT_APP_API_URL || '').replace(/\/api\/?$/, '');
+  return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
+};
 
 const STATUS_BADGE = {
   Pending: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
@@ -25,6 +32,9 @@ export default function AdminEmployeeRequests() {
   const [shareModal, setShareModal] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [viewSubmissionModal, setViewSubmissionModal] = useState(null);
+  const [rejectOnboardingModal, setRejectOnboardingModal] = useState(null);
+  const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
 
   // Onboarding Applications state
   const [onboardingApps, setOnboardingApps] = useState([]);
@@ -163,12 +173,16 @@ export default function AdminEmployeeRequests() {
     }
   };
 
-  const handleRejectOnboarding = async (app) => {
+  const handleRejectOnboarding = async (app, reasonText = '') => {
     try {
       setBusyId(`onb-${app.id}`);
-      const res = await api.post(`/employee-onboarding/${app.id}/reject`, { review_notes: 'Rejected by HR/Admin' });
+      const res = await api.post(`/employee-onboarding/${app.id}/reject`, {
+        review_notes: reasonText.trim() || 'Rejected by HR/Admin'
+      });
       if (res.data?.success) {
         showToast('success', res.data.message);
+        setRejectOnboardingModal(null);
+        setRejectOnboardingReason('');
         setSelectedOnboarding(null);
         loadRequests();
       }
@@ -280,6 +294,25 @@ export default function AdminEmployeeRequests() {
                   <div><p className="text-admin-muted uppercase">IFSC</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.ifsc_code || '—'}</p></div>
                   <div><p className="text-admin-muted uppercase">PAN</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.pan_card_number || '—'}</p></div>
                   <div><p className="text-admin-muted uppercase">Aadhaar</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.aadhar_card_number || '—'}</p></div>
+                  <div><p className="text-admin-muted uppercase">Marital Status</p><p className="font-semibold mt-0.5">{selectedOnboarding.marital_status || '—'}</p></div>
+                  {(selectedOnboarding.photo_temp_path || (Array.isArray(selectedOnboarding.documents_temp_json) && selectedOnboarding.documents_temp_json.length > 0)) && (
+                    <div className="col-span-2 sm:col-span-3 pt-2 border-t border-admin-border space-y-2">
+                      <p className="text-admin-muted uppercase">Uploaded Photo & Documents</p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {selectedOnboarding.photo_temp_path && (
+                          <a href={resolveFileUrl(selectedOnboarding.photo_temp_path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 p-1.5 rounded-xl border border-admin-border bg-admin-bg hover:border-admin-accent">
+                            <img src={resolveFileUrl(selectedOnboarding.photo_temp_path)} alt="Applicant" className="w-10 h-10 rounded-lg object-cover" />
+                            <span className="text-xs font-semibold text-admin-text pr-1">Photo</span>
+                          </a>
+                        )}
+                        {Array.isArray(selectedOnboarding.documents_temp_json) && selectedOnboarding.documents_temp_json.map((doc, idx) => (
+                          <a key={idx} href={resolveFileUrl(doc.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-admin-border bg-admin-bg text-xs font-semibold text-indigo-400 hover:border-indigo-400">
+                            <FiExternalLink size={13} /> {doc.name || `Document ${idx + 1}`}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {selectedOnboarding.status === 'Submitted' ? (
@@ -292,7 +325,7 @@ export default function AdminEmployeeRequests() {
                       </div>
                     )}
                     <p className="text-xs text-admin-secondary">
-                      Assign Office Email & Monthly Salary to auto-generate Employee ID (MTM-XXXX) and password (EmployeeID + DOB), create AWS folder, and email credentials.
+                      Assign Office Email & Monthly Salary to auto-generate Employee ID (MTM-XXXX) and password (EmployeeID@DDMMYYYY), create folder, and email credentials to office email.
                     </p>
                     <div>
                       <label className="block text-xs font-semibold text-admin-secondary mb-1">Office Email *</label>
@@ -315,7 +348,7 @@ export default function AdminEmployeeRequests() {
                         className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
                     </div>
                     <div className="flex gap-2 pt-2">
-                      <button type="button" onClick={() => handleRejectOnboarding(selectedOnboarding)}
+                      <button type="button" onClick={() => { setRejectOnboardingModal(selectedOnboarding); setRejectOnboardingReason(''); }}
                         disabled={busyId === `onb-${selectedOnboarding.id}`}
                         className="flex-1 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold">
                         Reject
@@ -611,6 +644,13 @@ export default function AdminEmployeeRequests() {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      onClick={() => setViewSubmissionModal(item)}
+                                      title="View Submitted Form"
+                                      className="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25"
+                                    >
+                                      <FiEye size={14} />
+                                    </button>
                                     {item.status !== 'Approved' && item.status !== 'Rejected' && (
                                       <>
                                         <button
@@ -726,6 +766,157 @@ export default function AdminEmployeeRequests() {
               </button>
               <button
                 onClick={handleRejectSubmit}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+              >
+                Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Submitted Form Modal */}
+      {viewSubmissionModal && (() => {
+        const dataObj =
+          viewSubmissionModal.submitted_data && Object.keys(viewSubmissionModal.submitted_data).length > 0
+            ? viewSubmissionModal.submitted_data
+            : viewSubmissionModal.requested_changes || {};
+        const photoUrl = dataObj.photo_url || dataObj.profile_photo;
+        const docLinks = [
+          { label: 'PAN Card', url: dataObj.pan_card_url || dataObj.pan_card_file },
+          { label: 'Aadhaar Card', url: dataObj.aadhar_card_url || dataObj.aadhar_card_file },
+          { label: 'Bank Passbook', url: dataObj.bank_passbook_url || dataObj.bank_passbook_file },
+        ].filter((d) => typeof d.url === 'string' && (d.url.startsWith('/api/') || d.url.startsWith('http') || d.url.startsWith('data:')));
+        const textEntries = Object.entries(dataObj).filter(
+          ([k, v]) =>
+            v !== null &&
+            v !== undefined &&
+            v !== '' &&
+            !['photo_url', 'profile_photo', 'pan_card_url', 'pan_card_file', 'aadhar_card_url', 'aadhar_card_file', 'bank_passbook_url', 'bank_passbook_file'].includes(k)
+        );
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+            <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-admin-border pb-3">
+                <div>
+                  <h3 className="text-lg font-bold">Submitted Profile Form — {viewSubmissionModal.employee_name} ({viewSubmissionModal.employee_id})</h3>
+                  <p className="text-xs text-admin-secondary mt-0.5">
+                    {viewSubmissionModal.request_number} • Status: <strong>{viewSubmissionModal.status}</strong>
+                  </p>
+                </div>
+                <button onClick={() => setViewSubmissionModal(null)} className="p-1.5 rounded-lg text-admin-secondary hover:text-admin-text">
+                  <FiX size={18} />
+                </button>
+              </div>
+
+              {photoUrl && (
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-admin-bg border border-admin-border">
+                  <img src={resolveFileUrl(photoUrl)} alt="Employee" className="w-16 h-16 rounded-xl object-cover border border-admin-border" />
+                  <div className="text-xs">
+                    <p className="font-semibold text-admin-text">Profile Photo</p>
+                    <a href={resolveFileUrl(photoUrl)} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline inline-flex items-center gap-1 mt-0.5">
+                      <FiExternalLink size={12} /> Open Full Image
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {textEntries.length === 0 ? (
+                <div className="p-6 text-center rounded-xl bg-admin-bg border border-admin-border text-xs text-admin-secondary">
+                  No submitted details yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-admin-bg border border-admin-border text-xs">
+                  {textEntries.map(([k, v]) => (
+                    <div key={k} className={k.includes('address') ? 'sm:col-span-2' : ''}>
+                      <span className="text-admin-muted uppercase block">{k.replace(/_/g, ' ')}</span>
+                      <span className="font-semibold text-admin-text break-words">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {docLinks.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-admin-muted">Attached Documents</p>
+                  <div className="flex flex-wrap gap-2">
+                    {docLinks.map((d) => (
+                      <a
+                        key={d.label}
+                        href={resolveFileUrl(d.url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-indigo-400 hover:border-indigo-400"
+                      >
+                        <FiExternalLink size={13} /> View {d.label}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-admin-border">
+                {viewSubmissionModal.status !== 'Approved' && viewSubmissionModal.status !== 'Rejected' && (
+                  <>
+                    <button
+                      disabled={busyId === viewSubmissionModal.id}
+                      onClick={() => {
+                        const target = viewSubmissionModal;
+                        setViewSubmissionModal(null);
+                        setRejectModal(target);
+                        setRejectReason('');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      disabled={busyId === viewSubmissionModal.id}
+                      onClick={async () => {
+                        const target = viewSubmissionModal;
+                        setViewSubmissionModal(null);
+                        await handleApprove(target);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                    >
+                      Verify & Apply
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => setViewSubmissionModal(null)}
+                  className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Reject Onboarding Modal */}
+      {rejectOnboardingModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold">Reject Onboarding ({rejectOnboardingModal.name || rejectOnboardingModal.personal_email})</h3>
+            <textarea
+              rows={3}
+              value={rejectOnboardingReason}
+              onChange={(e) => setRejectOnboardingReason(e.target.value)}
+              placeholder="Enter reason for rejection..."
+              className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setRejectOnboardingModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === `onb-${rejectOnboardingModal.id}`}
+                onClick={() => handleRejectOnboarding(rejectOnboardingModal, rejectOnboardingReason)}
                 className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
               >
                 Confirm Reject

@@ -8,6 +8,7 @@ const STEPS = [
   { id: 2, title: 'Address' },
   { id: 3, title: 'Bank Details' },
   { id: 4, title: 'Identity & Files' },
+  { id: 5, title: 'Preview & Submit' },
 ];
 
 const STEP_FIELDS = {
@@ -336,6 +337,10 @@ export default function EmployeeProfileEditShare() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (step < 5) {
+      handleNextStep();
+      return;
+    }
     const ok = await checkSession();
     if (!ok) return;
     const activeTok = sessionToken || localStorage.getItem(`form_session_${token}`);
@@ -427,7 +432,7 @@ export default function EmployeeProfileEditShare() {
       if (isDirtyRef.current) {
         void handleSaveDraft(true);
       }
-      setStep((s) => Math.min(4, s + 1));
+      setStep((s) => Math.min(5, s + 1));
     }
   };
 
@@ -526,7 +531,7 @@ export default function EmployeeProfileEditShare() {
         ) : verified ? (
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Stepper - Mobile Friendly */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-3 border-b border-slate-100">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pb-3 border-b border-slate-100">
               {STEPS.map((s) => (
                 <button
                   key={s.id}
@@ -745,6 +750,60 @@ export default function EmployeeProfileEditShare() {
               </div>
             )}
 
+            {step === 5 && (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800">
+                  Please review all your entered details and attached documents below before clicking <strong>Submit to HR</strong>.
+                </div>
+
+                <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                    {(formData.profile_photo || formData.photo_url) ? (
+                      <img src={resolveFileUrl(formData.profile_photo || formData.photo_url)} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      <FiUser size={24} className="text-slate-400" />
+                    )}
+                  </div>
+                  <div className="text-xs space-y-1">
+                    <p className="font-bold text-slate-900 text-sm">{formData.name || '—'}</p>
+                    <p className="text-slate-600">{formData.personal_email || '—'} • {formData.mobile || '—'}</p>
+                  </div>
+                </div>
+
+                {[1, 2, 3, 4].map((sec) => (
+                  <div key={sec} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                        {STEPS.find((x) => x.id === sec)?.title}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => setStep(sec)}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      {(STEP_FIELDS[sec] || []).map((f) => (
+                        <div key={f.key} className={f.key.includes('address') ? 'sm:col-span-2' : ''}>
+                          <span className="text-slate-500 block">{f.label}</span>
+                          <span className="font-semibold text-slate-900 break-words">{formData[f.key] || '—'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Attached Documents</h4>
+                  <p className="text-slate-700">• Bank Passbook: <strong>{(formData.bank_passbook_file || formData.bank_passbook_url) ? (formData.bank_passbook_file_name || 'Attached') : 'Missing'}</strong></p>
+                  <p className="text-slate-700">• PAN Card: <strong>{(formData.pan_card_file || formData.pan_card_url) ? (formData.pan_card_file_name || 'Attached') : 'Missing'}</strong></p>
+                  <p className="text-slate-700">• Aadhaar Card: <strong>{(formData.aadhar_card_file || formData.aadhar_card_url) ? (formData.aadhar_card_file_name || 'Attached') : 'Missing'}</strong></p>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2.5 flex-wrap pt-3">
               <div className="flex items-center gap-2">
                 <button
@@ -770,21 +829,18 @@ export default function EmployeeProfileEditShare() {
                   )}
                 </button>
               </div>
-              {step < 4 ? (
+              {step < 5 ? (
                 <button
                   type="button"
                   onClick={handleNextStep}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700"
                 >
-                  Next <FiArrowRight size={14} />
+                  {step === 4 ? 'Preview & Next' : 'Next'} <FiArrowRight size={14} />
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={busy}
-                  onClick={(e) => {
-                    if (!validateStep(4)) e.preventDefault();
-                  }}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
                   {busy ? (

@@ -363,7 +363,7 @@ const activateOnboardingEmployee = async (req, res) => {
 
     const employeeId = await getNextEmployeeId(client, 'MTM-');
     const dobPart = formatDobForPassword(app.date_of_birth);
-    const rawPassword = `${employeeId}${dobPart}`;
+    const rawPassword = `${employeeId}@${dobPart}`;
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
     const calcBasic = basic_salary ? Number(basic_salary) : Number((salaryNum * 0.5).toFixed(2));
@@ -488,7 +488,7 @@ const activateOnboardingEmployee = async (req, res) => {
             <div><strong>Employee ID:</strong> ${employeeId}</div>
             <div style="margin-top: 6px;"><strong>Office Email:</strong> ${cleanOfficeEmail}</div>
             <div style="margin-top: 6px;"><strong>Initial Password:</strong> <code style="font-size: 15px; color: #2563eb;">${rawPassword}</code></div>
-            <div style="margin-top: 6px; font-size: 12px; color: #64748b;">(Format: Employee ID + Date of Birth DDMMYYYY)</div>
+            <div style="margin-top: 6px; font-size: 12px; color: #64748b;">(Format: EmployeeID@DDMMYYYY)</div>
           </div>
           <p style="font-size: 13px; color: #475569;">Please change your password after your first login.</p>
         </div>
@@ -518,16 +518,32 @@ const rejectOnboardingApplication = async (req, res) => {
   try {
     const { id } = req.params;
     const { review_notes } = req.body || {};
-    await pool.query(
+    const upd = await pool.query(
       `UPDATE employee_onboarding_applications
        SET status = 'Rejected',
            expires_at = NOW(),
            reviewed_by_id = $1,
            reviewed_by_name = $2,
            review_notes = $3
-       WHERE id = $4`,
+       WHERE id = $4
+       RETURNING personal_email, name`,
       [req.user?.id || null, req.user?.username || req.user?.role || 'HR', review_notes || 'Rejected', id]
     );
+    const rejected = upd.rows[0];
+    if (rejected?.personal_email) {
+      void sendOnboardingEmail({
+        toEmail: rejected.personal_email,
+        subject: 'Onboarding Application Update',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #e11d48; margin-top: 0;">Onboarding Application Rejected</h2>
+            <p>Hello <strong>${rejected.name || 'Applicant'}</strong>,</p>
+            <p>Your onboarding application was rejected by HR/Admin.</p>
+            ${review_notes ? `<p style="color: #475569; font-size: 13px;"><strong>Reason:</strong> ${review_notes}</p>` : ''}
+          </div>
+        `
+      });
+    }
     return res.json({ success: true, message: 'Onboarding application rejected.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to reject application.' });

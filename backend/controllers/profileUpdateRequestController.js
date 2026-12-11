@@ -177,6 +177,49 @@ async function sendSaveContinueEmail({ toEmail, employeeName, shareUrl, requestN
   }
 }
 
+async function sendProfileDecisionEmail({ toEmail, employeeName, requestNumber, approved, reviewNotes }) {
+  try {
+    if (!toEmail) return false;
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASSWORD
+      }
+    });
+    const fromName = process.env.MAIL_FROM_NAME || 'MTM Attendance';
+    const fromEmail = process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL;
+    const subject = approved
+      ? `Profile Update Approved (${requestNumber})`
+      : `Profile Update Rejected (${requestNumber})`;
+    const html = approved
+      ? `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #059669; margin-top: 0;">Profile Update Verified & Approved</h2>
+          <p>Hello <strong>${employeeName || 'Employee'}</strong>,</p>
+          <p>Your profile update request <strong>${requestNumber}</strong> has been verified and applied to your employee profile.</p>
+          ${reviewNotes ? `<p style="color: #475569; font-size: 13px;"><strong>Notes:</strong> ${reviewNotes}</p>` : ''}
+        </div>
+      `
+      : `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #e11d48; margin-top: 0;">Profile Update Rejected</h2>
+          <p>Hello <strong>${employeeName || 'Employee'}</strong>,</p>
+          <p>Your profile update request <strong>${requestNumber}</strong> was rejected.</p>
+          ${reviewNotes ? `<p style="color: #475569; font-size: 13px;"><strong>Reason:</strong> ${reviewNotes}</p>` : ''}
+        </div>
+      `;
+    await transporter.sendMail({ from: `"${fromName}" <${fromEmail}>`, to: toEmail, subject, html });
+    return true;
+  } catch (err) {
+    console.warn('sendProfileDecisionEmail warning:', err.message);
+    return false;
+  }
+}
+
 /**
  * POST /api/profile-update-requests (Employee)
  */
@@ -506,7 +549,13 @@ const approveUpdateRequest = async (req, res) => {
     const { requestId } = req.params;
     const { review_notes } = req.body || {};
 
-    const reqRes = await pool.query(`SELECT * FROM profile_update_requests WHERE id = $1 LIMIT 1`, [requestId]);
+    const reqRes = await pool.query(
+      `SELECT r.*, e.email AS emp_email, e.name AS emp_name
+       FROM profile_update_requests r
+       LEFT JOIN employees e ON e.employee_id = r.employee_id
+       WHERE r.id = $1 LIMIT 1`,
+      [requestId]
+    );
     if (reqRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Request not found.' });
     }
@@ -584,6 +633,14 @@ const approveUpdateRequest = async (req, res) => {
       data: { requestId: row.id, status: 'Approved' }
     });
 
+    void sendProfileDecisionEmail({
+      toEmail: emp.email,
+      employeeName: emp.name || row.employee_name,
+      requestNumber: row.request_number,
+      approved: true,
+      reviewNotes: review_notes
+    });
+
     return res.json({
       success: true,
       message: `Request ${row.request_number} approved and applied to employee profile.`,
@@ -603,7 +660,13 @@ const rejectUpdateRequest = async (req, res) => {
     const { requestId } = req.params;
     const { review_notes } = req.body || {};
 
-    const reqRes = await pool.query(`SELECT * FROM profile_update_requests WHERE id = $1 LIMIT 1`, [requestId]);
+    const reqRes = await pool.query(
+      `SELECT r.*, e.email AS emp_email, e.name AS emp_name
+       FROM profile_update_requests r
+       LEFT JOIN employees e ON e.employee_id = r.employee_id
+       WHERE r.id = $1 LIMIT 1`,
+      [requestId]
+    );
     if (reqRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Request not found.' });
     }
@@ -639,6 +702,14 @@ const rejectUpdateRequest = async (req, res) => {
       body: `Your profile update request ${row.request_number} was rejected.${review_notes ? ` Reason: ${review_notes}` : ''}`,
       type: 'profile_request',
       data: { requestId: row.id, status: 'Rejected' }
+    });
+
+    void sendProfileDecisionEmail({
+      toEmail: row.emp_email,
+      employeeName: row.emp_name || row.employee_name,
+      requestNumber: row.request_number,
+      approved: false,
+      reviewNotes: review_notes
     });
 
     return res.json({ success: true, message: `Request ${row.request_number} rejected.` });
@@ -821,7 +892,7 @@ const submitPublicProfileEdit = async (req, res) => {
     const { token } = req.params;
     const { submitted_data } = req.body || {};
     const r = await pool.query(
-      `SELECT r.*, e.*
+      `SELECT r.*, (to_jsonb(e) - 'password') AS emp_json
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,
@@ -831,6 +902,7 @@ const submitPublicProfileEdit = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid link.' });
     }
     const row = r.rows[0];
+    const empObj = row.emp_json || {};
     const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
     if (['Rejected', 'Revoked', 'Approved'].includes(row.status)) {
       return res.status(410).json({ success: false, message: `This link is no longer valid (request was ${row.status.toLowerCase()}).` });
@@ -847,42 +919,44 @@ const submitPublicProfileEdit = async (req, res) => {
     Object.entries(submitted_data || {}).forEach(([k, v]) => {
       if (ALLOWED_EMPLOYEE_UPDATE_FIELDS.includes(k)) {
         sanitized[k] = v;
-        oldSnapshot[k] = row[k] ?? null;
+        oldSnapshot[k] = empObj[k] ?? null;
       }
     });
 
-    // Upload any base64 documents/photos to Supabase bucket under employees/<employee_id>/
+    // Upload any base64 documents/photos in parallel to Supabase bucket under employees/<employee_id>/
     const docUploads = [
       { srcKey: 'profile_photo', destKey: 'photo_url', docName: 'profile_photo' },
       { srcKey: 'pan_card_file', destKey: 'pan_card_url', docName: 'pan_card' },
       { srcKey: 'aadhar_card_file', destKey: 'aadhar_card_url', docName: 'aadhar_card' },
       { srcKey: 'bank_passbook_file', destKey: 'bank_passbook_url', docName: 'bank_passbook' },
     ];
-    for (const doc of docUploads) {
-      const val = submitted_data?.[doc.srcKey];
-      if (typeof val === 'string' && val.startsWith('data:')) {
-        const match = val.match(/^data:([^;]+);base64,(.+)$/);
-        if (match) {
-          const contentType = match[1];
-          const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('png') ? 'png' : 'jpg';
-          const buffer = Buffer.from(match[2], 'base64');
-          const uploaded = await uploadEmployeeFile({
-            employeeId: row.employee_id,
-            subFolder: doc.docName,
-            filename: `${doc.docName}.${ext}`,
-            buffer,
-            contentType,
-          });
-          if (uploaded?.url) {
-            sanitized[doc.destKey] = uploaded.url;
-            if (doc.srcKey === 'profile_photo') sanitized.profile_photo = uploaded.url;
+    await Promise.all(
+      docUploads.map(async (doc) => {
+        const val = submitted_data?.[doc.srcKey];
+        if (typeof val === 'string' && val.startsWith('data:')) {
+          const match = val.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            const contentType = match[1];
+            const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('png') ? 'png' : 'jpg';
+            const buffer = Buffer.from(match[2], 'base64');
+            const uploaded = await uploadEmployeeFile({
+              employeeId: row.employee_id,
+              subFolder: doc.docName,
+              filename: `${doc.docName}.${ext}`,
+              buffer,
+              contentType,
+            });
+            if (uploaded?.url) {
+              sanitized[doc.destKey] = uploaded.url;
+              if (doc.srcKey === 'profile_photo') sanitized.profile_photo = uploaded.url;
+            }
           }
+        } else if (typeof val === 'string' && (val.startsWith('/api/') || val.startsWith('http'))) {
+          sanitized[doc.destKey] = val;
+          if (doc.srcKey === 'profile_photo') sanitized.profile_photo = val;
         }
-      } else if (typeof val === 'string' && (val.startsWith('/api/') || val.startsWith('http'))) {
-        sanitized[doc.destKey] = val;
-        if (doc.srcKey === 'profile_photo') sanitized.profile_photo = val;
-      }
-    }
+      })
+    );
 
     await pool.query(
       `UPDATE profile_update_requests
@@ -931,7 +1005,7 @@ const validatePublicShareSession = async (req, res) => {
     const { token } = req.params;
     const clientSession = req.headers['x-form-session'] || req.body?.session_token || null;
     const r = await pool.query(
-      `SELECT r.*, e.*
+      `SELECT r.*, (to_jsonb(e) - 'password') AS emp_json
        FROM profile_update_requests r
        JOIN employees e ON e.employee_id = r.employee_id
        WHERE r.share_token = $1 LIMIT 1`,

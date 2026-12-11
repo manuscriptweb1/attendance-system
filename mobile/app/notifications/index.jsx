@@ -281,12 +281,12 @@ export default function NotificationsInboxScreen() {
             style={[
               styles.markAllBtn,
               {
-                backgroundColor: 'rgba(59, 130, 246, 0.12)',
-                borderColor: 'rgba(59, 130, 246, 0.28)',
+                backgroundColor: colors.cardElevated,
+                borderColor: colors.border,
               },
             ]}
           >
-            <Text style={[styles.markAllText, { color: '#2563EB' }]}>
+            <Text style={[styles.markAllText, { color: colors.textPrimary }]}>
               {markingAll ? '...' : 'Read all'}
             </Text>
           </TouchableOpacity>

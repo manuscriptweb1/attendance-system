@@ -657,10 +657,10 @@ export default function ProfileScreen({ isActive = false }) {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Personal Information</Text>
           <TouchableOpacity
             onPress={openUpdateModal}
-            style={[styles.editBtn, { backgroundColor: colors.primaryBlueLight }]}
+            style={[styles.editBtn, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}
           >
-            <Feather name="edit-2" size={12} color={colors.primaryBlue} style={{ marginRight: 4 }} />
-            <Text style={[styles.editBtnText, { color: colors.primaryBlue }]}>Request Edit</Text>
+            <Feather name="edit-2" size={12} color={colors.textPrimary} style={{ marginRight: 4 }} />
+            <Text style={[styles.editBtnText, { color: colors.textPrimary }]}>Request Edit</Text>
           </TouchableOpacity>
         </View>
 

@@ -184,13 +184,13 @@ export default function NotificationsInboxScreen() {
         style={[
           styles.rowItem,
           {
-            backgroundColor: isUnread ? colors.primaryBlueLight : colors.surface,
+            backgroundColor: isUnread ? colors.cardElevated : colors.surface,
             borderBottomColor: colors.border,
           },
         ]}
       >
-        <View style={[styles.avatarCircle, { backgroundColor: meta.bg }]}>
-          <Feather name={meta.icon} size={20} color={meta.color} />
+        <View style={[styles.avatarCircle, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}>
+          <Feather name={meta.icon} size={20} color={colors.textPrimary} />
         </View>
 
         <View style={styles.rowCenter}>
@@ -268,8 +268,8 @@ export default function NotificationsInboxScreen() {
         <View style={styles.headerTitleWrap}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Notifications</Text>
           {unreadCount > 0 && (
-            <View style={[styles.unreadChip, { backgroundColor: colors.primaryBlue }]}>
-              <Text style={styles.unreadChipText}>{unreadCount}</Text>
+            <View style={[styles.unreadChip, { backgroundColor: colors.textPrimary }]}>
+              <Text style={[styles.unreadChipText, { color: colors.card }]}>{unreadCount}</Text>
             </View>
           )}
         </View>
@@ -281,12 +281,12 @@ export default function NotificationsInboxScreen() {
             style={[
               styles.markAllBtn,
               {
-                backgroundColor: colors.primaryBlueLight,
-                borderColor: colors.primaryBlueBorder,
+                backgroundColor: colors.cardElevated,
+                borderColor: colors.border,
               },
             ]}
           >
-            <Text style={[styles.markAllText, { color: colors.primaryBlue }]}>
+            <Text style={[styles.markAllText, { color: colors.textPrimary }]}>
               {markingAll ? '...' : 'Read all'}
             </Text>
           </TouchableOpacity>

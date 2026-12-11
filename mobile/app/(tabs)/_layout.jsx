@@ -319,8 +319,8 @@ export default function TabsLayout() {
             >
               <Feather name="bell" size={20} color={colors.textPrimary} />
               {unreadNotificationCount > 0 && (
-                <View style={[styles.bellBadge, { backgroundColor: colors.danger }]}>
-                  <Text style={styles.bellBadgeText}>
+                <View style={[styles.bellBadge, { backgroundColor: colors.textPrimary }]}>
+                  <Text style={[styles.bellBadgeText, { color: colors.card }]}>
                     {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
                   </Text>
                 </View>

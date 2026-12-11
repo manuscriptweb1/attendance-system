@@ -724,7 +724,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
                   onNavigateTab ? onNavigateTab(1) : router.push('/(tabs)/attendance')
                 }
               >
-                <Text style={[styles.linkText, { color: colors.primaryBlue }]}>View →</Text>
+                <Text style={[styles.linkText, { color: colors.textPrimary }]}>View →</Text>
               </TouchableOpacity>
             </View>
 
@@ -854,7 +854,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               onPress={() => router.push('/announcements')}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={[styles.linkText, { color: colors.primaryBlue }]}>View All →</Text>
+              <Text style={[styles.linkText, { color: colors.textPrimary }]}>View All →</Text>
             </TouchableOpacity>
           </View>
 
@@ -933,7 +933,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             onPress={() => router.push('/holidays')}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text style={[styles.linkText, { color: colors.primaryBlue }]}>View All →</Text>
+            <Text style={[styles.linkText, { color: colors.textPrimary }]}>View All →</Text>
           </TouchableOpacity>
         </View>
 

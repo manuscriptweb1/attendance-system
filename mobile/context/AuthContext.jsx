@@ -406,6 +406,11 @@ export const AuthProvider = ({ children }) => {
           return merged;
         });
       }
+      if (dashData.unread_notification_count !== undefined && dashData.unread_notification_count !== null) {
+        const cnt = Number(dashData.unread_notification_count || 0);
+        setUnreadNotificationCount(cnt);
+        Notifications.setBadgeCountAsync(cnt).catch(() => {});
+      }
       if (!hasSyncedPostDashRef.current) {
         hasSyncedPostDashRef.current = true;
         registerDeviceForPushNotificationsAsync(false).catch(() => {});

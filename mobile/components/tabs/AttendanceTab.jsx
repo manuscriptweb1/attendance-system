@@ -979,7 +979,14 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
                     </ScrollView>
 
                     <View style={[styles.detailFooter, { borderTopColor: colors.borderSubtle }]}>
-                      <Button title="Close" size="sm" onPress={() => setSelectedDayInfo(null)} />
+                      <Button
+                        title="Close"
+                        size="sm"
+                        variant="outline"
+                        style={{ backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }}
+                        textStyle={{ color: '#334155' }}
+                        onPress={() => setSelectedDayInfo(null)}
+                      />
                     </View>
                   </>
                 )}

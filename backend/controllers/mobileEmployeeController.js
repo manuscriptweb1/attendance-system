@@ -126,7 +126,8 @@ const getMyIdCard = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Employee context missing.' });
     }
 
-    const [empRes, brandRes, faceRes] = await Promise.all([
+    const { getSettingsFromDB } = require('../utils/settingsHelper');
+    const [empRes, brandRes, faceRes, appSettings] = await Promise.all([
       pool.query(
         `SELECT e.*, d.name AS department_name
          FROM employees e
@@ -136,7 +137,8 @@ const getMyIdCard = async (req, res) => {
         [employeeId]
       ),
       pool.query(`SELECT * FROM pdf_template_settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] })),
-      pool.query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [employeeId]).catch(() => ({ rows: [] }))
+      pool.query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [employeeId]).catch(() => ({ rows: [] })),
+      getSettingsFromDB().catch(() => ({}))
     ]);
 
     if (empRes.rows.length === 0) {
@@ -166,7 +168,7 @@ const getMyIdCard = async (req, res) => {
       });
     }
 
-    const { getOrCreateBadge, badgePayload } = require('../services/scanAttendanceService');
+    const { getOrCreateBadge, badgePayload, renderBadgeImages } = require('../services/scanAttendanceService');
     const badge = await getOrCreateBadge(emp.employee_id);
     const qrPayload = badgePayload(badge.badge_code);
 
@@ -181,6 +183,24 @@ const getMyIdCard = async (req, res) => {
       rows.push(rowStr);
     }
 
+    let barcodeDataUri = null;
+    try {
+      const { barcodePng } = await renderBadgeImages(badge.badge_code, { scale: 4 });
+      if (barcodePng) {
+        barcodeDataUri = `data:image/png;base64,${barcodePng.toString('base64')}`;
+      }
+    } catch (barErr) {
+      console.error('getMyIdCard barcode render error:', barErr.message);
+    }
+
+    const companyName = brand.company_name || appSettings?.companyLocation?.name || 'Manuscript Technomedia LLP';
+    const rawAddr = appSettings?.companyLocation?.address || brand.registered_office_address || '';
+    const escapedCoName = String(companyName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cleanAddress = (escapedCoName
+      ? String(rawAddr).trim().replace(new RegExp(`^${escapedCoName}[\\s,;:-]+`, 'i'), '').trim()
+      : String(rawAddr).trim()) || '22, (New No. 40), 3rd Cross, Vivekananda Nagar, Bengaluru, 560 033, INDIA';
+    const companyPhone = String(appSettings?.companyLocation?.phone || '').trim();
+
     return res.json({
       success: true,
       idCard: {
@@ -188,12 +208,11 @@ const getMyIdCard = async (req, res) => {
         status: 'issued',
         issued_at: emp.joining_date || emp.created_at || new Date().toISOString(),
         company: {
-          name: brand.company_name || 'Manuscript Technomedia LLP',
+          name: companyName,
           logo_url: brand.logo_path || '/favicon/apple-touch-icon.png',
-          address:
-            brand.registered_office_address ||
-            'Manuscript Technomedia LLP, Reg. Office. No. 22, 3rd Cross, Vivekananda Nagar, Bangalore-33, Karnataka, India.',
-          primary_color: '#0F172A'
+          address: cleanAddress,
+          phone: companyPhone,
+          primary_color: '#DC2626'
         },
         employee: {
           employee_id: emp.employee_id,
@@ -210,7 +229,9 @@ const getMyIdCard = async (req, res) => {
           profile_photo_url: resolvedPhoto,
           status: emp.status || 'Active'
         },
-        qr_modules: { size, rows }
+        qr_modules: { size, rows },
+        barcode_data_uri: barcodeDataUri,
+        barcode_value: badge.badge_code
       }
     });
   } catch (error) {

@@ -1255,16 +1255,25 @@ const getEmployeeFullProfile = async (req, res) => {
     employee.is_profile_incomplete = !completeness.isComplete;
     employee.missing_fields = completeness.missingFields;
 
+    const idCardCompanyName = brand.company_name || settings?.companyLocation?.name || 'Manuscript Technomedia LLP';
+    const rawIdCardAddr = settings?.companyLocation?.address || brand.registered_office_address || '';
+    const escapedIdCardCoName = String(idCardCompanyName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cleanIdCardAddress = (escapedIdCardCoName
+      ? String(rawIdCardAddr).trim().replace(new RegExp(`^${escapedIdCardCoName}[\\s,;:-]+`, 'i'), '').trim()
+      : String(rawIdCardAddr).trim()) || '22, (New No. 40), 3rd Cross, Vivekananda Nagar, Bengaluru, 560 033, INDIA';
+    const idCardCompanyPhone = String(settings?.companyLocation?.phone || '').trim();
+
     const id_card = completeness.isComplete
       ? {
           eligible: true,
           status: 'issued',
           issued_at: employee.joining_date || employee.created_at || new Date().toISOString(),
           company: {
-            name: brand.company_name || 'Manuscript Technomedia LLP',
+            name: idCardCompanyName,
             logo_url: brand.logo_path || '/favicon/apple-touch-icon.png',
-            address: brand.registered_office_address || 'Manuscript Technomedia LLP, Reg. Office. No. 22, 3rd Cross, Vivekananda Nagar, Bangalore-33, Karnataka, India.',
-            primary_color: '#0F172A'
+            address: cleanIdCardAddress,
+            phone: idCardCompanyPhone,
+            primary_color: '#DC2626'
           },
           employee: {
             id: employee.id,

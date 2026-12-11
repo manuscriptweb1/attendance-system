@@ -228,6 +228,22 @@ app.listen(PORT, '0.0.0.0', async () => {
     console.error('Attendance selfie column check:', selfieMigErr.message);
   }
 
+  // Ensure company_address and company_phone exist in settings table
+  try {
+    await pool.query(`
+      ALTER TABLE settings
+      ADD COLUMN IF NOT EXISTS company_address TEXT,
+      ADD COLUMN IF NOT EXISTS company_phone VARCHAR(50);
+    `);
+    await pool.query(`
+      UPDATE settings
+      SET company_address = '22, (New No. 40), 3rd Cross, Vivekananda Nagar, Bengaluru, 560 033, INDIA'
+      WHERE company_address IS NULL OR TRIM(company_address) = '';
+    `);
+  } catch (companyMigErr) {
+    console.error('Settings company details migration check:', companyMigErr.message);
+  }
+
   // Ensure profile_update_requests session/draft columns exist
   try {
     await pool.query(`

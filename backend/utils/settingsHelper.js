@@ -24,6 +24,8 @@ async function getSettingsFromDB() {
     cachedSettings = {
       companyLocation: {
         name: dbSettings.company_name,
+        address: dbSettings.company_address || '',
+        phone: dbSettings.company_phone || '',
         latitude: parseFloat(dbSettings.latitude),
         longitude: parseFloat(dbSettings.longitude),
         allowedRadius: dbSettings.allowed_radius,

@@ -530,10 +530,10 @@ export default function EmployeeIdCardScreen() {
                     {idCard?.qr_modules ? (
                       <MatrixQrSvg
                         qrModules={idCard.qr_modules}
-                        size={Math.round(cardWidth * 0.48)}
+                        size={Math.round(cardWidth * 0.40)}
                       />
                     ) : (
-                      <View style={{ width: 136, height: 136, alignItems: 'center', justifyContent: 'center' }}>
+                      <View style={{ width: 120, height: 120, alignItems: 'center', justifyContent: 'center' }}>
                         <Feather name="alert-circle" size={26} color="#94A3B8" />
                         <Text style={{ fontSize: 10, color: '#64748B', marginTop: 6, textAlign: 'center' }}>
                           QR unavailable
@@ -541,6 +541,16 @@ export default function EmployeeIdCardScreen() {
                       </View>
                     )}
                   </View>
+
+                  {idCard?.barcode_data_uri ? (
+                    <View style={styles.barcodeWrap}>
+                      <Image
+                        source={{ uri: idCard.barcode_data_uri }}
+                        style={{ width: Math.round(cardWidth * 0.72), height: 42 }}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  ) : null}
 
                   <View style={styles.backEmpLine}>
                     <Text style={styles.backEmpIdText}>
@@ -880,6 +890,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
+  },
+  barcodeWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    marginTop: 2,
   },
   backEmpLine: {
     width: '100%',

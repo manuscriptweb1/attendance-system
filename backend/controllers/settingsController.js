@@ -22,6 +22,8 @@ const getSettings = async (req, res) => {
     const settings = {
       companyLocation: {
         name: dbSettings.company_name,
+        address: dbSettings.company_address || '',
+        phone: dbSettings.company_phone || '',
         latitude: parseFloat(dbSettings.latitude),
         longitude: parseFloat(dbSettings.longitude),
         allowedRadius: dbSettings.allowed_radius,
@@ -145,7 +147,9 @@ const updateSettings = async (req, res) => {
       admin_assistant_enabled,
       adminAssistantEnabled,
       monthly_permission_limit_minutes,
-      monthlyPermissionLimitMinutes
+      monthlyPermissionLimitMinutes,
+      companyAddress,
+      companyPhone
     } = req.body;
 
     const isAssistantEnabled = admin_assistant_enabled !== undefined 
@@ -267,6 +271,8 @@ const updateSettings = async (req, res) => {
         image_max_size_mb = COALESCE($31, image_max_size_mb),
         pdf_max_size_mb = COALESCE($32, pdf_max_size_mb),
         supported_file_types = COALESCE($33, supported_file_types),
+        company_address = COALESCE($34, company_address),
+        company_phone = COALESCE($35, company_phone),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = (SELECT id FROM settings ORDER BY id LIMIT 1)
       RETURNING *
@@ -305,7 +311,9 @@ const updateSettings = async (req, res) => {
       allowCheckOutFrom && timeRegex.test(allowCheckOutFrom) ? allowCheckOutFrom : null,
       imageMaxSizeMb !== undefined && imageMaxSizeMb !== '' ? Number(imageMaxSizeMb) : null,
       pdfMaxSizeMb !== undefined && pdfMaxSizeMb !== '' ? Number(pdfMaxSizeMb) : null,
-      supportedFileTypes ? String(supportedFileTypes).trim() : null
+      supportedFileTypes ? String(supportedFileTypes).trim() : null,
+      companyAddress !== undefined ? String(companyAddress).trim() : null,
+      companyPhone !== undefined ? String(companyPhone).trim() : null
     ];
 
     const result = await pool.query(updateQuery, values);
@@ -347,6 +355,9 @@ const updateSettings = async (req, res) => {
       message: 'Settings updated successfully',
       settings: {
         companyLocation: {
+          name: result.rows[0].company_name,
+          address: result.rows[0].company_address || '',
+          phone: result.rows[0].company_phone || '',
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
           allowedRadius: parseInt(allowedRadius),

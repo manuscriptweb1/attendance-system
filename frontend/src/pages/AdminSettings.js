@@ -42,6 +42,7 @@ const Field = ({ label, hint, children }) => (
 const AdminSettings = () => {
   const { isSuperAdmin } = useAuth();
   const [settings, setSettings] = useState({ 
+    companyAddress:'', companyPhone:'',
     latitude:'', longitude:'', allowedRadius:'', gpsAccuracyThreshold:100, 
     lateAfterTime:'', officeStartTime:'09:00', officeEndTime:'18:00', autoCheckoutTime:'18:32', halfDayThreshold:4, 
     checkInEnabled:true, checkOutEnabled:true, 
@@ -121,6 +122,8 @@ const AdminSettings = () => {
       if (response.data.success) { 
         const s = response.data.settings; 
         setSettings({ 
+          companyAddress:s.companyLocation.address||'',
+          companyPhone:s.companyLocation.phone||'',
           latitude:s.companyLocation.latitude, 
           longitude:s.companyLocation.longitude, 
           allowedRadius:s.companyLocation.allowedRadius, 
@@ -203,6 +206,10 @@ const AdminSettings = () => {
             
             {/* 1. Office Configuration */}
             <div className="stagger-2"><SectionCard icon={FiMapPin} iconBg="bg-indigo-500/10" iconColor="text-indigo-400" title="Office Configuration">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
+                <Field label="Company Address" hint="Displayed on Employee ID Card (without repeating company name)"><input type="text" name="companyAddress" value={settings.companyAddress} onChange={handleChange} className="admin-input py-2.5 text-sm" placeholder="22, (New No. 40), 3rd Cross, Vivekananda Nagar, Bengaluru, 560 033, INDIA" /></Field>
+                <Field label="Company Mobile Number" hint="Displayed on Employee ID Card return info"><input type="text" name="companyPhone" value={settings.companyPhone} onChange={handleChange} className="admin-input py-2.5 text-sm" placeholder="+91 98765 43210" /></Field>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <Field label="Latitude" hint="Range: -90 to 90"><input type="number" step="0.000001" name="latitude" value={settings.latitude} onChange={handleChange} className="admin-input py-2.5 text-sm" placeholder="13.0827" required /></Field>
                 <Field label="Longitude" hint="Range: -180 to 180"><input type="number" step="0.000001" name="longitude" value={settings.longitude} onChange={handleChange} className="admin-input py-2.5 text-sm" placeholder="80.2707" required /></Field>

@@ -297,7 +297,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         if (!best || (Number.isFinite(acc) && (!Number.isFinite(bestAcc) || acc < bestAcc))) {
           best = update;
         }
-        if (Number.isFinite(acc) && acc <= 65) {
+        if (Number.isFinite(acc) && acc <= 25) {
           clearTimeout(timer);
           finish(update);
         }
@@ -333,8 +333,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
     if (!pos?.coords || pos.coords.latitude === undefined || pos.coords.longitude === undefined) {
       pos = await Location.getLastKnownPositionAsync({
-        maxAge: 600000,
-        requiredAccuracy: 500,
+        maxAge: 60000,
+        requiredAccuracy: 100,
       }).catch(() => null);
     }
 

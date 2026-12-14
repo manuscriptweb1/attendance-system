@@ -786,8 +786,9 @@ const checkOut = async (req, res) => {
       deviceValidation.fingerprint = currentFingerprint;
     }
 
-    const sessionMismatch = attendance.session_id && sessionId !== attendance.session_id;
-    const fingerprintMismatch = attendance.device_fingerprint && !isElectron && currentFingerprint !== attendance.device_fingerprint;
+    // Allow check-out using authenticated JWT without strict sessionId/IP-fingerprint lock
+    const sessionMismatch = false;
+    const fingerprintMismatch = false;
     
     const isCheckInElectron = attendance.device_source === 'electron-desktop';
     let electronMismatch = false;

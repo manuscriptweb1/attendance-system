@@ -399,7 +399,38 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     }
   };
 
+  const runPreAttendanceChecks = (action) => {
+    // 1. Check timings / enablement from settings
+    if (action === 'checkin' && !checkInEnabled) {
+      return 'Check-In is currently disabled by administrator/settings.';
+    }
+    if (action === 'checkout' && !checkOutEnabled) {
+      return 'Check-Out is currently disabled by administrator/settings.';
+    }
+
+    // 2. Check Sunday or Government / Office Holiday
+    if (new Date().getDay() === 0) {
+      return 'Today is Sunday (Weekly Off). Attendance cannot be marked.';
+    }
+    const todayHoliday = (holidays || []).find((h) => {
+      const raw = String(h.holiday_date || h.date || '').trim();
+      return raw.slice(0, 10) === todayYmd;
+    });
+    if (todayHoliday) {
+      const hName = todayHoliday.holiday_title || todayHoliday.name || 'Holiday';
+      const hType = todayHoliday.holiday_type || todayHoliday.type || 'Office Holiday';
+      return `Today is ${hType} (${hName}). Attendance cannot be marked.`;
+    }
+
+    return null;
+  };
+
   const handleCheckIn = async () => {
+    const preCheckError = runPreAttendanceChecks('checkin');
+    if (preCheckError) {
+      showAlert({ type: 'warning', title: 'Check-In Not Allowed', message: preCheckError });
+      return;
+    }
     try {
       setActionLoading(true);
       const coords = await getRequiredCoords();
@@ -421,6 +452,11 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   };
 
   const handleCheckOut = () => {
+    const preCheckError = runPreAttendanceChecks('checkout');
+    if (preCheckError) {
+      showAlert({ type: 'warning', title: 'Check-Out Not Allowed', message: preCheckError });
+      return;
+    }
     showConfirm({
       type: 'warning',
       title: 'Confirm Check-Out',

@@ -4,6 +4,7 @@ const { getClientIP } = require('../services/networkValidationService');
 const { logAdminActivity } = require('../services/adminActivityService');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { validateDateInput, AppError } = require('../utils/dateValidation');
+const { notifyAttendanceStatusChange } = require('./mobileNotificationController');
 const { 
   getIndiaDateTime, getOfficeTimes, calculateCheckInStatus, calculateCheckOutStatus, calculateWorkedMinutes 
 } = require('../utils/timeUtils');
@@ -532,6 +533,15 @@ const deleteManualAttendance = async (req, res) => {
 
     await client.query('COMMIT');
 
+    for (const rec of createdRecords) {
+      void notifyAttendanceStatusChange({
+        employeeId: rec.employee_id,
+        attendanceDate: rec.attendance_date,
+        status: rec.attendance_status,
+        reason: rec.absent_reason || rec.remarks || reason,
+      });
+    }
+
     // Log Admin Activity
     await logAdminActivity({
       adminId: req.user.id,
@@ -663,6 +673,15 @@ const clearManualAttendanceRange = async (req, res) => {
     );
 
     await client.query('COMMIT');
+
+    for (const rec of createdRecords) {
+      void notifyAttendanceStatusChange({
+        employeeId: rec.employee_id,
+        attendanceDate: rec.attendance_date,
+        status: rec.attendance_status,
+        reason: rec.absent_reason || rec.remarks || reason,
+      });
+    }
 
     // Log the action
     await logAdminActivity({

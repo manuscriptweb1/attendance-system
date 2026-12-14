@@ -6,6 +6,7 @@ const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { getIndiaDateTime, getOfficeTimes, calculateCheckInStatus, calculateCheckOutStatus, calculateWorkedMinutes, formatTime12Hour } = require('../utils/timeUtils');
 const { quickCheckInEmployee, quickCheckOutEmployee, checkOutAllEmployees, getAttendanceBlockedReason } = require('../services/manualAttendanceService');
 const commandsConfig = require('../config/adminAssistantCommands.json');
+const { notifyAttendanceStatusChange } = require('./mobileNotificationController');
 
 const getBotCapabilities = async (req, res) => {
   try {

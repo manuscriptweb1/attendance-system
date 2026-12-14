@@ -3,6 +3,7 @@ const { normalizeAttendanceStatus } = require('../utils/statusHelper');
 const { logAdminActivity } = require('../services/adminActivityService');
 const { getClientIP } = require('../services/networkValidationService');
 const { validateDateInput, AppError } = require('../utils/dateValidation');
+const { notifyAttendanceStatusChange } = require('./mobileNotificationController');
 
 // Get absent employees for a specific date
 const getAbsentEmployees = async (req, res) => {
@@ -170,6 +171,15 @@ const updateAbsentReason = async (req, res) => {
       message: 'Absent reason saved successfully',
       attendance: attendanceRecord
     });
+
+    if (attendanceRecord?.employee_id) {
+      void notifyAttendanceStatusChange({
+        employeeId: attendanceRecord.employee_id,
+        attendanceDate: attendanceRecord.attendance_date || date,
+        status: attendanceRecord.attendance_status || 'Absent',
+        reason,
+      });
+    }
   } catch (error) {
     console.error('Update absent reason error:', error);
     const statusCode = error.statusCode || 500;

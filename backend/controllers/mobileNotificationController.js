@@ -33,6 +33,33 @@ async function createMobileNotification({ employeeId, title, body, type = 'gener
   }
 }
 
+/**
+ * Notify an employee when HR/admin marks or updates their attendance status
+ * for today or a future date (skips past dates).
+ */
+async function notifyAttendanceStatusChange({ employeeId, attendanceDate, status, reason }) {
+  if (!employeeId || !attendanceDate || !status) return null;
+  const dateStr = attendanceDate instanceof Date
+    ? attendanceDate.toISOString().slice(0, 10)
+    : String(attendanceDate).slice(0, 10);
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  if (dateStr < todayStr) return null;
+
+  const cleanReason = String(reason || '').trim();
+  const title = `Attendance Marked: ${status}`;
+  const body = cleanReason
+    ? `Your attendance for ${dateStr} has been marked as ${status}. Reason: ${cleanReason}`
+    : `Your attendance for ${dateStr} has been marked as ${status}.`;
+
+  return createMobileNotification({
+    employeeId,
+    title,
+    body,
+    type: 'attendance_status',
+    data: { attendanceDate: dateStr, status, reason: cleanReason || null },
+  });
+}
+
 const registerPushToken = async (req, res) => {
   try {
     const employeeId = req.user?.employee_id;
@@ -165,6 +192,7 @@ const getUnreadCount = async (req, res) => {
 
 module.exports = {
   createMobileNotification,
+  notifyAttendanceStatusChange,
   registerPushToken,
   removePushToken,
   getMyNotifications,

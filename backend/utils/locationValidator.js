@@ -58,9 +58,12 @@ const validateLocation = async (employeeLat, employeeLon, isWFH = false) => {
     employeeLon
   );
 
-  console.log('Calculated Distance:', distance.toFixed(2), 'meters');
+  // Allow a 35m indoor GPS drift buffer on top of configured allowedRadius
+  const effectiveRadius = allowedRadius + 35;
 
-  if (distance <= allowedRadius) {
+  console.log('Calculated Distance:', distance.toFixed(2), 'meters (Effective Radius:', effectiveRadius, 'm)');
+
+  if (distance <= effectiveRadius) {
     console.log('✅ Within allowed radius');
     return {
       valid: true,

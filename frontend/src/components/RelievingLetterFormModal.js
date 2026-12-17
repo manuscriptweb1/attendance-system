@@ -607,7 +607,20 @@ export default function RelievingLetterFormModal({
                     <input
                       type="date"
                       value={formData.resignation_date}
-                      onChange={(e) => setFormData({ ...formData, resignation_date: e.target.value })}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        const newFormatted = formatDateWithOrdinal(newDate);
+                        setFormData((prev) => ({
+                          ...prev,
+                          resignation_date: newDate,
+                          paragraph_1: prev.paragraph_1
+                            ? prev.paragraph_1.replace(
+                                /resignation letter dated on [^,]+/i,
+                                `resignation letter dated on ${newFormatted}`
+                              )
+                            : prev.paragraph_1
+                        }));
+                      }}
                       required
                       className="w-full px-3 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text font-bold focus:outline-none focus:border-admin-accent"
                     />
@@ -651,7 +664,20 @@ export default function RelievingLetterFormModal({
                     <input
                       type="date"
                       value={formData.relieving_date}
-                      onChange={(e) => setFormData({ ...formData, relieving_date: e.target.value })}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        const newFormatted = formatDateWithOrdinal(newDate);
+                        setFormData((prev) => ({
+                          ...prev,
+                          relieving_date: newDate,
+                          paragraph_1: prev.paragraph_1
+                            ? prev.paragraph_1.replace(
+                                /relieve you from the duties on [^.\n]+/i,
+                                `relieve you from the duties on ${newFormatted}`
+                              )
+                            : prev.paragraph_1
+                        }));
+                      }}
                       required
                       className="w-full px-3 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text font-bold focus:outline-none focus:border-admin-accent"
                     />

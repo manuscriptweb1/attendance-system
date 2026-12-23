@@ -288,14 +288,14 @@ export default function PayslipScreen() {
 
               {/* Authorized Seal & Signature */}
               <View style={[styles.sigWrap, { borderTopColor: colors.border }]}>
-                <View style={{ alignItems: 'flex-end' }}>
+                <View style={{ alignItems: 'center' }}>
                   {sigUri ? (
                     <Image source={{ uri: sigUri }} style={styles.sigImg} resizeMode="contain" />
                   ) : null}
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text, marginTop: 4 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text, marginTop: 4, textAlign: 'center' }}>
                     Authorized Signatory
                   </Text>
-                  <Text style={{ fontSize: 10, color: colors.textMuted }}>
+                  <Text style={{ fontSize: 10, color: colors.textMuted, textAlign: 'center' }}>
                     {company?.name || 'Manuscript Technomedia LLP'}
                   </Text>
                 </View>
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   sigImg: { width: 120, height: 70 },
 });

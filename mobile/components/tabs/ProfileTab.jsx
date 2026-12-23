@@ -111,7 +111,14 @@ export default function ProfileScreen({ isActive = false }) {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [selectedCard, setSelectedCard] = useState('');
   const [submittingUpdate, setSubmittingUpdate] = useState(false);
+  const [hasUsedManualEdit, setHasUsedManualEdit] = useState(false);
+  const [requestReason, setRequestReason] = useState('');
   const [proofFile, setProofFile] = useState(null); // { uri, name, mimeType, size }
+  const [panFile, setPanFile] = useState(null);
+  const [aadharMode, setAadharMode] = useState('pdf'); // 'pdf' | 'image'
+  const [aadharPdfFile, setAadharPdfFile] = useState(null);
+  const [aadharFrontFile, setAadharFrontFile] = useState(null);
+  const [aadharBackFile, setAadharBackFile] = useState(null);
   const [updateErrors, setUpdateErrors] = useState({});
   const updateScrollRef = useRef(null);
   const updateFieldYRef = useRef({});
@@ -195,6 +202,9 @@ export default function ProfileScreen({ isActive = false }) {
       }
       if (reqRes.data?.success && reqRes.data?.requests) {
         setPendingRequests(reqRes.data.requests);
+        setHasUsedManualEdit(
+          Boolean(reqRes.data.hasUsedManualEdit) || reqRes.data.requests.length > 0
+        );
       }
       if (limitRes.data?.success && limitRes.data?.limits) {
         setStorageLimits(limitRes.data.limits);
@@ -211,7 +221,13 @@ export default function ProfileScreen({ isActive = false }) {
 
   const openUpdateModal = () => {
     setSelectedCard('');
+    setRequestReason('');
     setProofFile(null);
+    setPanFile(null);
+    setAadharMode('pdf');
+    setAadharPdfFile(null);
+    setAadharFrontFile(null);
+    setAadharBackFile(null);
     setUpdateErrors({});
     setSameAsCurrentAddress(true);
     setCurrentAddr({ ...EMPTY_ADDR });
@@ -248,15 +264,14 @@ export default function ProfileScreen({ isActive = false }) {
     setShowUpdateModal(true);
   };
 
-  const validateAndAttachFile = (file) => {
+  const validateFileForTarget = (file, targetSetter, errorKey = 'proof') => {
     const allowed = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     const mime = String(file.mimeType || '').toLowerCase();
     if (!allowed.includes(mime)) {
       setUpdateErrors((p) => ({
         ...p,
-        proof: 'Only PDF documents or image files (JPG, PNG, WEBP) are accepted as proof.',
+        [errorKey]: 'Only PDF documents or image files (JPG, PNG, WEBP) are accepted as proof.',
       }));
-      scrollToUpdateField('proof');
       return;
     }
 
@@ -273,15 +288,90 @@ export default function ProfileScreen({ isActive = false }) {
         const maxDisplay = isPdf ? `${storageLimits?.max_pdf_document_mb || 5} MB` : `${maxAllowedKb} KB`;
         setUpdateErrors((p) => ({
           ...p,
-          proof: `File "${file.name}" (${sizeDisplay}) exceeds the allowed limit of ${maxDisplay}.`,
+          [errorKey]: `File "${file.name}" (${sizeDisplay}) exceeds the allowed limit of ${maxDisplay}.`,
         }));
-        scrollToUpdateField('proof');
         return;
       }
     }
 
-    setUpdateErrors((p) => ({ ...p, proof: '' }));
-    setProofFile(file);
+    setUpdateErrors((p) => ({ ...p, [errorKey]: '' }));
+    targetSetter(file);
+  };
+
+  const validateAndAttachFile = (file) => validateFileForTarget(file, setProofFile, 'proof');
+
+  const pickPdfForTarget = async (targetSetter, errorKey = 'proof') => {
+    try {
+      suppressNextBackgroundLock();
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf'],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const a = res.assets[0];
+        const mime = a.mimeType || 'application/pdf';
+        let base64DataUrl = null;
+        try {
+          const resp = await fetch(a.uri);
+          const blob = await resp.blob();
+          base64DataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          base64DataUrl = null;
+        }
+        validateFileForTarget(
+          { uri: a.uri, name: a.name || 'document.pdf', mimeType: mime, size: a.size || 0, base64DataUrl },
+          targetSetter,
+          errorKey
+        );
+      }
+    } catch (e) {
+      showAlert({ type: 'error', title: 'Document Picker Error', message: e.message });
+    }
+  };
+
+  const pickImageForTarget = async (targetSetter, errorKey = 'proof') => {
+    try {
+      suppressNextBackgroundLock();
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        showAlert({
+          type: 'warning',
+          title: 'Permission Needed',
+          message: 'Please allow media library access to attach an image.',
+        });
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.9,
+        base64: true,
+      });
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const a = res.assets[0];
+        const filename = a.fileName || a.uri.split('/').pop() || 'proof.jpg';
+        const ext = filename.split('.').pop()?.toLowerCase();
+        const mime = a.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+        const base64DataUrl = a.base64 ? `data:${mime};base64,${a.base64}` : null;
+        validateFileForTarget(
+          {
+            uri: a.uri,
+            name: filename,
+            mimeType: mime,
+            size: a.fileSize || (a.base64 ? Math.ceil((a.base64.length * 3) / 4) : 0),
+            base64DataUrl,
+          },
+          targetSetter,
+          errorKey
+        );
+      }
+    } catch (e) {
+      showAlert({ type: 'error', title: 'Image Picker Error', message: e.message });
+    }
   };
 
   const handlePickDocument = async () => {
@@ -356,8 +446,21 @@ export default function ProfileScreen({ isActive = false }) {
     }
   };
 
-  // Same Web Exception: Contact Info (card_2) & Emergency Contact (card_3) do NOT require proof file
-  const isDocumentExempt = selectedCard === 'card_2' || selectedCard === 'card_3';
+  // Only Bank Details (card_8), Govt Identity PAN/Aadhaar (card_7), and Profile Photo (card_9) require documents
+  const requiresDocument = selectedCard === 'card_7' || selectedCard === 'card_8' || selectedCard === 'card_9';
+
+  const fileToBase64DataUrl = async (f) => {
+    if (!f) return null;
+    if (f.base64DataUrl) return f.base64DataUrl;
+    const resp = await fetch(f.uri);
+    const blob = await resp.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
 
   const handleSubmitUpdateRequest = async () => {
     const nextErrors = {};
@@ -371,35 +474,110 @@ export default function ProfileScreen({ isActive = false }) {
       return;
     }
 
+    // 2nd+ time: Reason-only request so HR shares the secure web form link
+    if (hasUsedManualEdit) {
+      if (!requestReason.trim()) {
+        nextErrors.reason = 'Please enter a reason for requesting this profile change.';
+        setUpdateErrors(nextErrors);
+        scrollToUpdateField('reason');
+        return;
+      }
+      setUpdateErrors({});
+      try {
+        setSubmittingUpdate(true);
+        const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
+        const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
+        const res = await createProfileUpdateRequest({
+          card_type: selectedCard,
+          card_label: categoryLabel,
+          category: categoryLabel,
+          changeCategory: categoryLabel,
+          reason: requestReason.trim(),
+          requestedChanges: { link_request_only: true },
+        });
+        if (res.data?.success) {
+          setShowUpdateModal(false);
+          fetchProfileData({ silent: true, force: true });
+          showAlert({
+            type: 'success',
+            title: 'Request Sent to HR',
+            message: 'Your request has been sent to Admin/HR. They will share the secure form link with you.',
+          });
+        } else {
+          showAlert({ type: 'error', title: 'Submission Failed', message: res.data?.message || 'Could not submit request.' });
+        }
+      } catch (err) {
+        showAlert({ type: 'error', title: 'Request Error', message: err.response?.data?.message || err.message || 'Server error.' });
+      } finally {
+        setSubmittingUpdate(false);
+      }
+      return;
+    }
+
     const requestedChanges = {};
 
     if (selectedCard === 'card_1') {
-      if (formData.name !== (profile?.name || '')) requestedChanges.name = formData.name;
-      if (formData.date_of_birth !== (profile?.date_of_birth?.split('T')[0] || ''))
+      if (!String(formData.name || '').trim()) {
+        nextErrors.general = 'Full name is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (formData.name.trim() !== (profile?.name || '')) {
+        requestedChanges.name = formData.name.trim();
+      }
+      if (formData.date_of_birth && !/^\d{4}-\d{2}-\d{2}$/.test(formData.date_of_birth.trim())) {
+        nextErrors.general = 'Date of Birth must be in YYYY-MM-DD format.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (formData.date_of_birth !== (profile?.date_of_birth?.split('T')[0] || '')) {
         requestedChanges.date_of_birth = formData.date_of_birth;
+      }
       if (formData.gender !== (profile?.gender || '')) requestedChanges.gender = formData.gender;
       if (formData.marital_status !== (profile?.marital_status || ''))
         requestedChanges.marital_status = formData.marital_status;
       if (formData.blood_group !== (profile?.blood_group || ''))
         requestedChanges.blood_group = formData.blood_group;
     } else if (selectedCard === 'card_2') {
-      if (formData.personal_email !== (profile?.personal_email || profile?.email || ''))
-        requestedChanges.personal_email = formData.personal_email;
-      if (formData.mobile !== (profile?.mobile || profile?.phone || ''))
-        requestedChanges.mobile = formData.mobile;
-      if (formData.alternate_phone_number !== (profile?.alternate_phone_number || ''))
-        requestedChanges.alternate_phone_number = formData.alternate_phone_number;
+      const emailVal = String(formData.personal_email || '').trim();
+      if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        nextErrors.general = 'Please enter a valid personal email address.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (emailVal !== (profile?.personal_email || profile?.email || '')) {
+        requestedChanges.personal_email = emailVal;
+      }
+      const mobDigits = String(formData.mobile || '').replace(/\D/g, '');
+      if (formData.mobile && !/^\d{10}$/.test(mobDigits)) {
+        nextErrors.general = 'Mobile number must be 10 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (mobDigits !== String(profile?.mobile || profile?.phone || '').replace(/\D/g, '')) {
+        requestedChanges.mobile = mobDigits;
+      }
+      const altDigits = String(formData.alternate_phone_number || '').replace(/\D/g, '');
+      if (formData.alternate_phone_number && !/^\d{10}$/.test(altDigits)) {
+        nextErrors.general = 'Alternate phone number must be 10 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (altDigits !== String(profile?.alternate_phone_number || '').replace(/\D/g, '')) {
+        requestedChanges.alternate_phone_number = altDigits;
+      }
     } else if (selectedCard === 'card_3') {
+      const emPhone = String(formData.emergency_contact_phone || '').replace(/\D/g, '');
+      if (formData.emergency_contact_phone && !/^\d{10}$/.test(emPhone)) {
+        nextErrors.general = 'Emergency contact phone must be 10 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
       if (formData.emergency_contact_name !== (profile?.emergency_contact_name || ''))
         requestedChanges.emergency_contact_name = formData.emergency_contact_name;
       if (formData.emergency_contact_relation !== (profile?.emergency_contact_relation || ''))
         requestedChanges.emergency_contact_relation = formData.emergency_contact_relation;
-      if (formData.emergency_contact_phone !== (profile?.emergency_contact_phone || ''))
-        requestedChanges.emergency_contact_phone = formData.emergency_contact_phone;
+      if (!nextErrors.general && emPhone !== String(profile?.emergency_contact_phone || '').replace(/\D/g, ''))
+        requestedChanges.emergency_contact_phone = emPhone;
     } else if (selectedCard === 'card_4') {
       const currentFormatted = formatAddressString(currentAddr);
       const permFormatted = sameAsCurrentAddress ? currentFormatted : formatAddressString(permAddr);
-      if (!currentFormatted) {
+      if (currentAddr.pin_code && !/^\d{6}$/.test(String(currentAddr.pin_code).trim())) {
+        nextErrors.address = 'Current PIN code must be 6 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!sameAsCurrentAddress && permAddr.pin_code && !/^\d{6}$/.test(String(permAddr.pin_code).trim())) {
+        nextErrors.address = 'Permanent PIN code must be 6 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!currentFormatted) {
         nextErrors.address = 'Please enter the current residential address details.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else {
@@ -411,11 +589,12 @@ export default function ProfileScreen({ isActive = false }) {
         requestedChanges.job_role = formData.job_role;
     } else if (selectedCard === 'card_6') {
       if (formData.qualification !== (profile?.qualification || ''))
-        requestedChanges.qualification = formData.qualification;
+        requestedChanges.qualification = formData.qualification.trim();
       if (formData.experience_years !== String(profile?.experience_years ?? ''))
         requestedChanges.experience_years = formData.experience_years;
-      if (formData.previous_company !== (profile?.previous_company || ''))
-        requestedChanges.previous_company = formData.previous_company;
+      const prevCompVal = String(formData.previous_company || '').trim() || 'NULL';
+      if (prevCompVal !== (profile?.previous_company || ''))
+        requestedChanges.previous_company = prevCompVal;
     } else if (selectedCard === 'card_7') {
       const panVal = String(formData.pan_card_number || '').trim().toUpperCase();
       if (panVal && panVal !== String(profile?.pan_card_number || '').toUpperCase()) {
@@ -435,8 +614,24 @@ export default function ProfileScreen({ isActive = false }) {
           requestedChanges.aadhar_card_number = aadharVal;
         }
       }
+      if (!panFile) {
+        nextErrors.panDoc = 'Please attach PAN Card (PDF or Image).';
+        firstScrollKey = firstScrollKey || 'proof';
+      }
+      if (aadharMode === 'pdf' && !aadharPdfFile) {
+        nextErrors.aadharDoc = 'Please attach Aadhaar Card PDF.';
+        firstScrollKey = firstScrollKey || 'proof';
+      }
+      if (aadharMode === 'image' && (!aadharFrontFile || !aadharBackFile)) {
+        nextErrors.aadharDoc = 'Please attach BOTH Front and Back images of your Aadhaar Card.';
+        firstScrollKey = firstScrollKey || 'proof';
+      }
     } else if (selectedCard === 'card_8') {
-      if (
+      const ifscVal = String(formData.ifsc_code || '').trim().toUpperCase();
+      if (ifscVal && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
+        nextErrors.general = 'IFSC Code must be 11 characters (e.g., SBIN0001234).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (
         formData.account_number &&
         formData.confirm_account_number &&
         formData.account_number !== formData.confirm_account_number
@@ -449,8 +644,8 @@ export default function ProfileScreen({ isActive = false }) {
           requestedChanges.account_holder_name = formData.account_holder_name;
         if (formData.account_number !== (profile?.account_number || ''))
           requestedChanges.account_number = formData.account_number;
-        if (formData.ifsc_code !== (profile?.ifsc_code || ''))
-          requestedChanges.ifsc_code = formData.ifsc_code.toUpperCase();
+        if (ifscVal !== String(profile?.ifsc_code || '').toUpperCase())
+          requestedChanges.ifsc_code = ifscVal;
         if (formData.upi_id !== (profile?.upi_id || '')) requestedChanges.upi_id = formData.upi_id;
 
         const formattedBranch = formatBankBranchString(bankBranch);
@@ -466,6 +661,7 @@ export default function ProfileScreen({ isActive = false }) {
     }
 
     if (
+      selectedCard !== 'card_7' &&
       !nextErrors.address &&
       !nextErrors.pan &&
       !nextErrors.aadhaar &&
@@ -477,8 +673,8 @@ export default function ProfileScreen({ isActive = false }) {
       firstScrollKey = firstScrollKey || 'cardSection';
     }
 
-    if (!isDocumentExempt && selectedCard !== 'card_9' && !proofFile) {
-      nextErrors.proof = 'A supporting verification document (PDF or Image) is required for this detail category.';
+    if (selectedCard === 'card_8' && !proofFile) {
+      nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
       firstScrollKey = firstScrollKey || 'proof';
     }
 
@@ -505,22 +701,31 @@ export default function ProfileScreen({ isActive = false }) {
         requestedChanges,
       };
       if (proofFile) {
-        if (proofFile.base64DataUrl) {
-          payload.document_proof_base64 = proofFile.base64DataUrl;
-          payload.document_proof_name = proofFile.name;
-          payload.document_proof_mime = proofFile.mimeType || 'application/pdf';
-        } else {
-          const resp = await fetch(proofFile.uri);
-          const blob = await resp.blob();
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-          payload.document_proof_base64 = dataUrl;
-          payload.document_proof_name = proofFile.name;
-          payload.document_proof_mime = proofFile.mimeType || 'application/pdf';
+        payload.document_proof_base64 = await fileToBase64DataUrl(proofFile);
+        payload.document_proof_name = proofFile.name;
+        payload.document_proof_mime = proofFile.mimeType || 'application/pdf';
+      }
+      if (selectedCard === 'card_7') {
+        if (panFile) {
+          payload.pan_proof_base64 = await fileToBase64DataUrl(panFile);
+          payload.pan_proof_name = panFile.name;
+          payload.pan_proof_mime = panFile.mimeType || 'image/jpeg';
+        }
+        if (aadharMode === 'pdf' && aadharPdfFile) {
+          payload.aadhar_proof_base64 = await fileToBase64DataUrl(aadharPdfFile);
+          payload.aadhar_proof_name = aadharPdfFile.name;
+          payload.aadhar_proof_mime = aadharPdfFile.mimeType || 'application/pdf';
+        } else if (aadharMode === 'image') {
+          if (aadharFrontFile) {
+            payload.aadhar_front_base64 = await fileToBase64DataUrl(aadharFrontFile);
+            payload.aadhar_front_name = aadharFrontFile.name;
+            payload.aadhar_front_mime = aadharFrontFile.mimeType || 'image/jpeg';
+          }
+          if (aadharBackFile) {
+            payload.aadhar_back_base64 = await fileToBase64DataUrl(aadharBackFile);
+            payload.aadhar_back_name = aadharBackFile.name;
+            payload.aadhar_back_mime = aadharBackFile.mimeType || 'image/jpeg';
+          }
         }
       }
 
@@ -789,6 +994,25 @@ export default function ProfileScreen({ isActive = false }) {
         maxHeight="88%"
         scrollRef={updateScrollRef}
       >
+        {/* One-Time Manual Edit Notice */}
+        <View
+          style={[
+            styles.exemptBanner,
+            {
+              backgroundColor: '#F1F5F9',
+              borderColor: '#CBD5E1',
+              marginBottom: 12,
+            },
+          ]}
+        >
+          <Feather name="info" size={14} color="#334155" style={{ marginRight: 6 }} />
+          <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: '#334155', lineHeight: 16 }}>
+            {hasUsedManualEdit
+              ? 'You have already used your one-time manual edit. Select a category and enter a reason so HR/Admin can share a secure form link with you.'
+              : 'You can change your details manually only once on the mobile app. After that, any future changes must be requested through the Administrator/HR.'}
+          </Text>
+        </View>
+
         <View
           onLayout={(e) => {
             updateFieldYRef.current.category = e.nativeEvent.layout.y;
@@ -853,8 +1077,32 @@ export default function ProfileScreen({ isActive = false }) {
           </View>
         ) : null}
 
+        {/* 2nd+ Time: Reason-Only Request (No Manual Field Editing Allowed) */}
+        {hasUsedManualEdit && selectedCard ? (
+          <View
+            onLayout={(e) => {
+              updateFieldYRef.current.reason = e.nativeEvent.layout.y;
+            }}
+            style={{ marginBottom: 12 }}
+          >
+            <Input
+              label="Reason for Update Request *"
+              placeholder="Explain why you need to update this category..."
+              value={requestReason}
+              onChangeText={(v) => {
+                setRequestReason(v);
+                if (updateErrors.reason) setUpdateErrors((e) => ({ ...e, reason: '' }));
+              }}
+              error={updateErrors.reason || undefined}
+              multiline
+              numberOfLines={3}
+              style={{ minHeight: 80, textAlignVertical: 'top' }}
+            />
+          </View>
+        ) : null}
+
         {/* Category 1: Personal Information */}
-        {selectedCard === 'card_1' && (
+        {!hasUsedManualEdit && selectedCard === 'card_1' && (
           <View>
             <Input
               compact
@@ -907,7 +1155,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 2: Contact Information */}
-        {selectedCard === 'card_2' && (
+        {!hasUsedManualEdit && selectedCard === 'card_2' && (
           <View>
             <Input
               compact
@@ -934,7 +1182,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 3: Emergency Contact */}
-        {selectedCard === 'card_3' && (
+        {!hasUsedManualEdit && selectedCard === 'card_3' && (
           <View>
             <Input
               compact
@@ -960,7 +1208,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 4: Residential & Permanent Address */}
-        {selectedCard === 'card_4' && (
+        {!hasUsedManualEdit && selectedCard === 'card_4' && (
           <View>
             <Text style={[styles.subGroupTitle, { color: colors.textPrimary }]}>Current Address</Text>
             <AddressFieldsForm addr={currentAddr} setAddr={setCurrentAddr} />
@@ -990,7 +1238,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 5: Employment Information */}
-        {selectedCard === 'card_5' && (
+        {!hasUsedManualEdit && selectedCard === 'card_5' && (
           <Input
             compact
             label="Job Role / Designation"
@@ -1000,24 +1248,27 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 6: Professional Background */}
-        {selectedCard === 'card_6' && (
+        {!hasUsedManualEdit && selectedCard === 'card_6' && (
           <View>
             <Input
               compact
               label="Highest Qualification"
+              placeholder="e.g., B.Sc Computer Science, MCA"
               value={formData.qualification}
               onChangeText={(v) => setFormData((p) => ({ ...p, qualification: v }))}
             />
             <Input
               compact
               label="Years of Experience"
+              placeholder="e.g., 2.5 (or 0 if fresher)"
               value={formData.experience_years}
               onChangeText={(v) => setFormData((p) => ({ ...p, experience_years: v }))}
               keyboardType="numeric"
             />
             <Input
               compact
-              label="Previous Company"
+              label="Previous Company / Organisation"
+              placeholder="e.g., ABC Tech Pvt Ltd (or NULL if none)"
               value={formData.previous_company}
               onChangeText={(v) => setFormData((p) => ({ ...p, previous_company: v }))}
             />
@@ -1025,7 +1276,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 7: Government Identity */}
-        {selectedCard === 'card_7' && (
+        {!hasUsedManualEdit && selectedCard === 'card_7' && (
           <View>
             <View
               onLayout={(e) => {
@@ -1035,6 +1286,7 @@ export default function ProfileScreen({ isActive = false }) {
               <Input
                 compact
                 label="PAN Card Number"
+                placeholder="e.g., ABCDE1234F"
                 value={formData.pan_card_number}
                 onChangeText={(v) => {
                   setFormData((p) => ({ ...p, pan_card_number: v.toUpperCase() }));
@@ -1053,12 +1305,14 @@ export default function ProfileScreen({ isActive = false }) {
               <Input
                 compact
                 label="Aadhaar Card Number"
+                placeholder="e.g., 123456789012"
                 value={formData.aadhar_card_number}
                 onChangeText={(v) => {
                   setFormData((p) => ({ ...p, aadhar_card_number: v }));
                   if (updateErrors.aadhaar) setUpdateErrors((e) => ({ ...e, aadhaar: '' }));
                 }}
                 error={updateErrors.aadhaar || undefined}
+                maxLength={12}
                 keyboardType="number-pad"
               />
             </View>
@@ -1066,7 +1320,7 @@ export default function ProfileScreen({ isActive = false }) {
         )}
 
         {/* Category 8: Bank Account Details */}
-        {selectedCard === 'card_8' && (
+        {!hasUsedManualEdit && selectedCard === 'card_8' && (
           <View>
             <Input
               compact
@@ -1110,8 +1364,10 @@ export default function ProfileScreen({ isActive = false }) {
             <Input
               compact
               label="IFSC Code"
+              placeholder="e.g., SBIN0001234"
               value={formData.ifsc_code}
               onChangeText={(v) => setFormData((p) => ({ ...p, ifsc_code: v.toUpperCase() }))}
+              maxLength={11}
               autoCapitalize="characters"
             />
             <Input
@@ -1127,7 +1383,7 @@ export default function ProfileScreen({ isActive = false }) {
           </View>
         )}
 
-        {selectedCard === 'card_9' && (
+        {!hasUsedManualEdit && selectedCard === 'card_9' && (
           <View style={styles.cardForm}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 4 }]}>
               Request Profile Picture Change
@@ -1171,90 +1427,248 @@ export default function ProfileScreen({ isActive = false }) {
         )}
         </View>
 
-        {/* Document Proof Attachment Section (Exempt for Contact & Emergency Contact & Profile Photo) */}
-        {selectedCard && selectedCard !== 'card_9' ? (
+        {/* Document Proof Attachment Section — ONLY for Govt Identity (card_7) & Bank Details (card_8) on 1st edit */}
+        {!hasUsedManualEdit && selectedCard === 'card_7' ? (
+          <View
+            style={{ marginTop: 6, marginBottom: 14, gap: 12 }}
+            onLayout={(e) => {
+              updateFieldYRef.current.proof = e.nativeEvent.layout.y;
+            }}
+          >
+            {/* Individual PAN Card Document (PDF or Image) */}
+            <View
+              style={[
+                styles.proofCard,
+                { backgroundColor: colors.cardElevated, borderColor: updateErrors.panDoc ? colors.danger : colors.border },
+              ]}
+            >
+              <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                PAN Card Document (Required) *
+              </Text>
+              <Text style={[styles.proofHint, { color: colors.textMuted }]}>
+                Upload PAN Card as PDF or Image
+              </Text>
+              <View style={styles.proofBtnsRow}>
+                <Button
+                  title="PAN PDF"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => pickPdfForTarget(setPanFile, 'panDoc')}
+                  icon={<Feather name="file-text" size={14} color={colors.textPrimary} />}
+                  style={{ flex: 1, marginRight: 6 }}
+                />
+                <Button
+                  title="PAN Image"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => pickImageForTarget(setPanFile, 'panDoc')}
+                  icon={<Feather name="image" size={14} color={colors.textPrimary} />}
+                  style={{ flex: 1, marginLeft: 6 }}
+                />
+              </View>
+              {panFile && (
+                <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                  <Feather name="paperclip" size={14} color="#334155" />
+                  <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>
+                    {panFile.name}
+                  </Text>
+                  <TouchableOpacity onPress={() => setPanFile(null)}>
+                    <Feather name="x" size={15} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
+              )}
+              {updateErrors.panDoc ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 8 }}>
+                  {updateErrors.panDoc}
+                </Text>
+              ) : null}
+            </View>
+
+            {/* Individual Aadhaar Card Document (PDF OR Front + Back Images) */}
+            <View
+              style={[
+                styles.proofCard,
+                { backgroundColor: colors.cardElevated, borderColor: updateErrors.aadharDoc ? colors.danger : colors.border },
+              ]}
+            >
+              <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                Aadhaar Card Document (Required) *
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, marginTop: 4 }}>
+                {[
+                  { id: 'pdf', label: 'Aadhaar PDF' },
+                  { id: 'image', label: 'Front & Back Images' },
+                ].map((m) => {
+                  const active = aadharMode === m.id;
+                  return (
+                    <TouchableOpacity
+                      key={m.id}
+                      onPress={() => {
+                        setAadharMode(m.id);
+                        setUpdateErrors((e) => ({ ...e, aadharDoc: '' }));
+                      }}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        alignItems: 'center',
+                        backgroundColor: active ? '#E2E8F0' : colors.background,
+                        borderColor: active ? '#94A3B8' : colors.border,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#0F172A' : colors.textSecondary }}>
+                        {m.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {aadharMode === 'pdf' ? (
+                <>
+                  <Button
+                    title={aadharPdfFile ? 'Change Aadhaar PDF' : 'Attach Aadhaar PDF'}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => pickPdfForTarget(setAadharPdfFile, 'aadharDoc')}
+                    icon={<Feather name="file-text" size={14} color={colors.textPrimary} />}
+                  />
+                  {aadharPdfFile && (
+                    <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                      <Feather name="paperclip" size={14} color="#334155" />
+                      <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>
+                        {aadharPdfFile.name}
+                      </Text>
+                      <TouchableOpacity onPress={() => setAadharPdfFile(null)}>
+                        <Feather name="x" size={15} color={colors.danger} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  <View style={styles.proofBtnsRow}>
+                    <Button
+                      title={aadharFrontFile ? 'Front Selected' : 'Aadhaar Front'}
+                      variant="outline"
+                      size="sm"
+                      onPress={() => pickImageForTarget(setAadharFrontFile, 'aadharDoc')}
+                      icon={<Feather name="image" size={14} color={colors.textPrimary} />}
+                      style={{ flex: 1, marginRight: 6 }}
+                    />
+                    <Button
+                      title={aadharBackFile ? 'Back Selected' : 'Aadhaar Back'}
+                      variant="outline"
+                      size="sm"
+                      onPress={() => pickImageForTarget(setAadharBackFile, 'aadharDoc')}
+                      icon={<Feather name="image" size={14} color={colors.textPrimary} />}
+                      style={{ flex: 1, marginLeft: 6 }}
+                    />
+                  </View>
+                  {aadharFrontFile && (
+                    <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                      <Feather name="check-circle" size={14} color="#16A34A" />
+                      <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>
+                        Front: {aadharFrontFile.name}
+                      </Text>
+                      <TouchableOpacity onPress={() => setAadharFrontFile(null)}>
+                        <Feather name="x" size={15} color={colors.danger} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {aadharBackFile && (
+                    <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                      <Feather name="check-circle" size={14} color="#16A34A" />
+                      <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>
+                        Back: {aadharBackFile.name}
+                      </Text>
+                      <TouchableOpacity onPress={() => setAadharBackFile(null)}>
+                        <Feather name="x" size={15} color={colors.danger} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {updateErrors.aadharDoc ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 8 }}>
+                  {updateErrors.aadharDoc}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        {!hasUsedManualEdit && selectedCard === 'card_8' ? (
           <View
             style={{ marginTop: 6, marginBottom: 14 }}
             onLayout={(e) => {
               updateFieldYRef.current.proof = e.nativeEvent.layout.y;
             }}
           >
-            {isDocumentExempt ? (
-              <View
-                style={[
-                  styles.exemptBanner,
-                  { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-                ]}
-              >
-                <Feather name="check-circle" size={14} color={colors.success} style={{ marginRight: 6 }} />
-                <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.success }}>
-                  No supporting document proof required for Contact / Emergency updates.
-                </Text>
+            <View
+              style={[
+                styles.proofCard,
+                {
+                  backgroundColor: colors.cardElevated,
+                  borderColor: updateErrors.proof ? colors.danger : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                Bank Passbook / Cancelled Cheque (Required) *
+              </Text>
+              <Text style={[styles.proofHint, { color: colors.textMuted }]}>
+                PDF (max {storageLimits.max_pdf_document_mb || 2} MB) or Image JPG/PNG (max{' '}
+                {storageLimits.max_employee_image_kb || 500} KB)
+              </Text>
+
+              <View style={styles.proofBtnsRow}>
+                <Button
+                  title="Attach PDF"
+                  variant="outline"
+                  size="sm"
+                  onPress={handlePickDocument}
+                  icon={<Feather name="file-text" size={14} color={colors.textPrimary} />}
+                  style={{ flex: 1, marginRight: 6 }}
+                />
+                <Button
+                  title="Attach Image"
+                  variant="outline"
+                  size="sm"
+                  onPress={handlePickProofImage}
+                  icon={<Feather name="image" size={14} color={colors.textPrimary} />}
+                  style={{ flex: 1, marginLeft: 6 }}
+                />
               </View>
-            ) : (
-              <View
-                style={[
-                  styles.proofCard,
-                  {
-                    backgroundColor: colors.cardElevated,
-                    borderColor: updateErrors.proof ? colors.danger : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
-                  Supporting Verification Document (Required) *
-                </Text>
-                <Text style={[styles.proofHint, { color: colors.textMuted }]}>
-                  PDF (max {storageLimits.max_pdf_document_mb || 2} MB) or Image JPG/PNG (max{' '}
-                  {storageLimits.max_employee_image_kb || 500} KB)
-                </Text>
 
-                <View style={styles.proofBtnsRow}>
-                  <Button
-                    title="Attach PDF"
-                    variant="outline"
-                    size="sm"
-                    onPress={handlePickDocument}
-                    icon={<Feather name="file-text" size={14} color={colors.textPrimary} />}
-                    style={{ flex: 1, marginRight: 6 }}
-                  />
-                  <Button
-                    title="Attach Image"
-                    variant="outline"
-                    size="sm"
-                    onPress={handlePickProofImage}
-                    icon={<Feather name="image" size={14} color={colors.textPrimary} />}
-                    style={{ flex: 1, marginLeft: 6 }}
-                  />
-                </View>
-
-                {proofFile && (
-                  <View
-                    style={[
-                      styles.attachedFileRow,
-                      { backgroundColor: colors.primaryBlueLight, borderColor: colors.primaryBlueBorder },
-                    ]}
+              {proofFile && (
+                <View
+                  style={[
+                    styles.attachedFileRow,
+                    { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' },
+                  ]}
+                >
+                  <Feather name="paperclip" size={14} color="#334155" />
+                  <Text
+                    style={[styles.attachedFileName, { color: '#0F172A' }]}
+                    numberOfLines={1}
                   >
-                    <Feather name="paperclip" size={14} color={colors.primaryBlue} />
-                    <Text
-                      style={[styles.attachedFileName, { color: colors.primaryBlue }]}
-                      numberOfLines={1}
-                    >
-                      {proofFile.name}
-                    </Text>
-                    <TouchableOpacity onPress={() => setProofFile(null)}>
-                      <Feather name="x" size={15} color={colors.danger} />
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {updateErrors.proof ? (
-                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 8 }}>
-                    {updateErrors.proof}
+                    {proofFile.name}
                   </Text>
-                ) : null}
-              </View>
-            )}
+                  <TouchableOpacity onPress={() => setProofFile(null)}>
+                    <Feather name="x" size={15} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {updateErrors.proof ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 8 }}>
+                  {updateErrors.proof}
+                </Text>
+              ) : null}
+            </View>
           </View>
         ) : null}
 

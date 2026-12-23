@@ -270,6 +270,12 @@ const createUpdateRequest = async (req, res) => {
     }
     const emp = empRes.rows[0];
 
+    const countRes = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM profile_update_requests WHERE employee_id = $1`,
+      [employeeId]
+    );
+    const hasUsedManualEdit = (countRes.rows[0]?.cnt || 0) > 0;
+
     let requestedChanges = req.body?.requested_changes || req.body?.changes || {};
     if (typeof requestedChanges === 'string') {
       try {
@@ -282,7 +288,36 @@ const createUpdateRequest = async (req, res) => {
     const cardType = req.body?.card_type || 'general';
     const cardLabel = req.body?.card_label || 'Profile Update';
     const category = req.body?.category || cardLabel;
-    const reason = req.body?.reason || '';
+    const reason = String(req.body?.reason || '').trim();
+    const isLinkRequestOnly = Boolean(requestedChanges?.link_request_only);
+
+    if (hasUsedManualEdit) {
+      if (!isLinkRequestOnly) {
+        return res.status(403).json({
+          success: false,
+          message: 'Manual profile editing on mobile is allowed only once. Please submit a category and reason request to HR.',
+        });
+      }
+      if (!reason) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a reason for your profile update request.',
+        });
+      }
+    }
+
+    const decodeBase64File = (rawB64, fallbackName, fallbackMime) => {
+      if (typeof rawB64 !== 'string' || !rawB64.trim()) return null;
+      const trimmed = rawB64.trim();
+      const match = /^data:([^;]+);base64,(.+)$/i.exec(trimmed);
+      const mime = match ? match[1] : (fallbackMime || 'image/jpeg');
+      const b64Body = match ? match[2] : trimmed;
+      return {
+        filename: fallbackName || 'proof.jpg',
+        buffer: Buffer.from(b64Body, 'base64'),
+        contentType: mime,
+      };
+    };
 
     let filePayload = null;
     if (req.file) {
@@ -291,21 +326,38 @@ const createUpdateRequest = async (req, res) => {
         buffer: req.file.buffer,
         contentType: req.file.mimetype || 'application/pdf'
       };
-    } else if (typeof req.body?.document_proof_base64 === 'string' && req.body.document_proof_base64.trim()) {
-      const rawB64 = req.body.document_proof_base64.trim();
-      const match = /^data:([^;]+);base64,(.+)$/i.exec(rawB64);
-      const mime = match ? match[1] : (req.body.document_proof_mime || 'image/jpeg');
-      const b64Body = match ? match[2] : rawB64;
-      filePayload = {
-        filename: req.body.document_proof_name || 'proof.jpg',
-        buffer: Buffer.from(b64Body, 'base64'),
-        contentType: mime
-      };
+    } else if (req.body?.document_proof_base64) {
+      filePayload = decodeBase64File(
+        req.body.document_proof_base64,
+        req.body.document_proof_name || 'proof.jpg',
+        req.body.document_proof_mime
+      );
     }
+
+    const panFilePayload = decodeBase64File(
+      req.body?.pan_proof_base64,
+      req.body?.pan_proof_name || 'pan_card.jpg',
+      req.body?.pan_proof_mime
+    );
+    const aadharPdfPayload = decodeBase64File(
+      req.body?.aadhar_proof_base64,
+      req.body?.aadhar_proof_name || 'aadhar_card.pdf',
+      req.body?.aadhar_proof_mime
+    );
+    const aadharFrontPayload = decodeBase64File(
+      req.body?.aadhar_front_base64,
+      req.body?.aadhar_front_name || 'aadhar_front.jpg',
+      req.body?.aadhar_front_mime
+    );
+    const aadharBackPayload = decodeBase64File(
+      req.body?.aadhar_back_base64,
+      req.body?.aadhar_back_name || 'aadhar_back.jpg',
+      req.body?.aadhar_back_mime
+    );
 
     let proofUrl = null;
     let proofName = null;
-    const [uploadedProof, hasHr] = await Promise.all([
+    const [uploadedProof, uploadedPan, uploadedAadharPdf, uploadedAadharFront, uploadedAadharBack, hasHr] = await Promise.all([
       filePayload
         ? uploadEmployeeFile({
             employeeId: emp.employee_id,
@@ -313,6 +365,42 @@ const createUpdateRequest = async (req, res) => {
             filename: filePayload.filename,
             buffer: filePayload.buffer,
             contentType: filePayload.contentType
+          })
+        : Promise.resolve(null),
+      panFilePayload
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: panFilePayload.filename,
+            buffer: panFilePayload.buffer,
+            contentType: panFilePayload.contentType
+          })
+        : Promise.resolve(null),
+      aadharPdfPayload
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: aadharPdfPayload.filename,
+            buffer: aadharPdfPayload.buffer,
+            contentType: aadharPdfPayload.contentType
+          })
+        : Promise.resolve(null),
+      aadharFrontPayload
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: aadharFrontPayload.filename,
+            buffer: aadharFrontPayload.buffer,
+            contentType: aadharFrontPayload.contentType
+          })
+        : Promise.resolve(null),
+      aadharBackPayload
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: aadharBackPayload.filename,
+            buffer: aadharBackPayload.buffer,
+            contentType: aadharBackPayload.contentType
           })
         : Promise.resolve(null),
       hasActiveHrAccount()
@@ -325,6 +413,21 @@ const createUpdateRequest = async (req, res) => {
         requestedChanges.photo_url = proofUrl;
         delete requestedChanges.photo_update;
       }
+    }
+    if (uploadedPan) {
+      requestedChanges.pan_card_url = uploadedPan.url;
+      if (!proofUrl) { proofUrl = uploadedPan.url; proofName = panFilePayload.filename; }
+    }
+    if (uploadedAadharPdf) {
+      requestedChanges.aadhar_card_url = uploadedAadharPdf.url;
+      if (!proofUrl) { proofUrl = uploadedAadharPdf.url; proofName = aadharPdfPayload.filename; }
+    }
+    if (uploadedAadharFront) {
+      requestedChanges.aadhar_front_url = uploadedAadharFront.url;
+      if (!proofUrl) { proofUrl = uploadedAadharFront.url; proofName = aadharFrontPayload.filename; }
+    }
+    if (uploadedAadharBack) {
+      requestedChanges.aadhar_back_url = uploadedAadharBack.url;
     }
 
     const previousValues = {};
@@ -395,7 +498,11 @@ const getMyUpdateRequests = async (req, res) => {
       `SELECT * FROM profile_update_requests WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [employeeId]
     );
-    return res.json({ success: true, requests: r.rows });
+    return res.json({
+      success: true,
+      requests: r.rows,
+      hasUsedManualEdit: (r.rows?.length || 0) > 0,
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load your requests.' });
   }

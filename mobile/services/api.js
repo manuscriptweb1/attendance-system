@@ -645,4 +645,19 @@ export const getUnreadNotificationCount = () =>
 export const getMyIdCard = () =>
   api.get('/mobile/id-card');
 
+/* -------------------------------------------------------------
+   Employee Requests API (Absent, Half-Day, Permission)
+------------------------------------------------------------- */
+export const getMyRequests = () =>
+  api.get('/requests/my');
+
+export const submitRequest = (payload) =>
+  api.post('/requests', payload);
+
+export const cancelRequest = (id, reason = '') =>
+  api.post(`/requests/${id}/cancel`, { reason });
+
+export const getPermissionQuota = (month, year) =>
+  api.get('/requests/permission-quota', { params: { month, year } });
+
 export default api;

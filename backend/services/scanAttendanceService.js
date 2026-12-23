@@ -25,6 +25,7 @@ const {
 } = require('../utils/timeUtils');
 const { getAttendanceBlockedReason } = require('./manualAttendanceService');
 const { logAdminActivity } = require('./adminActivityService');
+const { checkEmployeeRequestBlock } = require('../utils/requestBlocker');
 
 const BADGE_PREFIX = 'ATTN:';
 const DESCRIPTOR_LENGTH = 128;
@@ -773,6 +774,16 @@ const performScan = async ({ method, code, descriptor, mode, source, actor, kios
     const blocked = await getAttendanceBlockedReason(date, 'mark attendance');
     if (blocked.blocked) throw new ScanError(blocked.message, 'HOLIDAY', 400);
 
+    const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const currentScanMinutes = istNow.getUTCHours() * 60 + istNow.getUTCMinutes();
+    const reqBlockScan = await checkEmployeeRequestBlock(employee.employee_id, date, currentScanMinutes, {
+      isScanner: true,
+      employeeName: employee.name,
+    });
+    if (reqBlockScan.blocked) {
+      throw new ScanError(reqBlockScan.message, reqBlockScan.errorCode || 'REQUEST_ACTIVE', 403);
+    }
+
     // Duplicate-scan protection
     if (settings.duplicateScanCooldownSeconds > 0) {
       const recent = await pool.query(
@@ -864,7 +875,7 @@ const performScan = async ({ method, code, descriptor, mode, source, actor, kios
         leaveMinutes = closed.totals.special_leave_minutes;
       }
 
-      const outStatus = calculateCheckOutStatus(now, officeTimes.endTime);
+      const outStatus = calculateCheckOutStatus(now, officeTimes.allowCheckOutFrom);
       const checkoutStatus = outStatus.checkout_status === 'Late Check-Out' ? 'late' : (outStatus.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
       const earlyMinutes = outStatus.early_minutes || 0;
       const fields = computeCheckoutFields(existing, loginStr, now, leaveMinutes, officeTimes);
@@ -1089,7 +1100,7 @@ const correctAttendance = async ({ employeeId, date, loginTime, logoutTime, clea
       let totalMinutes = 0;
       let totalHours = 0;
       if (logoutStr) {
-        const outStatus = calculateCheckOutStatus(logoutStr, officeTimes.endTime);
+        const outStatus = calculateCheckOutStatus(logoutStr, officeTimes.allowCheckOutFrom);
         checkoutStatus = outStatus.checkout_status === 'Late Check-Out' ? 'late' : (outStatus.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
         earlyMinutes = outStatus.early_minutes || 0;
         const grossMinutes = calculateWorkedMinutes(loginStr, logoutStr, officeTimes.startTime);
@@ -1290,7 +1301,7 @@ const resolveOpenSpecialLeaves = async ({ includeToday = false } = {}) => {
         );
       } else {
         const loginStr = toLocalTimestampString(row.login_time);
-        const outStatus = calculateCheckOutStatus(startStr, officeTimes.endTime);
+        const outStatus = calculateCheckOutStatus(startStr, officeTimes.allowCheckOutFrom);
         const checkoutStatus = outStatus.checkout_status === 'Late Check-Out' ? 'late' : (outStatus.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
         const fields = computeCheckoutFields(row, loginStr, startStr, row.special_leave_minutes, officeTimes);
         await client.query(

@@ -410,14 +410,18 @@ const getSidebarBadge = async (req, res) => {
     const hasHr = await hasActiveHrAccount();
     const userIsHr = isHrRole(req.user);
 
-    const [profCountRes, onboardCountRes] = await Promise.all([
+    const [profCountRes, onboardCountRes, leaveReqCountRes] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS cnt FROM profile_update_requests WHERE status IN ('Pending', 'Submitted')`),
-      pool.query(`SELECT COUNT(*)::int AS cnt FROM employee_onboarding_applications WHERE status = 'Submitted'`).catch(() => ({ rows: [{ cnt: 0 }] }))
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM employee_onboarding_applications WHERE status = 'Submitted'`).catch(() => ({ rows: [{ cnt: 0 }] })),
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM employee_requests WHERE status = 'pending'`).catch(() => ({ rows: [{ cnt: 0 }] }))
     ]);
-    const pendingCount = (profCountRes.rows[0]?.cnt || 0) + (onboardCountRes.rows[0]?.cnt || 0);
+    const profPending = (profCountRes.rows[0]?.cnt || 0) + (onboardCountRes.rows[0]?.cnt || 0);
+    const leaveReqPending = leaveReqCountRes.rows[0]?.cnt || 0;
+    const pendingCount = profPending + leaveReqPending;
 
-    // Crucial routing rule: if HR exists, show dot/number ONLY for HR; if no HR exists, show for Admin
-    const showBadge = hasHr ? userIsHr && pendingCount > 0 : !userIsHr && pendingCount > 0;
+    // Leave/Half-Day/Permission requests can be verified by BOTH Admin and HR; profile/onboarding follows HR-primary rule
+    const showProfBadge = hasHr ? userIsHr && profPending > 0 : !userIsHr && profPending > 0;
+    const showBadge = showProfBadge || leaveReqPending > 0;
 
     return res.json({
       success: true,

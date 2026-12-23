@@ -42,6 +42,7 @@ const mobileRoutes = require('./routes/mobileRoutes');
 const profileUpdateRequestRoutes = require('./routes/profileUpdateRequestRoutes');
 const announcementRoutes = require('./routes/announcementRoutes');
 const employeeOnboardingRoutes = require('./routes/employeeOnboardingRoutes');
+const requestRoutes = require('./routes/requestRoutes');
 
 // Import cron jobs
 const { createDailyAbsentRecords } = require('./jobs/createDailyAbsentRecords');
@@ -152,6 +153,7 @@ app.use('/api/mobile', mobileRoutes);
 app.use('/api/profile-update-requests', profileUpdateRequestRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/employee-onboarding', employeeOnboardingRoutes);
+app.use('/api/requests', requestRoutes);
 
 // Fast ping endpoint for mobile cold-start wakeup & connectivity probe
 app.get('/api/ping', (req, res) => {

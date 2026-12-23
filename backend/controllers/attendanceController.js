@@ -11,6 +11,7 @@ const { enqueue: enqueueBackgroundJob } = require('../services/backgroundQueue')
 const { createMobileNotification } = require('./mobileNotificationController');
 const { isElectronRequest, verifyElectronSignature } = require('../utils/electronDeviceVerifier');
 const { validateLocation, validateGPSAccuracy } = require('../utils/locationValidator');
+const { checkEmployeeRequestBlock } = require('../utils/requestBlocker');
 
 // Helper function to get local date in YYYY-MM-DD format
 const getLocalDateString = () => {
@@ -114,6 +115,19 @@ const checkIn = async (req, res) => {
 
     const clientIP = getClientIP(req);
     const today = getLocalDateString(); // Use local date instead of UTC
+
+    // Block check-out if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const nowOut = new Date();
+    const localOut = new Date(nowOut.getTime() + (5.5 * 60 * 60 * 1000));
+    const currentOutMinutes = localOut.getUTCHours() * 60 + localOut.getUTCMinutes();
+    const reqBlockOut = await checkEmployeeRequestBlock(employeeCode, today, currentOutMinutes, { isScanner: false });
+    if (reqBlockOut.blocked) {
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockOut.errorCode,
+        message: reqBlockOut.message
+      });
+    }
     
     // === TEMPORARILY COMMENTED OUT FOR TESTING — UNCOMMENT AFTER TESTING ===
     // Check if today is Sunday (using current system date)
@@ -206,6 +220,25 @@ const checkIn = async (req, res) => {
     const currentHour = localTime.getUTCHours();
     const currentMinute = localTime.getUTCMinutes();
     const currentTimeInMinutes = currentHour * 60 + currentMinute;
+
+    // Block check-in if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const reqBlockIn = await checkEmployeeRequestBlock(employeeCode, today, currentTimeInMinutes, { isScanner: false });
+    if (reqBlockIn.blocked) {
+      await logAudit({
+        userId: employeeCode,
+        userType: 'employee',
+        action: AUDIT_ACTIONS.CHECKIN_FAILED,
+        status: AUDIT_STATUS.FAILED,
+        ipAddress: clientIP,
+        userAgent: req.headers['user-agent'],
+        details: { reason: reqBlockIn.errorCode, message: reqBlockIn.message }
+      });
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockIn.errorCode,
+        message: reqBlockIn.message
+      });
+    }
 
     const officeTimes = getOfficeTimes(settings);
     const startTimeInMinutes = officeTimes.startTime;
@@ -721,6 +754,19 @@ const checkOut = async (req, res) => {
 
     const today = getLocalDateString(); // Use local date instead of UTC
 
+    // Block check-out if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const nowOut = new Date();
+    const localOut = new Date(nowOut.getTime() + (5.5 * 60 * 60 * 1000));
+    const currentOutMinutes = localOut.getUTCHours() * 60 + localOut.getUTCMinutes();
+    const reqBlockOut = await checkEmployeeRequestBlock(employeeCode, today, currentOutMinutes, { isScanner: false });
+    if (reqBlockOut.blocked) {
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockOut.errorCode,
+        message: reqBlockOut.message
+      });
+    }
+
     // Get employee name
     const employeeResult = await pool.query(
       'SELECT name FROM employees WHERE employee_id = $1',
@@ -964,6 +1010,25 @@ const checkOut = async (req, res) => {
     const currentMinute = localTime.getUTCMinutes();
     const currentTimeInMinutes = currentHour * 60 + currentMinute;
 
+    // Block check-in if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const reqBlockIn = await checkEmployeeRequestBlock(employeeCode, today, currentTimeInMinutes, { isScanner: false });
+    if (reqBlockIn.blocked) {
+      await logAudit({
+        userId: employeeCode,
+        userType: 'employee',
+        action: AUDIT_ACTIONS.CHECKIN_FAILED,
+        status: AUDIT_STATUS.FAILED,
+        ipAddress: clientIP,
+        userAgent: req.headers['user-agent'],
+        details: { reason: reqBlockIn.errorCode, message: reqBlockIn.message }
+      });
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockIn.errorCode,
+        message: reqBlockIn.message
+      });
+    }
+
     const officeTimes = getOfficeTimes(settings);
     const endTimeInMinutes = officeTimes.endTime;
 
@@ -1162,6 +1227,19 @@ const getTodayAttendance = async (req, res) => {
   try {
     const employeeCode = req.user.employee_id; // Use employee code from JWT
     const today = getLocalDateString(); // Use local date instead of UTC
+
+    // Block check-out if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const nowOut = new Date();
+    const localOut = new Date(nowOut.getTime() + (5.5 * 60 * 60 * 1000));
+    const currentOutMinutes = localOut.getUTCHours() * 60 + localOut.getUTCMinutes();
+    const reqBlockOut = await checkEmployeeRequestBlock(employeeCode, today, currentOutMinutes, { isScanner: false });
+    if (reqBlockOut.blocked) {
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockOut.errorCode,
+        message: reqBlockOut.message
+      });
+    }
 
     // === TRUSTED DEVICE VALIDATION (BLOCK ON LOAD) ===
     const settings = await getSettingsFromDB();
@@ -1552,6 +1630,19 @@ const getAllAttendance = async (req, res) => {
 const getDashboardStats = async (req, res) => {
   try {
     const today = getLocalDateString(); // Use local date instead of UTC
+
+    // Block check-out if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
+    const nowOut = new Date();
+    const localOut = new Date(nowOut.getTime() + (5.5 * 60 * 60 * 1000));
+    const currentOutMinutes = localOut.getUTCHours() * 60 + localOut.getUTCMinutes();
+    const reqBlockOut = await checkEmployeeRequestBlock(employeeCode, today, currentOutMinutes, { isScanner: false });
+    if (reqBlockOut.blocked) {
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlockOut.errorCode,
+        message: reqBlockOut.message
+      });
+    }
 
     // Total employees
     const totalEmployees = await pool.query(
@@ -2070,6 +2161,32 @@ const validateLocationPreCheck = async (req, res) => {
             ? 'Check-out is disabled for your account. Please contact administrator.'
             : 'Check-out is currently disabled by administrator'
         });
+      }
+
+      // Check early checkout time window before opening selfie camera
+      const today = getLocalDateString();
+      const hasEarlyPermission = await hasApprovedEarlyCheckoutPermission(employeeCode, today);
+      if (!hasEarlyPermission) {
+        const currentTime = new Date();
+        const istOffset = 5.5 * 60;
+        const localTime = new Date(currentTime.getTime() + (istOffset * 60 * 1000));
+        const currentTimeInMinutes = localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
+        const officeTimes = getOfficeTimes(settings);
+        const allowCheckOutFrom = settings.workingHours.allowCheckOutFrom;
+        let effectiveCheckOutMinutes = officeTimes.endTime;
+        if (allowCheckOutFrom && /^\d{2}:\d{2}$/.test(allowCheckOutFrom)) {
+          const [ch, cm] = allowCheckOutFrom.split(':').map(Number);
+          effectiveCheckOutMinutes = ch * 60 + cm;
+        }
+        if (currentTimeInMinutes < effectiveCheckOutMinutes) {
+          return res.status(403).json({
+            success: false,
+            errorCode: 'EARLY_CHECKOUT',
+            message: allowCheckOutFrom
+              ? `Check-out is not allowed before ${format24To12Hour(allowCheckOutFrom)}. Contact admin for early checkout permission.`
+              : `Office ends at ${format24To12Hour(settings.workingHours.officeEndTime)}. You cannot check out before office end time.`
+          });
+        }
       }
     } else {
       if (!access.canCheckIn) {

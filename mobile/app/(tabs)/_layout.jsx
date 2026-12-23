@@ -20,21 +20,24 @@ import AppLogo from '../../components/common/AppLogo';
 import EmployeeAvatar from '../../components/common/EmployeeAvatar';
 import HomeTab from '../../components/tabs/HomeTab';
 import AttendanceTab from '../../components/tabs/AttendanceTab';
+import RequestsTab from '../../components/tabs/RequestsTab';
 import ProfileTab from '../../components/tabs/ProfileTab';
 
 const TABS = [
   { key: 'index', title: 'Home', headerTitle: 'Dashboard', icon: 'home' },
   { key: 'attendance', title: 'Attendance', headerTitle: 'Attendance', icon: 'clock' },
+  { key: 'requests', title: 'Requests', headerTitle: 'Requests Hub', icon: 'file-text' },
   { key: 'profile', title: 'Profile', headerTitle: 'Profile', icon: 'user' },
 ];
 
 const ROUTE_TO_INDEX = {
   index: 0,
   attendance: 1,
-  profile: 2,
+  requests: 2,
+  profile: 3,
 };
 
-const PILL_WIDTH = 56;
+const PILL_WIDTH = 48;
 const PILL_HEIGHT = 30;
 
 export default function TabsLayout() {
@@ -379,7 +382,10 @@ export default function TabsLayout() {
           ) : null}
         </View>
         <View style={{ width: screenWidth, flex: 1 }}>
-          {mountedTabs[2] ? <ProfileTab isActive={activeTabIndex === 2} /> : null}
+          {mountedTabs[2] ? <RequestsTab isActive={activeTabIndex === 2} /> : null}
+        </View>
+        <View style={{ width: screenWidth, flex: 1 }}>
+          {mountedTabs[3] ? <ProfileTab isActive={activeTabIndex === 3} /> : null}
         </View>
       </Animated.ScrollView>
 

@@ -2371,3 +2371,29 @@ CREATE TABLE IF NOT EXISTS employee_onboarding_applications (
 );
 CREATE INDEX IF NOT EXISTS idx_emp_onboard_token ON employee_onboarding_applications(invite_token);
 CREATE INDEX IF NOT EXISTS idx_emp_onboard_status ON employee_onboarding_applications(status);
+
+-- ============================================================
+-- Employee Requests (Absent / Leave, Half-Day, Permission)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS employee_requests (
+  id SERIAL PRIMARY KEY,
+  request_number VARCHAR(40) UNIQUE NOT NULL,
+  employee_id VARCHAR(50) NOT NULL REFERENCES employees(employee_id) ON DELETE CASCADE,
+  employee_name VARCHAR(150),
+  request_type VARCHAR(30) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NOT NULL,
+  request_details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status VARCHAR(30) NOT NULL DEFAULT 'pending',
+  reviewed_by_id INTEGER,
+  reviewed_by_name VARCHAR(150),
+  reviewed_by_role VARCHAR(40),
+  review_comments TEXT,
+  reviewed_at TIMESTAMP,
+  audit_logs JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_emp_requests_emp ON employee_requests(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_emp_requests_status ON employee_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_emp_requests_type ON employee_requests(request_type);

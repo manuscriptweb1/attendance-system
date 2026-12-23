@@ -3,7 +3,8 @@ import Sidebar from '../components/Sidebar';
 import api from '../services/api';
 import {
   FiSearch, FiShare2, FiXCircle, FiClock,
-  FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText, FiEye, FiX
+  FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText, FiEye, FiX,
+  FiCheckCircle, FiCalendar
 } from 'react-icons/fi';
 
 const resolveFileUrl = (raw) => {
@@ -43,6 +44,14 @@ export default function AdminEmployeeRequests() {
   const [selectedOnboarding, setSelectedOnboarding] = useState(null);
   const [activateForm, setActivateForm] = useState({ office_email: '', monthly_salary: '', joining_date: new Date().toISOString().slice(0, 10), review_notes: '' });
 
+  // Leave / Half-Day / Permission Requests state
+  const [activeSection, setActiveSection] = useState('attendance_requests'); // 'attendance_requests' | 'profile_requests'
+  const [leaveRequests, setLeaveRequests] = useState([]);
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState('all');
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState('all');
+  const [reviewModal, setReviewModal] = useState(null); // { item, action: 'approve' | 'reject' }
+  const [reviewComments, setReviewComments] = useState('');
+
   // Inline Audit Log View state (same page with Back button)
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -56,9 +65,10 @@ export default function AdminEmployeeRequests() {
   const loadRequests = useCallback(async () => {
     try {
       setLoading(true);
-      const [reqRes, onbRes] = await Promise.all([
+      const [reqRes, onbRes, leaveRes] = await Promise.all([
         api.get('/profile-update-requests', { params: { status: statusFilter, search } }),
-        api.get('/employee-onboarding').catch(() => ({ data: { applications: [] } }))
+        api.get('/employee-onboarding').catch(() => ({ data: { applications: [] } })),
+        api.get('/requests/admin', { params: { status: leaveStatusFilter, request_type: leaveTypeFilter, search } }).catch(() => ({ data: { requests: [] } }))
       ]);
       if (reqRes.data?.success) {
         setRequests(reqRes.data.requests || []);
@@ -68,12 +78,15 @@ export default function AdminEmployeeRequests() {
         setOnboardingApps(onbRes.data.applications || []);
         if (onbRes.data.nextEmployeeId) setNextEmployeeId(onbRes.data.nextEmployeeId);
       }
+      if (leaveRes.data?.success) {
+        setLeaveRequests(leaveRes.data.requests || []);
+      }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to load employee requests.');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, search]);
+  }, [statusFilter, search, leaveStatusFilter, leaveTypeFilter]);
 
   useEffect(() => {
     loadRequests();
@@ -91,6 +104,35 @@ export default function AdminEmployeeRequests() {
       showToast('error', 'Failed to load audit log.');
     } finally {
       setLogsLoading(false);
+    }
+  };
+
+  const handleReviewLeaveRequest = async () => {
+    if (!reviewModal?.item) return;
+    const { item, action } = reviewModal;
+    if (action === 'reject' && !reviewComments.trim()) {
+      showToast('error', 'Please enter a reason for rejecting this request.');
+      return;
+    }
+    try {
+      setBusyId(item.id);
+      const res = await api.put(`/requests/${item.id}/review`, {
+        action,
+        comments: reviewComments.trim(),
+      });
+      if (res.data?.success) {
+        setReviewModal(null);
+        setReviewComments('');
+        showToast('success', res.data.message || `Request ${action}d.`);
+        loadRequests();
+        window.dispatchEvent(new Event('employee-requests-updated'));
+      } else {
+        showToast('error', res.data?.message || 'Could not update request.');
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to update request.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -486,12 +528,10 @@ export default function AdminEmployeeRequests() {
                 <div>
                   <h1 className="text-2xl font-bold flex items-center gap-2">
                     <FiShield className="text-admin-accent" />
-                    Employee Profile Requests
+                    Employee Requests
                   </h1>
                   <p className="text-sm text-admin-secondary mt-1">
-                    {hasHrAccount
-                      ? 'Primary queue routed to HR (Admin can override anytime). Click any request to view its audit log.'
-                      : 'No active HR account found — routed to Admin. Click any request to view its audit log.'}
+                    Verify and approve/reject employee Absent, Half-Day, Permission, Profile &amp; Onboarding requests.
                   </p>
                 </div>
                 <button
@@ -513,6 +553,174 @@ export default function AdminEmployeeRequests() {
                 </div>
               )}
 
+              {/* Top Section Switcher */}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setActiveSection('attendance_requests')}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition ${
+                    activeSection === 'attendance_requests'
+                      ? 'bg-admin-accent text-white border-admin-accent'
+                      : 'bg-admin-surface text-admin-secondary border-admin-border hover:text-admin-text'
+                  }`}
+                >
+                  <FiCalendar size={16} />
+                  Absent / Half-Day / Permission
+                  {leaveRequests.filter((r) => r.status === 'pending').length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white">
+                      {leaveRequests.filter((r) => r.status === 'pending').length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => setActiveSection('profile_requests')}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition ${
+                    activeSection === 'profile_requests'
+                      ? 'bg-admin-accent text-white border-admin-accent'
+                      : 'bg-admin-surface text-admin-secondary border-admin-border hover:text-admin-text'
+                  }`}
+                >
+                  <FiFileText size={16} />
+                  Profile &amp; Onboarding
+                  {requests.filter((r) => ['Pending', 'Submitted'].includes(r.status)).length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-500 text-white">
+                      {requests.filter((r) => ['Pending', 'Submitted'].includes(r.status)).length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {activeSection === 'attendance_requests' ? (
+                <>
+                  {/* Leave / Half-Day / Permission Filters */}
+                  <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-admin-surface p-4 rounded-2xl border border-admin-border">
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: 'all', label: 'All Status' },
+                        { id: 'pending', label: 'Pending' },
+                        { id: 'approved', label: 'Approved' },
+                        { id: 'rejected', label: 'Rejected' },
+                      ].map((st) => (
+                        <button
+                          key={st.id}
+                          onClick={() => setLeaveStatusFilter(st.id)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                            leaveStatusFilter === st.id
+                              ? 'bg-admin-accent text-white border-admin-accent'
+                              : 'bg-admin-bg text-admin-secondary border-admin-border hover:text-admin-text'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                      <span className="mx-1 border-l border-admin-border" />
+                      {[
+                        { id: 'all', label: 'All Types' },
+                        { id: 'leave', label: 'Absent' },
+                        { id: 'half_day', label: 'Half-Day' },
+                        { id: 'permission', label: 'Permission' },
+                      ].map((tp) => (
+                        <button
+                          key={tp.id}
+                          onClick={() => setLeaveTypeFilter(tp.id)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                            leaveTypeFilter === tp.id
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-admin-bg text-admin-secondary border-admin-border hover:text-admin-text'
+                          }`}
+                        >
+                          {tp.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative w-full md:w-72">
+                      <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" size={16} />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search ID, name, or REQ #..."
+                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Leave / Half-Day / Permission List */}
+                  {leaveRequests.length === 0 ? (
+                    <div className="bg-admin-surface border border-admin-border rounded-2xl p-10 text-center text-admin-muted">
+                      No Absent, Half-Day, or Permission requests found.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {leaveRequests.map((item) => {
+                        const det = item.request_details || {};
+                        const typeLabel = item.request_type === 'leave' ? 'Absent' : item.request_type === 'half_day' ? 'Half-Day' : 'Permission';
+                        const statusKey = String(item.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
+                        const dateRange = det.start_date && det.end_date && det.start_date !== det.end_date
+                          ? `${det.start_date} to ${det.end_date} (${det.days_count || 1} working days)`
+                          : (det.start_date || det.date || '-');
+                        const timeWindow = item.request_type === 'half_day' && det.unavailable_from_time
+                          ? `${det.unavailable_from_time} – ${det.unavailable_to_time}`
+                          : item.request_type === 'permission' && det.from_time
+                            ? `${det.from_time} – ${det.to_time} (${det.duration_minutes || Math.round((Number(det.hours_needed) || 0) * 60)} mins)`
+                            : null;
+
+                        return (
+                          <div key={item.id} className="bg-admin-surface border border-admin-border rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="space-y-1.5 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                                  {typeLabel}
+                                </span>
+                                <span className="text-xs font-mono text-admin-muted">{item.request_number}</span>
+                                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${STATUS_BADGE[statusKey] || STATUS_BADGE.Pending}`}>
+                                  {statusKey}
+                                </span>
+                              </div>
+                              <div className="text-base font-bold text-admin-text">
+                                {item.employee_name || item.employee_id} <span className="text-xs font-normal text-admin-muted">({item.employee_id}{item.department_name ? ` • ${item.department_name}` : ''})</span>
+                              </div>
+                              <div className="text-sm font-semibold text-admin-text">{item.title}</div>
+                              <div className="text-xs text-admin-secondary">{item.description}</div>
+                              <div className="flex flex-wrap gap-4 pt-1 text-xs text-admin-muted">
+                                <span><strong className="text-admin-text">Date:</strong> {dateRange}</span>
+                                {timeWindow && <span><strong className="text-admin-text">Time Window:</strong> {timeWindow}</span>}
+                                {item.reviewed_by_name && (
+                                  <span>
+                                    <strong className="text-admin-text">Reviewed by:</strong> {item.reviewed_by_name} ({String(item.reviewed_by_role || 'admin').toUpperCase()})
+                                    {item.review_comments ? ` — "${item.review_comments}"` : ''}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {item.status === 'pending' && (
+                              <div className="flex items-center gap-2 self-start lg:self-center">
+                                <button
+                                  onClick={() => { setReviewModal({ item, action: 'approve' }); setReviewComments(''); }}
+                                  disabled={busyId === item.id}
+                                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                                >
+                                  <FiCheckCircle size={14} />
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => { setReviewModal({ item, action: 'reject' }); setReviewComments(''); }}
+                                  disabled={busyId === item.id}
+                                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition"
+                                >
+                                  <FiXCircle size={14} />
+                                  Reject
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
               {/* Filters */}
               <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-admin-surface p-4 rounded-2xl border border-admin-border">
                 <div className="flex flex-wrap gap-2">
@@ -705,6 +913,8 @@ export default function AdminEmployeeRequests() {
                   </div>
                 )}
               </div>
+                </>
+              )}
             </>
           )}
         </div>
@@ -971,6 +1181,54 @@ export default function AdminEmployeeRequests() {
                 className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
               >
                 Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Approve / Reject Leave, Half-Day, Permission Modal */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold">
+              {reviewModal.action === 'approve' ? 'Approve' : 'Reject'} {reviewModal.item.request_number}
+            </h3>
+            <p className="text-xs text-admin-secondary">
+              Employee: <strong>{reviewModal.item.employee_name} ({reviewModal.item.employee_id})</strong>
+              <br />
+              {reviewModal.item.title}
+            </p>
+            <textarea
+              rows={3}
+              value={reviewComments}
+              onChange={(e) => setReviewComments(e.target.value)}
+              placeholder={
+                reviewModal.action === 'approve'
+                  ? 'Optional approval note...'
+                  : 'Enter reason for rejection (required)...'
+              }
+              className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setReviewModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === reviewModal.item.id}
+                onClick={handleReviewLeaveRequest}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-semibold ${
+                  reviewModal.action === 'approve' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                {busyId === reviewModal.item.id
+                  ? 'Processing...'
+                  : reviewModal.action === 'approve'
+                    ? 'Confirm Approve'
+                    : 'Confirm Reject'}
               </button>
             </div>
           </div>

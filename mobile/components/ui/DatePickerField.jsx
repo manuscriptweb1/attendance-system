@@ -87,7 +87,7 @@ export default function DatePickerField({
     const minY = minDate ? parseYMDParts(minDate)?.year || currentYear - 5 : 1950;
     const maxY = maxDate ? parseYMDParts(maxDate)?.year || currentYear : currentYear + 5;
     const arr = [];
-    for (let y = maxY; y >= minY; y--) {
+    for (let y = minY; y <= maxY; y++) {
       arr.push(y);
     }
     return arr;
@@ -204,12 +204,12 @@ export default function DatePickerField({
                             style={[
                               styles.ymCell,
                               {
-                                backgroundColor: active ? colors.primary : colors.cardElevated,
-                                borderColor: active ? colors.primary : colors.border,
+                                backgroundColor: active ? '#E2E8F0' : colors.cardElevated,
+                                borderColor: active ? '#94A3B8' : colors.border,
                               },
                             ]}
                           >
-                            <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : colors.textPrimary }}>
+                            <Text style={{ fontSize: 12, fontWeight: active ? '700' : '600', color: active ? '#0F172A' : colors.textPrimary }}>
                               {mName}
                             </Text>
                           </TouchableOpacity>
@@ -230,12 +230,12 @@ export default function DatePickerField({
                               style={[
                                 styles.ymCell,
                                 {
-                                  backgroundColor: active ? colors.primary : colors.cardElevated,
-                                  borderColor: active ? colors.primary : colors.border,
+                                  backgroundColor: active ? '#E2E8F0' : colors.cardElevated,
+                                  borderColor: active ? '#94A3B8' : colors.border,
                                 },
                               ]}
                             >
-                              <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : colors.textPrimary }}>
+                              <Text style={{ fontSize: 12, fontWeight: active ? '700' : '600', color: active ? '#0F172A' : colors.textPrimary }}>
                                 {yr}
                               </Text>
                             </TouchableOpacity>

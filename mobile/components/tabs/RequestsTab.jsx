@@ -850,11 +850,11 @@ export default function RequestsTab({ isActive = false }) {
                 resetForm();
                 setShowApplyModal(true);
               }}
-              style={[styles.applyBtn, { backgroundColor: colors.primaryBlue }]}
+              style={[styles.applyBtn, { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }]}
               activeOpacity={0.85}
             >
-              <Feather name="plus" size={16} color="#FFFFFF" />
-              <Text style={styles.applyBtnText}>Apply</Text>
+              <Feather name="plus" size={16} color="#0F172A" />
+              <Text style={[styles.applyBtnText, { color: '#0F172A' }]}>Apply</Text>
             </TouchableOpacity>
           </View>
         </Card>
@@ -884,12 +884,12 @@ export default function RequestsTab({ isActive = false }) {
                 style={[
                   styles.filterChip,
                   {
-                    backgroundColor: active ? colors.primaryBlue : colors.surface,
-                    borderColor: active ? colors.primaryBlue : colors.border,
+                    backgroundColor: active ? '#E2E8F0' : colors.surface,
+                    borderColor: active ? '#94A3B8' : colors.border,
                   },
                 ]}
               >
-                <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#FFFFFF' : colors.textSecondary }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#0F172A' : colors.textSecondary }}>
                   {f.label}
                 </Text>
               </TouchableOpacity>
@@ -936,8 +936,8 @@ export default function RequestsTab({ isActive = false }) {
                 <Card>
                   <View style={styles.cardTopRow}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <View style={[styles.typePill, { backgroundColor: colors.primaryBlueLight }]}>
-                        <Text style={[styles.typePillText, { color: colors.primaryBlue }]}>
+                      <View style={[styles.typePill, { backgroundColor: '#F1F5F9' }]}>
+                        <Text style={[styles.typePillText, { color: '#334155' }]}>
                           {getTypeLabel(item.request_type)}
                         </Text>
                       </View>
@@ -1005,21 +1005,21 @@ export default function RequestsTab({ isActive = false }) {
                   style={[
                     styles.typeBtn,
                     {
-                      backgroundColor: selected ? colors.primaryBlueLight : colors.background,
-                      borderColor: selected ? colors.primaryBlue : colors.border,
+                      backgroundColor: selected ? '#E2E8F0' : colors.background,
+                      borderColor: selected ? '#94A3B8' : colors.border,
                     },
                   ]}
                 >
                   <Feather
                     name={t.icon}
                     size={16}
-                    color={selected ? colors.primaryBlue : colors.textSecondary}
+                    color={selected ? '#0F172A' : colors.textSecondary}
                   />
                   <Text
                     style={{
                       fontSize: isSmallPhone ? 12 : 13,
                       fontWeight: '700',
-                      color: selected ? colors.primaryBlue : colors.text,
+                      color: selected ? '#0F172A' : colors.text,
                     }}
                   >
                     {t.label}
@@ -1050,12 +1050,12 @@ export default function RequestsTab({ isActive = false }) {
                       style={[
                         styles.segmentBtn,
                         {
-                          backgroundColor: active ? colors.primaryBlue : colors.background,
-                          borderColor: active ? colors.primaryBlue : colors.border,
+                          backgroundColor: active ? '#E2E8F0' : colors.background,
+                          borderColor: active ? '#94A3B8' : colors.border,
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#FFF' : colors.textSecondary }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#0F172A' : colors.textSecondary }}>
                         {m.label}
                       </Text>
                     </TouchableOpacity>
@@ -1087,8 +1087,8 @@ export default function RequestsTab({ isActive = false }) {
               )}
 
               {workingStats ? (
-                <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primaryBlue }}>
+                <View style={[styles.infoBanner, { backgroundColor: '#F1F5F9' }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>
                     Working Days: {workingStats.workingDays}
                     {workingStats.sundays > 0 ? ` • Sundays skipped: ${workingStats.sundays}` : ''}
                     {workingStats.hols > 0 ? ` • Holidays skipped: ${workingStats.hols}` : ''}
@@ -1117,12 +1117,12 @@ export default function RequestsTab({ isActive = false }) {
                       style={[
                         styles.purposeChip,
                         {
-                          backgroundColor: active ? colors.primaryBlueLight : colors.background,
-                          borderColor: active ? colors.primaryBlue : colors.border,
+                          backgroundColor: active ? '#E2E8F0' : colors.background,
+                          borderColor: active ? '#94A3B8' : colors.border,
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? colors.primaryBlue : colors.text }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#0F172A' : colors.text }}>
                         {p}
                       </Text>
                     </TouchableOpacity>
@@ -1159,8 +1159,8 @@ export default function RequestsTab({ isActive = false }) {
                   style={[
                     styles.segmentBtn,
                     {
-                      backgroundColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlueLight : colors.background,
-                      borderColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlue : colors.border,
+                      backgroundColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? '#E2E8F0' : colors.background,
+                      borderColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? '#94A3B8' : colors.border,
                     },
                   ]}
                 >
@@ -1177,8 +1177,8 @@ export default function RequestsTab({ isActive = false }) {
                   style={[
                     styles.segmentBtn,
                     {
-                      backgroundColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlueLight : colors.background,
-                      borderColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlue : colors.border,
+                      backgroundColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? '#E2E8F0' : colors.background,
+                      borderColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? '#94A3B8' : colors.border,
                     },
                   ]}
                 >
@@ -1249,8 +1249,8 @@ export default function RequestsTab({ isActive = false }) {
               />
               {applyErrors.permDate ? <Text style={styles.errorText}>{applyErrors.permDate}</Text> : null}
 
-              <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primaryBlue }}>
+              <View style={[styles.infoBanner, { backgroundColor: '#F1F5F9' }]}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
                   {loadingPermQuota
                     ? 'Checking remaining permission time...'
                     : `Remaining Time: ${formatPermissionDuration(remainingMins)} (of ${formatPermissionDuration(monthlyLimitMins)})`}
@@ -1343,8 +1343,8 @@ export default function RequestsTab({ isActive = false }) {
         {detailRequest ? (
           <View style={{ paddingBottom: 16 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <View style={[styles.typePill, { backgroundColor: colors.primaryBlueLight }]}>
-                <Text style={[styles.typePillText, { color: colors.primaryBlue }]}>
+              <View style={[styles.typePill, { backgroundColor: '#F1F5F9' }]}>
+                <Text style={[styles.typePillText, { color: '#334155' }]}>
                   {getTypeLabel(detailRequest.request_type)}
                 </Text>
               </View>

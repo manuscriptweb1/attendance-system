@@ -11,6 +11,11 @@ const {
   markNotificationsRead,
   getUnreadCount
 } = require('../controllers/mobileNotificationController');
+const {
+  getMyPayslip,
+  getMyPayslipDownloadToken,
+  downloadMyPayslipPdf
+} = require('../controllers/mobilePayslipController');
 
 // Mobile Dashboard
 router.get('/dashboard', verifyToken, isEmployee, getMobileDashboard);
@@ -93,5 +98,10 @@ router.delete('/notifications/remove-token', verifyToken, isEmployee, removePush
 router.get('/notifications', verifyToken, isEmployee, getMyNotifications);
 router.put('/notifications/read', verifyToken, isEmployee, markNotificationsRead);
 router.get('/notifications/unread-count', verifyToken, isEmployee, getUnreadCount);
+
+// Employee Monthly Payslip (Paid only, always with signature, concurrency-queued & cached)
+router.get('/payslip', verifyToken, isEmployee, getMyPayslip);
+router.get('/payslip/download-token', verifyToken, isEmployee, getMyPayslipDownloadToken);
+router.get('/payslip/download', downloadMyPayslipPdf);
 
 module.exports = router;

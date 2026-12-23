@@ -660,6 +660,15 @@ export const cancelRequest = (id, reason = '') =>
 export const requestCancelApproved = (id, reason) =>
   api.post(`/requests/${id}/request-cancel`, { reason });
 
+/* -------------------------------------------------------------
+   Employee Monthly Payslip API
+------------------------------------------------------------- */
+export const getMyPayslip = (month, year) =>
+  api.get('/mobile/payslip', { params: { month, year } });
+
+export const getMyPayslipDownloadToken = (month, year) =>
+  api.get('/mobile/payslip/download-token', { params: { month, year } });
+
 export const getPermissionQuota = (month, year) =>
   api.get('/requests/permission-quota', { params: { month, year } });
 

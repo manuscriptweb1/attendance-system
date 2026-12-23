@@ -42,7 +42,7 @@ import { formatDate, toYMD } from '../../utils/dateUtils';
 import { format24To12Hour, formatDecimalHoursToHrMin } from '../../utils/formatTime';
 
 export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttendanceMarked }) {
-  const { user, suppressNextBackgroundLock, syncCompanyTimezone, syncFromDashboard } = useAuth();
+  const { user, isAppUnlocked, suppressNextBackgroundLock, syncCompanyTimezone, syncFromDashboard } = useAuth();
   const { colors } = useTheme();
   const { showAlert, showConfirm } = useDialog();
   const router = useRouter();
@@ -98,6 +98,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   }, [announcements.length]);
 
   useEffect(() => {
+    if (!isAppUnlocked) return;
     let active = true;
     (async () => {
       const cached = await getCachedData(user, 'dashboard').catch(() => null);
@@ -111,7 +112,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAppUnlocked]);
 
   const loadDashboardData = async ({
     notifyRequests = false,
@@ -920,6 +921,26 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
                 View front &amp; back digital ID card
+              </Text>
+            </View>
+          </View>
+          <Feather name="chevron-right" size={16} color={colors.textSecondary} />
+        </TouchableOpacity>
+
+        {/* Full-Width Monthly Payslip Quick Access */}
+        <TouchableOpacity
+          style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'space-between' }]}
+          onPress={() => router.push('/payslip')}
+          activeOpacity={0.8}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            <View style={[styles.tileIcon, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
+              <Feather name="file-text" size={16} color="#16A34A" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Payslip</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
+                View &amp; download signed monthly payslip
               </Text>
             </View>
           </View>

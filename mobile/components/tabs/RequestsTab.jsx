@@ -137,6 +137,14 @@ function getTypeLabel(type) {
   return String(type || 'Request').replace(/_/g, ' ');
 }
 
+function getTypeBadgeStyle(type) {
+  if (type === 'leave') return { bg: '#FFF1F2', text: '#BE123C', border: '#FECDD3' };
+  if (type === 'half_day') return { bg: '#FEF3C7', text: '#B45309', border: '#FDE68A' };
+  if (type === 'permission') return { bg: '#E0F2FE', text: '#0369A1', border: '#BAE6FD' };
+  if (type === 'cancel_request') return { bg: '#F3E8FF', text: '#7E22CE', border: '#E9D5FF' };
+  return { bg: '#F1F5F9', text: '#334155', border: '#CBD5E1' };
+}
+
 function formatActorRoleLabel(role) {
   const r = String(role || '').toLowerCase().trim();
   if (r === 'hr') return 'HR';
@@ -1003,11 +1011,16 @@ export default function RequestsTab({ isActive = false }) {
                 <Card>
                   <View style={styles.cardTopRow}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <View style={[styles.typePill, { backgroundColor: '#F1F5F9' }]}>
-                        <Text style={[styles.typePillText, { color: '#334155' }]}>
-                          {getTypeLabel(item.request_type)}
-                        </Text>
-                      </View>
+                      {(() => {
+                        const badge = getTypeBadgeStyle(item.request_type);
+                        return (
+                          <View style={[styles.typePill, { backgroundColor: badge.bg, borderWidth: 1, borderColor: badge.border }]}>
+                            <Text style={[styles.typePillText, { color: badge.text }]}>
+                              {getTypeLabel(item.request_type)}
+                            </Text>
+                          </View>
+                        );
+                      })()}
                       <Text style={[styles.reqNum, { color: colors.textMuted }]}>{item.request_number}</Text>
                     </View>
                     <StatusBadge status={item.status} />
@@ -1427,11 +1440,16 @@ export default function RequestsTab({ isActive = false }) {
         {detailRequest ? (
           <View style={{ paddingBottom: 16 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <View style={[styles.typePill, { backgroundColor: '#F1F5F9' }]}>
-                <Text style={[styles.typePillText, { color: '#334155' }]}>
-                  {getTypeLabel(detailRequest.request_type)}
-                </Text>
-              </View>
+              {(() => {
+                const badge = getTypeBadgeStyle(detailRequest.request_type);
+                return (
+                  <View style={[styles.typePill, { backgroundColor: badge.bg, borderWidth: 1, borderColor: badge.border }]}>
+                    <Text style={[styles.typePillText, { color: badge.text }]}>
+                      {getTypeLabel(detailRequest.request_type)}
+                    </Text>
+                  </View>
+                );
+              })()}
               <StatusBadge status={detailRequest.status} />
             </View>
 

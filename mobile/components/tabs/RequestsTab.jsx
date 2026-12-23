@@ -291,9 +291,11 @@ export default function RequestsTab({ isActive = false }) {
   const [submitting, setSubmitting] = useState(false);
   const [applyErrors, setApplyErrors] = useState({});
 
-  // Detail & Cancel modal state
+  // Detail, Withdraw & Cancel modal state
   const [detailRequest, setDetailRequest] = useState(null);
-  const [withdrawingId, setWithdrawingId] = useState(null);
+  const [withdrawTarget, setWithdrawTarget] = useState(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
@@ -690,30 +692,30 @@ export default function RequestsTab({ isActive = false }) {
     }
   };
 
-  const handleWithdrawRequest = (reqItem) => {
-    showConfirm({
-      title: 'Withdraw Request',
-      message: `Withdraw ${reqItem.request_number}? Attendance marking will be unlocked immediately.`,
-      confirmText: 'Yes, Withdraw',
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          setWithdrawingId(reqItem.id);
-          const res = await cancelRequest(reqItem.id, 'Withdrawn by employee');
-          if (res.data?.success) {
-            setDetailRequest(null);
-            fetchAllData({ silent: true });
-            showAlert({ type: 'success', title: 'Withdrawn', message: `${reqItem.request_number} has been withdrawn.` });
-          } else {
-            showAlert({ type: 'error', title: 'Failed', message: res.data?.message || 'Could not withdraw request.' });
-          }
-        } catch (err) {
-          showAlert({ type: 'error', title: 'Error', message: err.response?.data?.message || 'Could not withdraw request.' });
-        } finally {
-          setWithdrawingId(null);
-        }
-      },
-    });
+  const handleSubmitWithdraw = async () => {
+    if (!withdrawTarget) return;
+    if (!withdrawReason.trim()) {
+      showAlert({ type: 'error', title: 'Reason Required', message: 'Please enter a reason for withdrawing this request.' });
+      return;
+    }
+    try {
+      setSubmittingWithdraw(true);
+      const res = await cancelRequest(withdrawTarget.id, withdrawReason.trim());
+      if (res.data?.success) {
+        const num = withdrawTarget.request_number;
+        setWithdrawTarget(null);
+        setWithdrawReason('');
+        setDetailRequest(null);
+        fetchAllData({ silent: true });
+        showAlert({ type: 'success', title: 'Withdrawn', message: `${num} has been withdrawn.` });
+      } else {
+        showAlert({ type: 'error', title: 'Failed', message: res.data?.message || 'Could not withdraw request.' });
+      }
+    } catch (err) {
+      showAlert({ type: 'error', title: 'Error', message: err.response?.data?.message || 'Could not withdraw request.' });
+    } finally {
+      setSubmittingWithdraw(false);
+    }
   };
 
   const handleSubmitCancelApproved = async () => {
@@ -983,6 +985,7 @@ export default function RequestsTab({ isActive = false }) {
             onPress={handleSubmit}
             loading={submitting}
             disabled={submitting}
+            style={{ backgroundColor: '#16A34A' }}
           />
         }
       >
@@ -1380,10 +1383,12 @@ export default function RequestsTab({ isActive = false }) {
             {/* Pending -> Withdraw Request */}
             {detailRequest.status === 'pending' && (
               <Button
-                title={withdrawingId === detailRequest.id ? 'Withdrawing...' : 'Withdraw Request'}
+                title="Withdraw Request"
                 variant="outline"
-                onPress={() => handleWithdrawRequest(detailRequest)}
-                disabled={withdrawingId === detailRequest.id}
+                onPress={() => {
+                  setWithdrawReason('');
+                  setWithdrawTarget(detailRequest);
+                }}
                 style={{ marginTop: 18, borderColor: '#EF4444' }}
               />
             )}
@@ -1410,6 +1415,35 @@ export default function RequestsTab({ isActive = false }) {
         ) : null}
       </KeyboardAwareModal>
 
+      {/* WITHDRAW PENDING REQUEST MODAL */}
+      <KeyboardAwareModal
+        visible={!!withdrawTarget}
+        onClose={() => !submittingWithdraw && setWithdrawTarget(null)}
+        title={`Withdraw ${withdrawTarget?.request_number || ''}`}
+        footer={
+          <Button
+            title={submittingWithdraw ? 'Withdrawing...' : 'Submit Withdraw'}
+            onPress={handleSubmitWithdraw}
+            loading={submittingWithdraw}
+            disabled={submittingWithdraw}
+            style={{ backgroundColor: '#16A34A' }}
+          />
+        }
+      >
+        <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 10 }}>
+          Withdrawing this pending request will immediately unlock your attendance for the applied date/time.
+        </Text>
+        <Input
+          label="Withdrawal Reason"
+          placeholder="Explain why you want to withdraw..."
+          value={withdrawReason}
+          onChangeText={setWithdrawReason}
+          multiline
+          numberOfLines={3}
+          style={{ minHeight: 80, textAlignVertical: 'top' }}
+        />
+      </KeyboardAwareModal>
+
       {/* CANCEL APPROVED REQUEST MODAL */}
       <KeyboardAwareModal
         visible={!!cancelTarget}
@@ -1421,6 +1455,7 @@ export default function RequestsTab({ isActive = false }) {
             onPress={handleSubmitCancelApproved}
             loading={submittingCancel}
             disabled={submittingCancel}
+            style={{ backgroundColor: '#16A34A' }}
           />
         }
       >

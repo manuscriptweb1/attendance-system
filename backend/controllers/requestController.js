@@ -400,7 +400,12 @@ const cancelMyRequest = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Request not found.' });
     }
     if (existing.status !== 'pending') {
-      return res.status(400).json({ success: false, message: 'Only pending requests can be cancelled.' });
+      return res.status(400).json({ success: false, message: 'Only pending requests can be withdrawn.' });
+    }
+
+    const reason = String(req.body?.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ success: false, message: 'Please provide a reason for withdrawing this request.' });
     }
 
     const logs = Array.isArray(existing.audit_logs) ? [...existing.audit_logs] : [];
@@ -409,7 +414,7 @@ const cancelMyRequest = async (req, res) => {
       actor_name: existing.employee_name || employeeCode,
       actor_role: 'employee',
       timestamp: new Date().toISOString(),
-      comments: String(req.body?.reason || '').trim(),
+      comments: reason,
     });
 
     const updated = await pool.query(

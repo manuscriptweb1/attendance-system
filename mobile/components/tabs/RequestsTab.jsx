@@ -95,6 +95,26 @@ function calculateWorkingDays(sDate, eDate, holidaysList = []) {
   return { workingDays, sundays, hols, totalDays: workingDays + sundays + hols };
 }
 
+function getNonWorkingDayReason(ymd, holidaysList = []) {
+  if (!ymd) return null;
+  const d = new Date(`${ymd}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  if (d.getDay() === 0) {
+    return `${formatDate(ymd)} is a Sunday. Requests cannot be applied on Sundays.`;
+  }
+  const hol = (holidaysList || []).find((h) => {
+    if (h.is_enabled === false) return false;
+    const hDate = String(h.holiday_date || h.date || '').split('T')[0];
+    return hDate === ymd;
+  });
+  if (hol) {
+    const hType = hol.holiday_type || 'Holiday';
+    const hTitle = hol.holiday_title ? ` (${String(hol.holiday_title).trim()})` : '';
+    return `${formatDate(ymd)} is an ${hType}${hTitle}. Requests cannot be applied on holidays.`;
+  }
+  return null;
+}
+
 function formatStepDateTime(ts) {
   if (!ts) return 'Pending';
   const d = new Date(ts);
@@ -539,8 +559,8 @@ export default function RequestsTab({ isActive = false }) {
         if (stats && stats.workingDays === 0) {
           nextErrors.dates =
             durationMode === 'single'
-              ? `${formatDate(sDate)} is a Sunday or company holiday. Absent request cannot be applied.`
-              : `Selected range contains only Sundays or company holidays.`;
+              ? getNonWorkingDayReason(sDate, holidays) || `${formatDate(sDate)} is a Sunday or holiday. Request cannot be applied.`
+              : `Selected range contains only Sundays, office holidays, or government holidays.`;
           firstScrollKey = firstScrollKey || 'dates';
         }
       }
@@ -573,7 +593,10 @@ export default function RequestsTab({ isActive = false }) {
       } else {
         const stats = calculateWorkingDays(sDate, eDate, holidays);
         if (stats && stats.workingDays === 0) {
-          nextErrors.dates = 'Selected date(s) contain only Sundays or company holidays.';
+          nextErrors.dates =
+            durationMode === 'single'
+              ? getNonWorkingDayReason(sDate, holidays) || `${formatDate(sDate)} is a Sunday or holiday.`
+              : 'Selected date(s) contain only Sundays, office holidays, or government holidays.';
           firstScrollKey = firstScrollKey || 'dates';
         }
       }
@@ -609,7 +632,7 @@ export default function RequestsTab({ isActive = false }) {
       } else {
         const stats = calculateWorkingDays(pDate, pDate, holidays);
         if (stats && stats.workingDays === 0) {
-          nextErrors.permDate = `${formatDate(pDate)} is a Sunday or company holiday. Permission is not required.`;
+          nextErrors.permDate = getNonWorkingDayReason(pDate, holidays) || `${formatDate(pDate)} is a Sunday or holiday. Permission cannot be applied.`;
           firstScrollKey = firstScrollKey || 'permDate';
         }
       }
@@ -1087,13 +1110,23 @@ export default function RequestsTab({ isActive = false }) {
               )}
 
               {workingStats ? (
-                <View style={[styles.infoBanner, { backgroundColor: '#F1F5F9' }]}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>
-                    Working Days: {workingStats.workingDays}
-                    {workingStats.sundays > 0 ? ` • Sundays skipped: ${workingStats.sundays}` : ''}
-                    {workingStats.hols > 0 ? ` • Holidays skipped: ${workingStats.hols}` : ''}
-                  </Text>
-                </View>
+                workingStats.workingDays === 0 ? (
+                  <View style={[styles.infoBanner, { backgroundColor: '#FEF2F2' }]}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#DC2626' }}>
+                      {durationMode === 'single'
+                        ? getNonWorkingDayReason(startDate, holidays) || 'Selected date is a Sunday or holiday.'
+                        : 'Selected range contains only Sundays, office holidays, or government holidays.'}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={[styles.infoBanner, { backgroundColor: '#F1F5F9' }]}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>
+                      Working Days: {workingStats.workingDays}
+                      {workingStats.sundays > 0 ? ` • Sundays skipped: ${workingStats.sundays}` : ''}
+                      {workingStats.hols > 0 ? ` • Holidays skipped: ${workingStats.hols}` : ''}
+                    </Text>
+                  </View>
+                )
               ) : null}
 
               {applyErrors.dates ? <Text style={styles.errorText}>{applyErrors.dates}</Text> : null}
@@ -1247,6 +1280,13 @@ export default function RequestsTab({ isActive = false }) {
                   setApplyErrors((p) => ({ ...p, permDate: undefined }));
                 }}
               />
+              {getNonWorkingDayReason(permDate, holidays) ? (
+                <View style={[styles.infoBanner, { backgroundColor: '#FEF2F2' }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#DC2626' }}>
+                    {getNonWorkingDayReason(permDate, holidays)}
+                  </Text>
+                </View>
+              ) : null}
               {applyErrors.permDate ? <Text style={styles.errorText}>{applyErrors.permDate}</Text> : null}
 
               <View style={[styles.infoBanner, { backgroundColor: '#F1F5F9' }]}>

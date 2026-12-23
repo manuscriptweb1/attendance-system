@@ -215,9 +215,29 @@ const submitRequest = async (req, res) => {
 
     const workingDates = await getWorkingDates(startDate, endDate);
     if (workingDates.length === 0) {
+      if (startDate === endDate) {
+        const dObj = new Date(`${startDate}T00:00:00`);
+        if (dObj.getDay() === 0) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected date (${startDate}) is a Sunday. Requests cannot be applied on Sundays.`,
+          });
+        }
+        const holInfo = await pool.query(
+          `SELECT holiday_title, holiday_type FROM holidays WHERE is_enabled = true AND holiday_date = $1 LIMIT 1`,
+          [startDate]
+        );
+        if (holInfo.rows[0]) {
+          const h = holInfo.rows[0];
+          return res.status(400).json({
+            success: false,
+            message: `Selected date (${startDate}) is a ${h.holiday_type || 'Holiday'}${h.holiday_title ? ` (${h.holiday_title.trim()})` : ''}. Requests cannot be applied on holidays.`,
+          });
+        }
+      }
       return res.status(400).json({
         success: false,
-        message: 'Selected date(s) fall only on Sundays or company holidays.',
+        message: 'Selected date(s) fall only on Sundays, office holidays, or government holidays.',
       });
     }
 

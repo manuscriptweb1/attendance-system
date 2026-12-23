@@ -1359,13 +1359,13 @@ export default function AdminEmployeeRequests() {
                   <>
                     <button
                       onClick={() => { const it = viewLeaveRequest; setViewLeaveRequest(null); setReviewModal({ item: it, action: 'approve' }); setReviewComments(''); }}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/25 text-xs font-semibold transition"
                     >
                       <FiCheckCircle size={14} /> Approve
                     </button>
                     <button
                       onClick={() => { const it = viewLeaveRequest; setViewLeaveRequest(null); setReviewModal({ item: it, action: 'reject' }); setReviewComments(''); }}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 hover:bg-rose-500/25 text-xs font-semibold transition"
                     >
                       <FiXCircle size={14} /> Reject
                     </button>
@@ -1416,8 +1416,10 @@ export default function AdminEmployeeRequests() {
               <button
                 disabled={busyId === reviewModal.item.id}
                 onClick={handleReviewLeaveRequest}
-                className={`px-4 py-2 rounded-xl text-white text-xs font-semibold ${
-                  reviewModal.action === 'approve' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'
+                className={`px-4 py-2 rounded-xl border text-xs font-semibold transition ${
+                  reviewModal.action === 'approve'
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/25'
+                    : 'bg-rose-500/15 border-rose-500/30 text-rose-600 hover:bg-rose-500/25'
                 }`}
               >
                 {busyId === reviewModal.item.id

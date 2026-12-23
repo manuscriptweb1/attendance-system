@@ -95,7 +95,19 @@ export default function KeyboardAwareModal({
                   header
                 ) : (
                   <View style={styles.headerRow}>
-                    <View style={{ flex: 1, paddingRight: fullScreen ? 10 : 0 }}>
+                    {typeof onClose === 'function' && (
+                      <TouchableOpacity
+                        onPress={onClose}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        style={[
+                          styles.closeIconBtn,
+                          { backgroundColor: colors.cardElevated, borderColor: colors.border, marginRight: 10 },
+                        ]}
+                      >
+                        <Feather name="arrow-left" size={18} color={colors.textPrimary} />
+                      </TouchableOpacity>
+                    )}
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.pinnedTitle, { color: colors.textPrimary }]}>
                         {title}
                       </Text>
@@ -105,18 +117,6 @@ export default function KeyboardAwareModal({
                         </Text>
                       )}
                     </View>
-                    {fullScreen && typeof onClose === 'function' && (
-                      <TouchableOpacity
-                        onPress={onClose}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        style={[
-                          styles.closeIconBtn,
-                          { backgroundColor: colors.cardElevated, borderColor: colors.border },
-                        ]}
-                      >
-                        <Feather name="x" size={18} color={colors.textPrimary} />
-                      </TouchableOpacity>
-                    )}
                   </View>
                 )}
               </View>

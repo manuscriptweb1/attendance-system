@@ -145,7 +145,7 @@ function formatActorRoleLabel(role) {
   return r ? r.toUpperCase() : 'Reviewer';
 }
 
-function WorkflowStepper({ request, colors }) {
+function WorkflowStepper({ request, linkedCancel, colors }) {
   const rawStatus = String(request?.status || 'pending').toLowerCase();
   const isRejected = rawStatus === 'rejected';
   const isCancelled = rawStatus === 'cancelled';
@@ -156,7 +156,7 @@ function WorkflowStepper({ request, colors }) {
   const reviewLog = logs
     .slice()
     .reverse()
-    .find((l) => !['submitted', 'cancel_requested'].includes(l.action));
+    .find((l) => !['submitted', 'cancel_requested', 'cancelled_by_admin'].includes(l.action));
 
   const steps = [
     {
@@ -170,7 +170,7 @@ function WorkflowStepper({ request, colors }) {
     },
   ];
 
-  if (isApproved) {
+  if (isApproved || (isCancelled && reviewLog)) {
     steps.push({
       id: 'review',
       label: 'Admin / HR Approved',
@@ -190,17 +190,18 @@ function WorkflowStepper({ request, colors }) {
       timestamp: reviewLog?.timestamp || request?.reviewed_at,
       comments: reviewLog?.comments || request?.review_comments || '',
     });
-  } else if (isCancelled) {
+  } else if (isCancelled && !linkedCancel) {
+    const cancelLog = logs.slice().reverse().find((l) => l.action === 'withdrawn_by_employee' || l.action === 'cancelled_by_admin');
     steps.push({
       id: 'cancelled',
-      label: reviewLog?.action === 'cancelled_by_admin' ? 'Cancelled (Approved)' : 'Withdrawn',
+      label: cancelLog?.action === 'cancelled_by_admin' ? 'Cancelled (Approved)' : 'Withdrawn',
       state: 'cancelled',
-      actorName: reviewLog?.actor_name || request?.employee_name || 'Employee',
-      actorRole: formatActorRoleLabel(reviewLog?.actor_role || 'employee'),
-      timestamp: reviewLog?.timestamp || request?.updated_at,
-      comments: reviewLog?.comments || '',
+      actorName: cancelLog?.actor_name || request?.employee_name || 'Employee',
+      actorRole: formatActorRoleLabel(cancelLog?.actor_role || 'employee'),
+      timestamp: cancelLog?.timestamp || request?.updated_at,
+      comments: cancelLog?.comments || '',
     });
-  } else {
+  } else if (!isCancelled) {
     steps.push({
       id: 'review',
       label: 'Admin / HR Verification',
@@ -210,6 +211,42 @@ function WorkflowStepper({ request, colors }) {
       timestamp: null,
       comments: '',
     });
+  }
+
+  // Join linked Cancel Request (pending / approved / rejected) directly to the last dot and line
+  if (linkedCancel) {
+    const cStatus = String(linkedCancel.status || 'pending').toLowerCase();
+    if (cStatus === 'pending') {
+      steps.push({
+        id: 'cancel_pending',
+        label: `Cancel Request Pending (${linkedCancel.request_number})`,
+        state: 'current',
+        actorName: 'Waiting for Admin / HR verification',
+        actorRole: 'Pending',
+        timestamp: linkedCancel.created_at,
+        comments: linkedCancel.description || '',
+      });
+    } else if (cStatus === 'approved') {
+      steps.push({
+        id: 'cancel_approved',
+        label: `Cancelled (${linkedCancel.request_number})`,
+        state: 'cancelled',
+        actorName: linkedCancel.reviewed_by_name || 'Admin / HR',
+        actorRole: formatActorRoleLabel(linkedCancel.reviewed_by_role || 'admin'),
+        timestamp: linkedCancel.reviewed_at || linkedCancel.updated_at,
+        comments: linkedCancel.review_comments || linkedCancel.description || '',
+      });
+    } else if (cStatus === 'rejected') {
+      steps.push({
+        id: 'cancel_rejected',
+        label: `Cancel Rejected (${linkedCancel.request_number})`,
+        state: 'rejected',
+        actorName: linkedCancel.reviewed_by_name || 'Admin / HR',
+        actorRole: formatActorRoleLabel(linkedCancel.reviewed_by_role || 'admin'),
+        timestamp: linkedCancel.reviewed_at || linkedCancel.updated_at,
+        comments: linkedCancel.review_comments || '',
+      });
+    }
   }
 
   return (
@@ -833,6 +870,13 @@ export default function RequestsTab({ isActive = false }) {
   const hdVal = requestType === 'half_day' ? getHalfDayValidation() : null;
   const pVal = requestType === 'permission' ? getPermissionValidation() : null;
   const detailCancelInfo = detailRequest ? canCancelApprovedRequest(detailRequest) : { allowed: false, reason: '' };
+  const detailLinkedCancel = detailRequest
+    ? (requests || []).find(
+        (r) =>
+          r.request_type === 'cancel_request' &&
+          Number(r.request_details?.parent_request_id) === Number(detailRequest.id)
+      ) || null
+    : null;
 
   const monthlyLimitMins =
     permQuota?.limitMinutes ??
@@ -1418,7 +1462,7 @@ export default function RequestsTab({ isActive = false }) {
 
             {/* Tracking Dot Lines */}
             <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 16 }]}>Tracking Status</Text>
-            <WorkflowStepper request={detailRequest} colors={colors} />
+            <WorkflowStepper request={detailRequest} linkedCancel={detailLinkedCancel} colors={colors} />
 
             {/* Pending -> Withdraw Request */}
             {detailRequest.status === 'pending' && (

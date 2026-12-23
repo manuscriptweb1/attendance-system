@@ -313,24 +313,25 @@ const submitRequest = async (req, res) => {
     );
 
     const typeDisplay = (rt) =>
-      rt === 'leave' ? 'Absent/Leave' : rt === 'half_day' ? 'Half-Day' : 'Permission';
+      rt === 'leave' ? 'Absent' : rt === 'half_day' ? 'Half-Day' : 'Permission';
 
     for (const existing of overlapRes.rows) {
       const st = String(existing.status || 'pending').toLowerCase();
       const article = st === 'approved' ? 'an approved' : `a ${st}`;
       const existingLabel = typeDisplay(existing.request_type);
+      const existingDateStr = existing.request_details?.start_date || existing.request_details?.date || startDate;
 
       if (existing.request_type === 'leave' || type === 'leave') {
         return res.status(409).json({
           success: false,
-          message: `You already have ${article} ${existingLabel} request (${existing.request_number}) on this date.`,
+          message: `You already have ${article} ${existingLabel} request (${existing.request_number}) for ${existingDateStr}, so you can't submit another request for that day.`,
         });
       }
 
       if (existing.request_type === 'half_day' && type === 'half_day') {
         return res.status(409).json({
           success: false,
-          message: `You already have ${article} Half-Day request (${existing.request_number}) on this date.`,
+          message: `You already have ${article} Half-Day request (${existing.request_number}) for ${existingDateStr}, so another Half-Day can't be applied.`,
         });
       }
 
@@ -347,7 +348,7 @@ const submitRequest = async (req, res) => {
         if (hdFrom !== null && hdTo !== null && pFrom !== null && pTo !== null && pFrom < hdTo && pTo > hdFrom) {
           return res.status(409).json({
             success: false,
-            message: `You already have ${article} ${existingLabel} request (${existing.request_number}) overlapping this time window.`,
+            message: `Your selected time conflicts with ${article} ${existingLabel} request (${existing.request_number}) on ${existingDateStr}. Please choose a different time.`,
           });
         }
       }
@@ -360,7 +361,7 @@ const submitRequest = async (req, res) => {
         if (eFrom !== null && eTo !== null && nFrom !== null && nTo !== null && nFrom < eTo && nTo > eFrom) {
           return res.status(409).json({
             success: false,
-            message: `You already have ${article} Permission request (${existing.request_number}) from ${format24To12Hour(existing.request_details?.from_time)} to ${format24To12Hour(existing.request_details?.to_time)} on this date.`,
+            message: `You already have ${article} Permission request (${existing.request_number}) from ${format24To12Hour(existing.request_details?.from_time)} to ${format24To12Hour(existing.request_details?.to_time)} on ${existingDateStr}. Please choose a different time.`,
           });
         }
       }
@@ -856,7 +857,7 @@ const reviewRequest = async (req, res) => {
         : `Your ${typeText} request (${targetReq.request_number}) has been approved by ${reviewerName}.`
       : `Your ${typeText} request (${targetReq.request_number}) was rejected by ${reviewerName}. Reason: ${reviewNote}`;
 
-    void createMobileNotification({
+    await createMobileNotification({
       employeeId: targetReq.employee_id,
       title: notifTitle,
       body: notifBody,

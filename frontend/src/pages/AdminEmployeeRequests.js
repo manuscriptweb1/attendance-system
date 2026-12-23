@@ -38,6 +38,14 @@ const STATUS_BADGE = {
   Submitted: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
   Approved: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   Rejected: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+  Cancelled: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+};
+
+const REQUEST_TYPE_BADGE = {
+  leave: 'bg-rose-500/15 text-rose-500 border-rose-500/30',
+  half_day: 'bg-amber-500/15 text-amber-500 border-amber-500/30',
+  permission: 'bg-sky-500/15 text-sky-500 border-sky-500/30',
+  cancel_request: 'bg-purple-500/15 text-purple-500 border-purple-500/30',
 };
 
 export default function AdminEmployeeRequests() {
@@ -69,6 +77,7 @@ export default function AdminEmployeeRequests() {
   const [leaveStatusFilter, setLeaveStatusFilter] = useState('all');
   const [reviewModal, setReviewModal] = useState(null); // { item, action: 'approve' | 'reject' }
   const [reviewComments, setReviewComments] = useState('');
+  const [viewLeaveRequest, setViewLeaveRequest] = useState(null);
 
   // Inline Audit Log View state (same page with Back button)
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -656,85 +665,122 @@ export default function AdminEmployeeRequests() {
                     </div>
                   </div>
 
-                  {/* Leave / Half-Day / Permission List */}
+                  {/* Leave / Half-Day / Permission Table */}
                   {leaveRequests.length === 0 ? (
                     <div className="bg-admin-surface border border-admin-border rounded-2xl p-10 text-center text-admin-muted">
                       No Absent, Half-Day, or Permission requests found.
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      {leaveRequests.map((item) => {
-                        const det = item.request_details || {};
-                        const typeLabel =
-                          item.request_type === 'leave'
-                            ? 'Absent'
-                            : item.request_type === 'half_day'
-                              ? 'Half-Day'
-                              : item.request_type === 'cancel_request'
-                                ? 'Cancel Request'
-                                : 'Permission';
-                        const statusKey = String(item.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
-                        const dateRange = det.start_date && det.end_date && det.start_date !== det.end_date
-                          ? `${formatDatePretty(det.start_date)} to ${formatDatePretty(det.end_date)} (${det.days_count || 1} working days)`
-                          : formatDatePretty(det.start_date || det.date);
-                        const timeWindow = item.request_type === 'half_day' && det.unavailable_from_time
-                          ? `${format24To12Hour(det.unavailable_from_time)} – ${format24To12Hour(det.unavailable_to_time)}`
-                          : item.request_type === 'permission' && det.from_time
-                            ? `${format24To12Hour(det.from_time)} – ${format24To12Hour(det.to_time)} (${det.duration_minutes || Math.round((Number(det.hours_needed) || 0) * 60)} mins)`
-                            : null;
+                    <div className="bg-admin-surface border border-admin-border rounded-2xl overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-admin-bg text-admin-muted text-xs uppercase border-b border-admin-border">
+                            <tr>
+                              <th className="text-left px-4 py-3 font-semibold">Request #</th>
+                              <th className="text-left px-4 py-3 font-semibold">Employee</th>
+                              <th className="text-left px-4 py-3 font-semibold">Type</th>
+                              <th className="text-left px-4 py-3 font-semibold">Date &amp; Time</th>
+                              <th className="text-left px-4 py-3 font-semibold">Reason</th>
+                              <th className="text-left px-4 py-3 font-semibold">Status</th>
+                              <th className="text-right px-4 py-3 font-semibold">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-admin-border">
+                            {leaveRequests.map((item) => {
+                              const det = item.request_details || {};
+                              const typeLabel =
+                                item.request_type === 'leave'
+                                  ? 'Absent'
+                                  : item.request_type === 'half_day'
+                                    ? 'Half-Day'
+                                    : item.request_type === 'cancel_request'
+                                      ? 'Cancel Request'
+                                      : 'Permission';
+                              const typeBadgeClass =
+                                REQUEST_TYPE_BADGE[item.request_type] ||
+                                'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+                              const statusKey = String(item.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
+                              const dateRange =
+                                det.start_date && det.end_date && det.start_date !== det.end_date
+                                  ? `${formatDatePretty(det.start_date)} – ${formatDatePretty(det.end_date)}`
+                                  : formatDatePretty(det.start_date || det.date);
+                              const timeWindow =
+                                item.request_type === 'half_day' && det.unavailable_from_time
+                                  ? `${format24To12Hour(det.unavailable_from_time)} – ${format24To12Hour(det.unavailable_to_time)}`
+                                  : item.request_type === 'permission' && det.from_time
+                                    ? `${format24To12Hour(det.from_time)} – ${format24To12Hour(det.to_time)}`
+                                    : null;
 
-                        return (
-                          <div key={item.id} className="bg-admin-surface border border-admin-border rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                            <div className="space-y-1.5 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
-                                  {typeLabel}
-                                </span>
-                                <span className="text-xs font-mono text-admin-muted">{item.request_number}</span>
-                                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${STATUS_BADGE[statusKey] || STATUS_BADGE.Pending}`}>
-                                  {statusKey}
-                                </span>
-                              </div>
-                              <div className="text-base font-bold text-admin-text">
-                                {item.employee_name || item.employee_id} <span className="text-xs font-normal text-admin-muted">({item.employee_id}{item.department_name ? ` • ${item.department_name}` : ''})</span>
-                              </div>
-                              <div className="text-sm font-semibold text-admin-text">{item.title}</div>
-                              <div className="text-xs text-admin-secondary">{item.description}</div>
-                              <div className="flex flex-wrap gap-4 pt-1 text-xs text-admin-muted">
-                                <span><strong className="text-admin-text">Date:</strong> {dateRange}</span>
-                                {timeWindow && <span><strong className="text-admin-text">Time Window:</strong> {timeWindow}</span>}
-                                {item.reviewed_by_name && (
-                                  <span>
-                                    <strong className="text-admin-text">Reviewed by:</strong> {item.reviewed_by_name} ({String(item.reviewed_by_role || 'admin').toUpperCase()})
-                                    {item.review_comments ? ` — "${item.review_comments}"` : ''}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {item.status === 'pending' && (
-                              <div className="flex items-center gap-2 self-start lg:self-center">
-                                <button
-                                  onClick={() => { setReviewModal({ item, action: 'approve' }); setReviewComments(''); }}
-                                  disabled={busyId === item.id}
-                                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
-                                >
-                                  <FiCheckCircle size={14} />
-                                  Approve
-                                </button>
-                                <button
-                                  onClick={() => { setReviewModal({ item, action: 'reject' }); setReviewComments(''); }}
-                                  disabled={busyId === item.id}
-                                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition"
-                                >
-                                  <FiXCircle size={14} />
-                                  Reject
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                              return (
+                                <tr key={item.id} className="hover:bg-admin-elevated/40 transition">
+                                  <td className="px-4 py-3 font-mono text-xs text-admin-muted whitespace-nowrap">
+                                    {item.request_number}
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <div className="font-semibold text-admin-text">
+                                      {item.employee_name || item.employee_id}
+                                    </div>
+                                    <div className="text-xs text-admin-muted">
+                                      {item.employee_id}{item.department_name ? ` • ${item.department_name}` : ''}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${typeBadgeClass}`}>
+                                      {typeLabel}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <div className="text-xs font-semibold text-admin-text">{dateRange}</div>
+                                    {timeWindow && (
+                                      <div className="text-xs text-admin-muted mt-0.5">{timeWindow}</div>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3 max-w-xs">
+                                    <div className="text-xs font-semibold text-admin-text truncate">{item.title}</div>
+                                    <div className="text-xs text-admin-secondary truncate">{item.description}</div>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[statusKey] || STATUS_BADGE.Pending}`}>
+                                      {statusKey}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap text-right">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      <button
+                                        onClick={() => setViewLeaveRequest(item)}
+                                        title="View Full Request"
+                                        className="p-2 rounded-lg bg-admin-bg border border-admin-border text-admin-secondary hover:text-admin-accent hover:border-admin-accent transition"
+                                      >
+                                        <FiEye size={15} />
+                                      </button>
+                                      {item.status === 'pending' && (
+                                        <>
+                                          <button
+                                            onClick={() => { setReviewModal({ item, action: 'approve' }); setReviewComments(''); }}
+                                            disabled={busyId === item.id}
+                                            title="Approve Request"
+                                            className="p-2 rounded-lg bg-emerald-600/15 border border-emerald-500/30 text-emerald-500 hover:bg-emerald-600 hover:text-white transition disabled:opacity-50"
+                                          >
+                                            <FiCheckCircle size={15} />
+                                          </button>
+                                          <button
+                                            onClick={() => { setReviewModal({ item, action: 'reject' }); setReviewComments(''); }}
+                                            disabled={busyId === item.id}
+                                            title="Reject Request"
+                                            className="p-2 rounded-lg bg-rose-600/15 border border-rose-500/30 text-rose-500 hover:bg-rose-600 hover:text-white transition disabled:opacity-50"
+                                          >
+                                            <FiXCircle size={15} />
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   )}
                 </>
@@ -1205,6 +1251,137 @@ export default function AdminEmployeeRequests() {
           </div>
         </div>
       )}
+
+      {/* View Full Leave / Half-Day / Permission Request Modal */}
+      {viewLeaveRequest && (() => {
+        const det = viewLeaveRequest.request_details || {};
+        const typeLabel =
+          viewLeaveRequest.request_type === 'leave'
+            ? 'Absent'
+            : viewLeaveRequest.request_type === 'half_day'
+              ? 'Half-Day'
+              : viewLeaveRequest.request_type === 'cancel_request'
+                ? 'Cancel Request'
+                : 'Permission';
+        const typeBadgeClass =
+          REQUEST_TYPE_BADGE[viewLeaveRequest.request_type] ||
+          'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+        const statusKey = String(viewLeaveRequest.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
+        const dateRange =
+          det.start_date && det.end_date && det.start_date !== det.end_date
+            ? `${formatDatePretty(det.start_date)} to ${formatDatePretty(det.end_date)} (${det.days_count || 1} working days)`
+            : formatDatePretty(det.start_date || det.date);
+        const timeWindow =
+          viewLeaveRequest.request_type === 'half_day' && det.unavailable_from_time
+            ? `${format24To12Hour(det.unavailable_from_time)} – ${format24To12Hour(det.unavailable_to_time)}`
+            : viewLeaveRequest.request_type === 'permission' && det.from_time
+              ? `${format24To12Hour(det.from_time)} – ${format24To12Hour(det.to_time)} (${det.duration_minutes || Math.round((Number(det.hours_needed) || 0) * 60)} mins)`
+              : null;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+            <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-lg w-full max-h-[88vh] overflow-y-auto p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3 border-b border-admin-border pb-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-sm font-bold text-admin-text">{viewLeaveRequest.request_number}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${typeBadgeClass}`}>
+                    {typeLabel}
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[statusKey] || STATUS_BADGE.Pending}`}>
+                    {statusKey}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setViewLeaveRequest(null)}
+                  className="p-1.5 rounded-lg bg-admin-bg border border-admin-border text-admin-muted hover:text-admin-text"
+                >
+                  <FiX size={16} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-admin-bg border border-admin-border">
+                  <div className="text-admin-muted uppercase font-semibold mb-1">Employee</div>
+                  <div className="font-bold text-sm text-admin-text">{viewLeaveRequest.employee_name || viewLeaveRequest.employee_id}</div>
+                  <div className="text-admin-secondary mt-0.5">
+                    {viewLeaveRequest.employee_id}
+                    {viewLeaveRequest.department_name ? ` • ${viewLeaveRequest.department_name}` : ''}
+                    {viewLeaveRequest.job_role ? ` • ${viewLeaveRequest.job_role}` : ''}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-admin-bg border border-admin-border">
+                  <div className="text-admin-muted uppercase font-semibold mb-1">Schedule</div>
+                  <div className="font-bold text-sm text-admin-text">{dateRange}</div>
+                  {timeWindow && <div className="text-admin-secondary mt-0.5">{timeWindow}</div>}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border space-y-1.5">
+                <div className="text-xs text-admin-muted uppercase font-semibold">Subject &amp; Description</div>
+                <div className="text-sm font-bold text-admin-text">{viewLeaveRequest.title}</div>
+                <div className="text-xs text-admin-secondary whitespace-pre-wrap leading-relaxed">{viewLeaveRequest.description}</div>
+              </div>
+
+              {viewLeaveRequest.reviewed_by_name && (
+                <div className="p-3.5 rounded-xl bg-admin-bg border border-admin-border text-xs space-y-1">
+                  <div className="text-admin-muted uppercase font-semibold">Verification Details</div>
+                  <div className="text-admin-text font-semibold">
+                    {viewLeaveRequest.reviewed_by_name} ({String(viewLeaveRequest.reviewed_by_role || 'admin').toUpperCase()})
+                  </div>
+                  {viewLeaveRequest.review_comments && (
+                    <div className="text-admin-secondary">Note: {viewLeaveRequest.review_comments}</div>
+                  )}
+                </div>
+              )}
+
+              {Array.isArray(viewLeaveRequest.audit_logs) && viewLeaveRequest.audit_logs.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs text-admin-muted uppercase font-semibold">Activity Timeline</div>
+                  <div className="space-y-2">
+                    {viewLeaveRequest.audit_logs.map((log, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-admin-bg border border-admin-border text-xs flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-admin-text capitalize">{String(log.action || '').replace(/_/g, ' ')}</div>
+                          <div className="text-admin-secondary">{log.actor_name} ({String(log.actor_role || '').toUpperCase()})</div>
+                          {log.comments && <div className="text-admin-muted mt-0.5">"{log.comments}"</div>}
+                        </div>
+                        <div className="text-[11px] text-admin-muted whitespace-nowrap">
+                          {log.timestamp ? new Date(log.timestamp).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-admin-border">
+                {viewLeaveRequest.status === 'pending' && (
+                  <>
+                    <button
+                      onClick={() => { const it = viewLeaveRequest; setViewLeaveRequest(null); setReviewModal({ item: it, action: 'approve' }); setReviewComments(''); }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                    >
+                      <FiCheckCircle size={14} /> Approve
+                    </button>
+                    <button
+                      onClick={() => { const it = viewLeaveRequest; setViewLeaveRequest(null); setReviewModal({ item: it, action: 'reject' }); setReviewComments(''); }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                    >
+                      <FiXCircle size={14} /> Reject
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => setViewLeaveRequest(null)}
+                  className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Approve / Reject Leave, Half-Day, Permission Modal */}
       {reviewModal && (

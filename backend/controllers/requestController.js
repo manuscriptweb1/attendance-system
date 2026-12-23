@@ -286,24 +286,52 @@ const submitRequest = async (req, res) => {
        FROM employee_requests
        WHERE UPPER(employee_id) = UPPER($1)
          AND status IN ('pending', 'approved')
+         AND request_type IN ('leave', 'half_day', 'permission')
          AND COALESCE(request_details->>'start_date', request_details->>'date') <= $3
          AND COALESCE(request_details->>'end_date', request_details->>'start_date', request_details->>'date') >= $2`,
       [emp.employee_id, startDate, endDate]
     );
 
+    const typeDisplay = (rt) =>
+      rt === 'leave' ? 'Absent/Leave' : rt === 'half_day' ? 'Half-Day' : 'Permission';
+
     for (const existing of overlapRes.rows) {
+      const st = String(existing.status || 'pending').toLowerCase();
+      const article = st === 'approved' ? 'an approved' : `a ${st}`;
+      const existingLabel = typeDisplay(existing.request_type);
+
       if (existing.request_type === 'leave' || type === 'leave') {
         return res.status(409).json({
           success: false,
-          message: `You already have a ${existing.status} request (${existing.request_number}) overlapping these date(s).`,
+          message: `You already have ${article} ${existingLabel} request (${existing.request_number}) on this date.`,
         });
       }
+
       if (existing.request_type === 'half_day' && type === 'half_day') {
         return res.status(409).json({
           success: false,
-          message: `You already have a ${existing.status} Half-Day request (${existing.request_number}) on this date.`,
+          message: `You already have ${article} Half-Day request (${existing.request_number}) on this date.`,
         });
       }
+
+      if (
+        (existing.request_type === 'half_day' && type === 'permission') ||
+        (existing.request_type === 'permission' && type === 'half_day')
+      ) {
+        const hdDet = existing.request_type === 'half_day' ? existing.request_details : details;
+        const pDet = existing.request_type === 'permission' ? existing.request_details : details;
+        const hdFrom = parseTimeToMins(hdDet?.unavailable_from_time);
+        const hdTo = parseTimeToMins(hdDet?.unavailable_to_time);
+        const pFrom = parseTimeToMins(pDet?.from_time);
+        const pTo = parseTimeToMins(pDet?.to_time);
+        if (hdFrom !== null && hdTo !== null && pFrom !== null && pTo !== null && pFrom < hdTo && pTo > hdFrom) {
+          return res.status(409).json({
+            success: false,
+            message: `You already have ${article} ${existingLabel} request (${existing.request_number}) overlapping this time window.`,
+          });
+        }
+      }
+
       if (existing.request_type === 'permission' && type === 'permission') {
         const eFrom = parseTimeToMins(existing.request_details?.from_time);
         const eTo = parseTimeToMins(existing.request_details?.to_time);
@@ -312,7 +340,7 @@ const submitRequest = async (req, res) => {
         if (eFrom !== null && eTo !== null && nFrom !== null && nTo !== null && nFrom < eTo && nTo > eFrom) {
           return res.status(409).json({
             success: false,
-            message: `Permission time overlaps with existing request (${existing.request_number}).`,
+            message: `You already have ${article} Permission request (${existing.request_number}) from ${format24To12Hour(existing.request_details?.from_time)} to ${format24To12Hour(existing.request_details?.to_time)} on this date.`,
           });
         }
       }

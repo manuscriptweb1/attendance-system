@@ -7,6 +7,24 @@ import {
   FiCheckCircle, FiCalendar
 } from 'react-icons/fi';
 
+const format24To12Hour = (time24) => {
+  if (!time24 || typeof time24 !== 'string') return time24 || '';
+  const [hStr, mStr] = time24.trim().split(':');
+  const h = parseInt(hStr, 10);
+  if (Number.isNaN(h)) return time24;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  return `${h12}:${(mStr || '00').slice(0, 2)} ${ampm}`;
+};
+
+const formatDatePretty = (ymd) => {
+  if (!ymd || typeof ymd !== 'string') return ymd || '-';
+  const clean = ymd.slice(0, 10);
+  const d = new Date(`${clean}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return clean;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
 const resolveFileUrl = (raw) => {
   if (!raw || typeof raw !== 'string') return '';
   if (raw.startsWith('http') || raw.startsWith('data:')) return raw;
@@ -591,11 +609,11 @@ export default function AdminEmployeeRequests() {
 
               {activeSection === 'attendance_requests' ? (
                 <>
-                  {/* Leave / Half-Day / Permission Filters */}
+                  {/* Leave / Half-Day / Permission Filters (Single Status Row + Type Dropdown) */}
                   <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-admin-surface p-4 rounded-2xl border border-admin-border">
                     <div className="flex flex-wrap gap-2">
                       {[
-                        { id: 'all', label: 'All Status' },
+                        { id: 'all', label: 'All' },
                         { id: 'pending', label: 'Pending' },
                         { id: 'approved', label: 'Approved' },
                         { id: 'rejected', label: 'Rejected' },
@@ -612,36 +630,29 @@ export default function AdminEmployeeRequests() {
                           {st.label}
                         </button>
                       ))}
-                      <span className="mx-1 border-l border-admin-border" />
-                      {[
-                        { id: 'all', label: 'All Types' },
-                        { id: 'leave', label: 'Absent' },
-                        { id: 'half_day', label: 'Half-Day' },
-                        { id: 'permission', label: 'Permission' },
-                        { id: 'cancel_request', label: 'Cancel Requests' },
-                      ].map((tp) => (
-                        <button
-                          key={tp.id}
-                          onClick={() => setLeaveTypeFilter(tp.id)}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                            leaveTypeFilter === tp.id
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-admin-bg text-admin-secondary border-admin-border hover:text-admin-text'
-                          }`}
-                        >
-                          {tp.label}
-                        </button>
-                      ))}
                     </div>
-                    <div className="relative w-full md:w-72">
-                      <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" size={16} />
-                      <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search ID, name, or REQ #..."
-                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
-                      />
+                    <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+                      <select
+                        value={leaveTypeFilter}
+                        onChange={(e) => setLeaveTypeFilter(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-admin-text focus:outline-none focus:border-admin-accent"
+                      >
+                        <option value="all">All Types</option>
+                        <option value="leave">Absent</option>
+                        <option value="half_day">Half-Day</option>
+                        <option value="permission">Permission</option>
+                        <option value="cancel_request">Cancel Requests</option>
+                      </select>
+                      <div className="relative w-full sm:w-64">
+                        <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" size={16} />
+                        <input
+                          type="text"
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          placeholder="Search ID, name, or REQ #..."
+                          className="w-full pl-9 pr-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -664,12 +675,12 @@ export default function AdminEmployeeRequests() {
                                 : 'Permission';
                         const statusKey = String(item.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
                         const dateRange = det.start_date && det.end_date && det.start_date !== det.end_date
-                          ? `${det.start_date} to ${det.end_date} (${det.days_count || 1} working days)`
-                          : (det.start_date || det.date || '-');
+                          ? `${formatDatePretty(det.start_date)} to ${formatDatePretty(det.end_date)} (${det.days_count || 1} working days)`
+                          : formatDatePretty(det.start_date || det.date);
                         const timeWindow = item.request_type === 'half_day' && det.unavailable_from_time
-                          ? `${det.unavailable_from_time} – ${det.unavailable_to_time}`
+                          ? `${format24To12Hour(det.unavailable_from_time)} – ${format24To12Hour(det.unavailable_to_time)}`
                           : item.request_type === 'permission' && det.from_time
-                            ? `${det.from_time} – ${det.to_time} (${det.duration_minutes || Math.round((Number(det.hours_needed) || 0) * 60)} mins)`
+                            ? `${format24To12Hour(det.from_time)} – ${format24To12Hour(det.to_time)} (${det.duration_minutes || Math.round((Number(det.hours_needed) || 0) * 60)} mins)`
                             : null;
 
                         return (

@@ -34,13 +34,12 @@ const AdminNavItem = ({ path, icon: Icon, label, isActive, onClick, isCollapsed,
       <span className={`relative flex-shrink-0 transition-colors ${isActive ? 'text-admin-accent2' : 'text-admin-muted group-hover:text-admin-secondary'}`}>
         <Icon size={17} />
         {isCollapsed && showBadge && badgeCount > 0 && (
-          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-admin-bg animate-pulse" />
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-admin-bg animate-pulse" />
         )}
       </span>
       {!isCollapsed && <span className="truncate flex-1">{label}</span>}
       {!isCollapsed && showBadge && badgeCount > 0 && (
-        <span className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+        <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-red-600 text-white shadow-sm">
           {badgeCount}
         </span>
       )}
@@ -97,7 +96,12 @@ const Sidebar = () => {
     };
     fetchBadge();
     const timer = setInterval(fetchBadge, 30000);
-    return () => { mounted = false; clearInterval(timer); };
+    window.addEventListener('employee-requests-updated', fetchBadge);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+      window.removeEventListener('employee-requests-updated', fetchBadge);
+    };
   }, [isAdmin, isHr, location.pathname]);
 
   // State to track open/collapsed sections for Admin Sidebar

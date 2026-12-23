@@ -419,9 +419,8 @@ const getSidebarBadge = async (req, res) => {
     const leaveReqPending = leaveReqCountRes.rows[0]?.cnt || 0;
     const pendingCount = profPending + leaveReqPending;
 
-    // Leave/Half-Day/Permission requests can be verified by BOTH Admin and HR; profile/onboarding follows HR-primary rule
-    const showProfBadge = hasHr ? userIsHr && profPending > 0 : !userIsHr && profPending > 0;
-    const showBadge = showProfBadge || leaveReqPending > 0;
+    // Show combined pending count (Employee Requests + Profile + Onboarding) for both Admin and HR
+    const showBadge = pendingCount > 0;
 
     return res.json({
       success: true,

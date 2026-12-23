@@ -300,9 +300,11 @@ function WorkflowStepper({ request, linkedCancel, colors }) {
               )}
             </View>
             <View style={[styles.stepBody, !isLast && { paddingBottom: 16 }]}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{step.label}</Text>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, flexShrink: 1, paddingRight: 6 }}>
+                  {step.label}
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.textMuted, flexShrink: 0 }}>
                   {step.timestamp ? formatStepDateTime(step.timestamp) : 'In Progress'}
                 </Text>
               </View>

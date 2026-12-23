@@ -907,45 +907,40 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           </TouchableOpacity>
         </View>
 
-        {/* Sleek Full-Width 2D Employee ID Card Quick Access (opens front side) */}
-        <TouchableOpacity
-          style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'space-between' }]}
-          onPress={() => router.push('/id-card?side=front')}
-          activeOpacity={0.8}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+        {/* ID Card & Payslip 2x2 Row */}
+        <View style={styles.quickRow}>
+          <TouchableOpacity
+            style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => router.push('/id-card?side=front')}
+            activeOpacity={0.8}
+          >
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(79, 70, 229, 0.12)' }]}>
               <Feather name="credit-card" size={16} color="#4F46E5" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
-                View front &amp; back digital ID card
+                Digital ID card
               </Text>
             </View>
-          </View>
-          <Feather name="chevron-right" size={16} color={colors.textSecondary} />
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        {/* Full-Width Monthly Payslip Quick Access */}
-        <TouchableOpacity
-          style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'space-between' }]}
-          onPress={() => router.push('/payslip')}
-          activeOpacity={0.8}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <TouchableOpacity
+            style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => router.push('/payslip')}
+            activeOpacity={0.8}
+          >
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
               <Feather name="file-text" size={16} color="#16A34A" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Payslip</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
-                View &amp; download signed monthly payslip
+                Monthly payslip
               </Text>
             </View>
-          </View>
-          <Feather name="chevron-right" size={16} color={colors.textSecondary} />
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Announcements Widget (2 visible at once, auto-scrolls if > 2) */}

@@ -5,6 +5,7 @@ const {
   submitRequest,
   getMyRequests,
   cancelMyRequest,
+  requestCancelApproved,
   getPermissionQuota,
   getAllRequests,
   reviewRequest,
@@ -17,6 +18,7 @@ router.get('/my', isEmployee, getMyRequests);
 router.get('/permission-quota', isEmployee, getPermissionQuota);
 router.post('/', isEmployee, submitRequest);
 router.post('/:id/cancel', isEmployee, cancelMyRequest);
+router.post('/:id/request-cancel', isEmployee, requestCancelApproved);
 
 // Admin & HR routes (any valid Admin or HR login in admins table)
 router.get('/admin', isAdminOrHr, getAllRequests);

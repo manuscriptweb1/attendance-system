@@ -618,6 +618,7 @@ export default function AdminEmployeeRequests() {
                         { id: 'leave', label: 'Absent' },
                         { id: 'half_day', label: 'Half-Day' },
                         { id: 'permission', label: 'Permission' },
+                        { id: 'cancel_request', label: 'Cancel Requests' },
                       ].map((tp) => (
                         <button
                           key={tp.id}
@@ -653,7 +654,14 @@ export default function AdminEmployeeRequests() {
                     <div className="space-y-3">
                       {leaveRequests.map((item) => {
                         const det = item.request_details || {};
-                        const typeLabel = item.request_type === 'leave' ? 'Absent' : item.request_type === 'half_day' ? 'Half-Day' : 'Permission';
+                        const typeLabel =
+                          item.request_type === 'leave'
+                            ? 'Absent'
+                            : item.request_type === 'half_day'
+                              ? 'Half-Day'
+                              : item.request_type === 'cancel_request'
+                                ? 'Cancel Request'
+                                : 'Permission';
                         const statusKey = String(item.status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
                         const dateRange = det.start_date && det.end_date && det.start_date !== det.end_date
                           ? `${det.start_date} to ${det.end_date} (${det.days_count || 1} working days)`

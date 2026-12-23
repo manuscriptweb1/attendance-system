@@ -6,8 +6,6 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
   AppState,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -15,6 +13,7 @@ import {
   getMyRequests,
   submitRequest,
   cancelRequest,
+  requestCancelApproved,
   getSettings,
   getAllHolidays,
   getPermissionQuota,
@@ -114,7 +113,148 @@ function getTypeLabel(type) {
   if (type === 'leave') return 'Absent';
   if (type === 'half_day') return 'Half-Day';
   if (type === 'permission') return 'Permission';
+  if (type === 'cancel_request') return 'Cancel Request';
   return String(type || 'Request').replace(/_/g, ' ');
+}
+
+function formatActorRoleLabel(role) {
+  const r = String(role || '').toLowerCase().trim();
+  if (r === 'hr') return 'HR';
+  if (r === 'admin' || r === 'super_admin') return 'Admin';
+  if (r === 'employee') return 'Employee';
+  return r ? r.toUpperCase() : 'Reviewer';
+}
+
+function WorkflowStepper({ request, colors }) {
+  const rawStatus = String(request?.status || 'pending').toLowerCase();
+  const isRejected = rawStatus === 'rejected';
+  const isCancelled = rawStatus === 'cancelled';
+  const isApproved = rawStatus === 'approved';
+  const logs = Array.isArray(request?.audit_logs) ? request.audit_logs : [];
+
+  const submitLog = logs.find((l) => l.action === 'submitted' || l.action === 'cancel_requested');
+  const reviewLog = logs
+    .slice()
+    .reverse()
+    .find((l) => !['submitted', 'cancel_requested'].includes(l.action));
+
+  const steps = [
+    {
+      id: 'submitted',
+      label: request?.request_type === 'cancel_request' ? 'Cancel Requested' : 'Submitted',
+      state: 'completed',
+      actorName: submitLog?.actor_name || request?.employee_name || 'Employee',
+      actorRole: 'Employee',
+      timestamp: submitLog?.timestamp || request?.created_at,
+      comments: submitLog?.comments || '',
+    },
+  ];
+
+  if (isApproved) {
+    steps.push({
+      id: 'review',
+      label: 'Admin / HR Approved',
+      state: 'completed',
+      actorName: reviewLog?.actor_name || request?.reviewed_by_name || 'Admin / HR',
+      actorRole: formatActorRoleLabel(reviewLog?.actor_role || request?.reviewed_by_role),
+      timestamp: reviewLog?.timestamp || request?.reviewed_at,
+      comments: reviewLog?.comments || request?.review_comments || '',
+    });
+  } else if (isRejected) {
+    steps.push({
+      id: 'review',
+      label: 'Admin / HR Rejected',
+      state: 'rejected',
+      actorName: reviewLog?.actor_name || request?.reviewed_by_name || 'Admin / HR',
+      actorRole: formatActorRoleLabel(reviewLog?.actor_role || request?.reviewed_by_role),
+      timestamp: reviewLog?.timestamp || request?.reviewed_at,
+      comments: reviewLog?.comments || request?.review_comments || '',
+    });
+  } else if (isCancelled) {
+    steps.push({
+      id: 'cancelled',
+      label: reviewLog?.action === 'cancelled_by_admin' ? 'Cancelled (Approved)' : 'Withdrawn',
+      state: 'cancelled',
+      actorName: reviewLog?.actor_name || request?.employee_name || 'Employee',
+      actorRole: formatActorRoleLabel(reviewLog?.actor_role || 'employee'),
+      timestamp: reviewLog?.timestamp || request?.updated_at,
+      comments: reviewLog?.comments || '',
+    });
+  } else {
+    steps.push({
+      id: 'review',
+      label: 'Admin / HR Verification',
+      state: 'current',
+      actorName: 'Awaiting Admin or HR review',
+      actorRole: 'Pending',
+      timestamp: null,
+      comments: '',
+    });
+  }
+
+  return (
+    <View style={{ marginTop: 8 }}>
+      {steps.map((step, idx) => {
+        const isLast = idx === steps.length - 1;
+        const dotColor =
+          step.state === 'completed'
+            ? '#10B981'
+            : step.state === 'rejected'
+              ? '#EF4444'
+              : step.state === 'cancelled'
+                ? '#64748B'
+                : colors.primaryBlue;
+
+        return (
+          <View key={step.id} style={styles.stepRow}>
+            <View style={styles.stepTrackCol}>
+              <View
+                style={[
+                  styles.stepDot,
+                  {
+                    backgroundColor: step.state === 'current' ? colors.surface : dotColor,
+                    borderColor: dotColor,
+                    borderWidth: step.state === 'current' ? 2.5 : 0,
+                  },
+                ]}
+              >
+                {step.state === 'completed' && <Feather name="check" size={11} color="#FFF" />}
+                {step.state === 'rejected' && <Feather name="x" size={11} color="#FFF" />}
+                {step.state === 'cancelled' && <Feather name="slash" size={10} color="#FFF" />}
+                {step.state === 'current' && (
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dotColor }} />
+                )}
+              </View>
+              {!isLast && (
+                <View
+                  style={[
+                    styles.stepLine,
+                    { backgroundColor: step.state === 'completed' ? '#10B981' : colors.border },
+                  ]}
+                />
+              )}
+            </View>
+            <View style={[styles.stepBody, !isLast && { paddingBottom: 16 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{step.label}</Text>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  {step.timestamp ? formatStepDateTime(step.timestamp) : 'In Progress'}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                {step.actorName} • {step.actorRole}
+              </Text>
+              {step.comments ? (
+                <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 3, fontStyle: 'italic' }}>
+                  "{step.comments}"
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 export default function RequestsTab({ isActive = false }) {
@@ -151,9 +291,14 @@ export default function RequestsTab({ isActive = false }) {
   const [submitting, setSubmitting] = useState(false);
   const [applyErrors, setApplyErrors] = useState({});
 
-  // Detail & filter state
+  // Detail & Cancel modal state
   const [detailRequest, setDetailRequest] = useState(null);
-  const [cancellingId, setCancellingId] = useState(null);
+  const [withdrawingId, setWithdrawingId] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+
+  // Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -249,7 +394,6 @@ export default function RequestsTab({ isActive = false }) {
     return () => sub.remove();
   }, [fetchAllData]);
 
-  // Fetch permission quota when permission date changes
   useEffect(() => {
     if (!showApplyModal || requestType !== 'permission') return;
     const dStr = permDate || todayStr;
@@ -337,18 +481,19 @@ export default function RequestsTab({ isActive = false }) {
         message: `Permission falls outside office hours (${format24To12Hour(officeStart)} – ${format24To12Hour(officeEnd)}).`,
       };
     }
-    const monthlyLimitMins = permQuota?.limitMinutes ?? companySettings?.workingHours?.monthlyPermissionLimitMinutes ?? 240;
+    const monthlyLimitMins =
+      permQuota?.limitMinutes ??
+      companySettings?.permissions?.monthlyPermissionLimitMinutes ??
+      companySettings?.workingHours?.monthlyPermissionLimitMinutes ??
+      240;
     const remainingMins = permQuota?.remainingMinutes ?? monthlyLimitMins;
     if (dur > remainingMins) {
       return {
         valid: false,
-        message: `Requested ${formatPermissionDuration(dur)} exceeds remaining permission time (${formatPermissionDuration(remainingMins)} left).`,
+        message: `Requested ${formatPermissionDuration(dur)} exceeds your remaining time (${formatPermissionDuration(remainingMins)} left).`,
       };
     }
-    return {
-      valid: true,
-      message: `Permission Duration: ${formatPermissionDuration(dur)} (${formatPermissionDuration(Math.max(0, remainingMins - dur))} remaining after request)`,
-    };
+    return { valid: true, message: '' };
   };
 
   const resetForm = () => {
@@ -545,30 +690,96 @@ export default function RequestsTab({ isActive = false }) {
     }
   };
 
-  const handleCancelRequest = (reqItem) => {
+  const handleWithdrawRequest = (reqItem) => {
     showConfirm({
-      title: 'Cancel Request',
-      message: `Are you sure you want to cancel ${reqItem.request_number}?`,
-      confirmText: 'Yes, Cancel',
+      title: 'Withdraw Request',
+      message: `Withdraw ${reqItem.request_number}? Attendance marking will be unlocked immediately.`,
+      confirmText: 'Yes, Withdraw',
       destructive: true,
       onConfirm: async () => {
         try {
-          setCancellingId(reqItem.id);
-          const res = await cancelRequest(reqItem.id);
+          setWithdrawingId(reqItem.id);
+          const res = await cancelRequest(reqItem.id, 'Withdrawn by employee');
           if (res.data?.success) {
             setDetailRequest(null);
             fetchAllData({ silent: true });
-            showAlert({ type: 'success', title: 'Cancelled', message: `${reqItem.request_number} has been cancelled.` });
+            showAlert({ type: 'success', title: 'Withdrawn', message: `${reqItem.request_number} has been withdrawn.` });
           } else {
-            showAlert({ type: 'error', title: 'Failed', message: res.data?.message || 'Could not cancel request.' });
+            showAlert({ type: 'error', title: 'Failed', message: res.data?.message || 'Could not withdraw request.' });
           }
         } catch (err) {
-          showAlert({ type: 'error', title: 'Error', message: err.response?.data?.message || 'Could not cancel request.' });
+          showAlert({ type: 'error', title: 'Error', message: err.response?.data?.message || 'Could not withdraw request.' });
         } finally {
-          setCancellingId(null);
+          setWithdrawingId(null);
         }
       },
     });
+  };
+
+  const handleSubmitCancelApproved = async () => {
+    if (!cancelTarget) return;
+    if (!cancelReason.trim()) {
+      showAlert({ type: 'error', title: 'Reason Required', message: 'Please enter a reason for cancellation.' });
+      return;
+    }
+    try {
+      setSubmittingCancel(true);
+      const res = await requestCancelApproved(cancelTarget.id, cancelReason.trim());
+      if (res.data?.success) {
+        setCancelTarget(null);
+        setCancelReason('');
+        setDetailRequest(null);
+        fetchAllData({ silent: true });
+        showAlert({
+          type: 'success',
+          title: 'Cancel Request Submitted',
+          message: res.data.message || 'Submitted to Admin & HR for verification.',
+        });
+      } else {
+        showAlert({ type: 'error', title: 'Failed', message: res.data?.message || 'Could not submit cancel request.' });
+      }
+    } catch (err) {
+      showAlert({
+        type: 'error',
+        title: 'Cancellation Not Allowed',
+        message: err.response?.data?.message || 'Unable to submit cancel request.',
+      });
+    } finally {
+      setSubmittingCancel(false);
+    }
+  };
+
+  const canCancelApprovedRequest = (reqItem) => {
+    if (!reqItem || reqItem.status !== 'approved' || reqItem.request_type === 'cancel_request') {
+      return { allowed: false, reason: '' };
+    }
+    const hasPendingCancel = (requests || []).some(
+      (r) =>
+        r.request_type === 'cancel_request' &&
+        r.status === 'pending' &&
+        Number(r.request_details?.parent_request_id) === Number(reqItem.id)
+    );
+    if (hasPendingCancel) {
+      return { allowed: false, reason: 'A cancellation request is already pending Admin/HR verification.' };
+    }
+
+    const det = reqItem.request_details || {};
+    const endD = String(det.end_date || det.start_date || det.date || '').slice(0, 10);
+    if (!endD) return { allowed: false, reason: '' };
+
+    const now = new Date();
+    const nowYmd = toYMD(now);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const cutoffMins = Math.max(0, officeStartMins - 60);
+    const cutoffStr = format24To12Hour(formatMinsToHHMM(cutoffMins));
+
+    if (endD < nowYmd || (endD === nowYmd && nowMins >= cutoffMins)) {
+      return {
+        allowed: false,
+        reason: `Cancellation closed (must be submitted at least 1 hour before office start time: ${cutoffStr}).`,
+      };
+    }
+    return { allowed: true, reason: '' };
   };
 
   const filteredRequests = useMemo(() => {
@@ -596,6 +807,16 @@ export default function RequestsTab({ isActive = false }) {
 
   const hdVal = requestType === 'half_day' ? getHalfDayValidation() : null;
   const pVal = requestType === 'permission' ? getPermissionValidation() : null;
+  const detailCancelInfo = detailRequest ? canCancelApprovedRequest(detailRequest) : { allowed: false, reason: '' };
+
+  const monthlyLimitMins =
+    permQuota?.limitMinutes ??
+    companySettings?.permissions?.monthlyPermissionLimitMinutes ??
+    companySettings?.workingHours?.monthlyPermissionLimitMinutes ??
+    240;
+  const remainingMins = permQuota?.remainingMinutes ?? monthlyLimitMins;
+  const lateUsedMins = permQuota?.countedLateMinutes ?? 0;
+  const permUsedMins = (permQuota?.permissionMinutes ?? 0) + (permQuota?.pendingMinutes ?? 0);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -636,7 +857,7 @@ export default function RequestsTab({ isActive = false }) {
           </View>
         </Card>
 
-        {/* Search + Status Filters */}
+        {/* Search */}
         <Input
           placeholder="Search by request #, title, or reason..."
           value={searchQuery}
@@ -645,7 +866,8 @@ export default function RequestsTab({ isActive = false }) {
           containerStyle={{ marginBottom: 10 }}
         />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+        {/* Status Filters (wrapped cleanly so nothing clips on screen edge) */}
+        <View style={styles.filterWrap}>
           {[
             { id: 'all', label: `All (${counts.all})` },
             { id: 'pending', label: `Pending (${counts.pending})` },
@@ -665,13 +887,13 @@ export default function RequestsTab({ isActive = false }) {
                   },
                 ]}
               >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFFFFF' : colors.textSecondary }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#FFFFFF' : colors.textSecondary }}>
                   {f.label}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
 
         {/* Request List */}
         {loading ? (
@@ -748,450 +970,472 @@ export default function RequestsTab({ isActive = false }) {
         )}
       </ScrollView>
 
-      {/* APPLY REQUEST MODAL */}
+      {/* APPLY REQUEST MODAL (Uses KeyboardAwareModal's built-in header, scroll, and pinned footer) */}
       <KeyboardAwareModal
         visible={showApplyModal}
-        onRequestClose={() => !submitting && setShowApplyModal(false)}
-        animationType="slide"
-        transparent
+        onClose={() => !submitting && setShowApplyModal(false)}
+        title="New Request"
+        scrollRef={applyScrollRef}
+        maxHeight="88%"
+        footer={
+          <Button
+            title={submitting ? 'Submitting...' : 'Submit Request'}
+            onPress={handleSubmit}
+            loading={submitting}
+            disabled={submitting}
+          />
+        }
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
-        >
-          <View style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>New Request</Text>
-              <TouchableOpacity
-                onPress={() => !submitting && setShowApplyModal(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Feather name="x" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+        <View style={{ paddingBottom: 12 }}>
+          {/* Request Type Selector */}
+          <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 2 }]}>Request Type</Text>
+          <View style={styles.typeGrid}>
+            {REQUEST_TYPES.map((t) => {
+              const selected = requestType === t.id;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  onPress={() => {
+                    setRequestType(t.id);
+                    setApplyErrors({});
+                  }}
+                  style={[
+                    styles.typeBtn,
+                    {
+                      backgroundColor: selected ? colors.primaryBlueLight : colors.background,
+                      borderColor: selected ? colors.primaryBlue : colors.border,
+                    },
+                  ]}
+                >
+                  <Feather
+                    name={t.icon}
+                    size={16}
+                    color={selected ? colors.primaryBlue : colors.textSecondary}
+                  />
+                  <Text
+                    style={{
+                      fontSize: isSmallPhone ? 12 : 13,
+                      fontWeight: '700',
+                      color: selected ? colors.primaryBlue : colors.text,
+                    }}
+                  >
+                    {t.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-            <ScrollView
-              ref={applyScrollRef}
-              contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-              keyboardShouldPersistTaps="handled"
-            >
-              {/* Request Type Selector */}
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Request Type</Text>
-              <View style={styles.typeGrid}>
-                {REQUEST_TYPES.map((t) => {
-                  const selected = requestType === t.id;
+          {/* ABSENT (LEAVE) & HALF-DAY DATES */}
+          {(requestType === 'leave' || requestType === 'half_day') && (
+            <View onLayout={registerFieldY('dates')}>
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>Duration</Text>
+              <View style={styles.segmentRow}>
+                {[
+                  { id: 'single', label: '1 Day' },
+                  { id: 'multiple', label: 'Multiple Days' },
+                ].map((m) => {
+                  const active = durationMode === m.id;
                   return (
                     <TouchableOpacity
-                      key={t.id}
+                      key={m.id}
                       onPress={() => {
-                        setRequestType(t.id);
-                        setApplyErrors({});
+                        setDurationMode(m.id);
+                        if (m.id === 'single') setEndDate(startDate);
+                        setApplyErrors((p) => ({ ...p, dates: undefined }));
                       }}
                       style={[
-                        styles.typeBtn,
+                        styles.segmentBtn,
                         {
-                          backgroundColor: selected ? colors.primaryBlueLight : colors.background,
-                          borderColor: selected ? colors.primaryBlue : colors.border,
+                          backgroundColor: active ? colors.primaryBlue : colors.background,
+                          borderColor: active ? colors.primaryBlue : colors.border,
                         },
                       ]}
                     >
-                      <Feather
-                        name={t.icon}
-                        size={16}
-                        color={selected ? colors.primaryBlue : colors.textSecondary}
-                      />
-                      <Text
-                        style={{
-                          fontSize: isSmallPhone ? 12 : 13,
-                          fontWeight: '700',
-                          color: selected ? colors.primaryBlue : colors.text,
-                        }}
-                      >
-                        {t.label}
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#FFF' : colors.textSecondary }}>
+                        {m.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {/* ABSENT (LEAVE) & HALF-DAY DATES */}
-              {(requestType === 'leave' || requestType === 'half_day') && (
-                <View onLayout={registerFieldY('dates')}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Duration</Text>
-                  <View style={styles.segmentRow}>
-                    {[
-                      { id: 'single', label: '1 Day' },
-                      { id: 'multiple', label: 'Multiple Days' },
-                    ].map((m) => {
-                      const active = durationMode === m.id;
-                      return (
-                        <TouchableOpacity
-                          key={m.id}
-                          onPress={() => {
-                            setDurationMode(m.id);
-                            if (m.id === 'single') setEndDate(startDate);
-                            setApplyErrors((p) => ({ ...p, dates: undefined }));
-                          }}
-                          style={[
-                            styles.segmentBtn,
-                            {
-                              backgroundColor: active ? colors.primaryBlue : colors.background,
-                              borderColor: active ? colors.primaryBlue : colors.border,
-                            },
-                          ]}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#FFF' : colors.textSecondary }}>
-                            {m.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+              <DatePickerField
+                label={durationMode === 'single' ? 'Date' : 'From Date'}
+                value={startDate}
+                minDate={todayStr}
+                onChange={(val) => {
+                  setStartDate(val);
+                  if (durationMode === 'single' || val > endDate) setEndDate(val);
+                  setApplyErrors((p) => ({ ...p, dates: undefined }));
+                }}
+              />
 
-                  <DatePickerField
-                    label={durationMode === 'single' ? 'Date' : 'From Date'}
-                    value={startDate}
-                    minDate={todayStr}
-                    onChange={(val) => {
-                      setStartDate(val);
-                      if (durationMode === 'single' || val > endDate) setEndDate(val);
-                      setApplyErrors((p) => ({ ...p, dates: undefined }));
-                    }}
-                  />
-
-                  {durationMode === 'multiple' && (
-                    <DatePickerField
-                      label="To Date"
-                      value={endDate}
-                      minDate={startDate || todayStr}
-                      onChange={(val) => {
-                        setEndDate(val);
-                        setApplyErrors((p) => ({ ...p, dates: undefined }));
-                      }}
-                    />
-                  )}
-
-                  {workingStats ? (
-                    <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primaryBlue }}>
-                        Working Days: {workingStats.workingDays}
-                        {workingStats.sundays > 0 ? ` • Sundays skipped: ${workingStats.sundays}` : ''}
-                        {workingStats.hols > 0 ? ` • Holidays skipped: ${workingStats.hols}` : ''}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {applyErrors.dates ? <Text style={styles.errorText}>{applyErrors.dates}</Text> : null}
-                </View>
+              {durationMode === 'multiple' && (
+                <DatePickerField
+                  label="To Date"
+                  value={endDate}
+                  minDate={startDate || todayStr}
+                  onChange={(val) => {
+                    setEndDate(val);
+                    setApplyErrors((p) => ({ ...p, dates: undefined }));
+                  }}
+                />
               )}
 
-              {/* ABSENT PURPOSE */}
-              {requestType === 'leave' && (
-                <View onLayout={registerFieldY('purpose')}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Purpose</Text>
-                  <View style={styles.purposeWrap}>
-                    {LEAVE_PURPOSES.map((p) => {
-                      const active = purpose === p;
-                      return (
-                        <TouchableOpacity
-                          key={p}
-                          onPress={() => {
-                            setPurpose(p);
-                            setApplyErrors((prev) => ({ ...prev, purpose: undefined }));
-                          }}
-                          style={[
-                            styles.purposeChip,
-                            {
-                              backgroundColor: active ? colors.primaryBlueLight : colors.background,
-                              borderColor: active ? colors.primaryBlue : colors.border,
-                            },
-                          ]}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: active ? colors.primaryBlue : colors.text }}>
-                            {p}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {purpose === 'Other' && (
-                    <Input
-                      label="Specify Purpose"
-                      placeholder="Enter reason..."
-                      value={customPurpose}
-                      onChangeText={(v) => {
-                        setCustomPurpose(v);
-                        setApplyErrors((prev) => ({ ...prev, purpose: undefined }));
-                      }}
-                    />
-                  )}
-                  {applyErrors.purpose ? <Text style={styles.errorText}>{applyErrors.purpose}</Text> : null}
-                </View>
-              )}
-
-              {/* HALF-DAY TIME WINDOW & PURPOSE */}
-              {requestType === 'half_day' && (
-                <View onLayout={registerFieldY('halfDaySection')}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Quick Half-Day Preset</Text>
-                  <View style={styles.segmentRow}>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setUnavailableFromTime(morningHalfStart);
-                        setUnavailableToTime(morningHalfEnd);
-                        setApplyErrors((p) => ({ ...p, halfDay: undefined }));
-                      }}
-                      style={[
-                        styles.segmentBtn,
-                        {
-                          backgroundColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlueLight : colors.background,
-                          borderColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlue : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
-                        Morning ({format24To12Hour(morningHalfStart)}–{format24To12Hour(morningHalfEnd)})
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setUnavailableFromTime(eveningHalfStart);
-                        setUnavailableToTime(eveningHalfEnd);
-                        setApplyErrors((p) => ({ ...p, halfDay: undefined }));
-                      }}
-                      style={[
-                        styles.segmentBtn,
-                        {
-                          backgroundColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlueLight : colors.background,
-                          borderColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlue : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
-                        Evening ({format24To12Hour(eveningHalfStart)}–{format24To12Hour(eveningHalfEnd)})
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <TimePickerField
-                        label="Unavailable From"
-                        value={unavailableFromTime}
-                        onChange={(v) => {
-                          setUnavailableFromTime(v);
-                          setApplyErrors((p) => ({ ...p, halfDay: undefined }));
-                        }}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <TimePickerField
-                        label="Unavailable To"
-                        value={unavailableToTime}
-                        onChange={(v) => {
-                          setUnavailableToTime(v);
-                          setApplyErrors((p) => ({ ...p, halfDay: undefined }));
-                        }}
-                      />
-                    </View>
-                  </View>
-
-                  {hdVal ? (
-                    <View style={[styles.infoBanner, { backgroundColor: hdVal.valid ? '#ECFDF5' : '#FEF2F2' }]}>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: hdVal.valid ? '#059669' : '#DC2626' }}>
-                        {hdVal.message}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {applyErrors.halfDay ? <Text style={styles.errorText}>{applyErrors.halfDay}</Text> : null}
-
-                  <View onLayout={registerFieldY('halfDayPurpose')}>
-                    <Input
-                      label="Purpose"
-                      placeholder="e.g., Doctor appointment, Personal work"
-                      value={purpose}
-                      onChangeText={(v) => {
-                        setPurpose(v);
-                        setApplyErrors((p) => ({ ...p, halfDayPurpose: undefined }));
-                      }}
-                    />
-                    {applyErrors.halfDayPurpose ? <Text style={styles.errorText}>{applyErrors.halfDayPurpose}</Text> : null}
-                  </View>
-                </View>
-              )}
-
-              {/* PERMISSION DATE, WINDOW, QUOTA & PURPOSE */}
-              {requestType === 'permission' && (
-                <View onLayout={registerFieldY('permDate')}>
-                  <DatePickerField
-                    label="Permission Date"
-                    value={permDate}
-                    minDate={todayStr}
-                    onChange={(v) => {
-                      setPermDate(v);
-                      setApplyErrors((p) => ({ ...p, permDate: undefined }));
-                    }}
-                  />
-                  {applyErrors.permDate ? <Text style={styles.errorText}>{applyErrors.permDate}</Text> : null}
-
-                  <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primaryBlue }}>
-                      {loadingPermQuota
-                        ? 'Checking monthly permission quota...'
-                        : `Monthly Quota: ${formatPermissionDuration(permQuota?.remainingMinutes ?? 240)} remaining of ${formatPermissionDuration(permQuota?.limitMinutes ?? 240)}`}
-                    </Text>
-                  </View>
-
-                  <View onLayout={registerFieldY('permWindow')} style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <TimePickerField
-                        label="From Time"
-                        value={fromTime}
-                        onChange={(v) => {
-                          setFromTime(v);
-                          setApplyErrors((p) => ({ ...p, permission: undefined }));
-                        }}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <TimePickerField
-                        label="To Time"
-                        value={toTime}
-                        onChange={(v) => {
-                          setToTime(v);
-                          setApplyErrors((p) => ({ ...p, permission: undefined }));
-                        }}
-                      />
-                    </View>
-                  </View>
-
-                  {pVal ? (
-                    <View style={[styles.infoBanner, { backgroundColor: pVal.valid ? '#ECFDF5' : '#FEF2F2' }]}>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: pVal.valid ? '#059669' : '#DC2626' }}>
-                        {pVal.message}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {applyErrors.permission ? <Text style={styles.errorText}>{applyErrors.permission}</Text> : null}
-
-                  <View onLayout={registerFieldY('permPurpose')}>
-                    <Input
-                      label="Purpose"
-                      placeholder="e.g., Bank work, Family urgency"
-                      value={purpose}
-                      onChangeText={(v) => {
-                        setPurpose(v);
-                        setApplyErrors((p) => ({ ...p, permPurpose: undefined }));
-                      }}
-                    />
-                    {applyErrors.permPurpose ? <Text style={styles.errorText}>{applyErrors.permPurpose}</Text> : null}
-                  </View>
-                </View>
-              )}
-
-              {/* DESCRIPTION (30 WORDS MAX) */}
-              <View onLayout={registerFieldY('description')}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 0 }]}>Description</Text>
-                  <Text style={{ fontSize: 11, fontWeight: '600', color: isWordLimitExceeded ? '#EF4444' : colors.textMuted }}>
-                    {wordCount}/30 words
+              {workingStats ? (
+                <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primaryBlue }}>
+                    Working Days: {workingStats.workingDays}
+                    {workingStats.sundays > 0 ? ` • Sundays skipped: ${workingStats.sundays}` : ''}
+                    {workingStats.hols > 0 ? ` • Holidays skipped: ${workingStats.hols}` : ''}
                   </Text>
                 </View>
-                <Input
-                  placeholder="Briefly explain your request (max 30 words)..."
-                  value={description}
-                  onChangeText={(v) => {
-                    setDescription(v);
-                    setApplyErrors((p) => ({ ...p, description: undefined }));
-                  }}
-                  multiline
-                  numberOfLines={3}
-                  style={{ minHeight: 78, textAlignVertical: 'top' }}
-                />
-                {applyErrors.description ? <Text style={styles.errorText}>{applyErrors.description}</Text> : null}
+              ) : null}
+
+              {applyErrors.dates ? <Text style={styles.errorText}>{applyErrors.dates}</Text> : null}
+            </View>
+          )}
+
+          {/* ABSENT PURPOSE */}
+          {requestType === 'leave' && (
+            <View onLayout={registerFieldY('purpose')}>
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>Purpose</Text>
+              <View style={styles.purposeWrap}>
+                {LEAVE_PURPOSES.map((p) => {
+                  const active = purpose === p;
+                  return (
+                    <TouchableOpacity
+                      key={p}
+                      onPress={() => {
+                        setPurpose(p);
+                        setApplyErrors((prev) => ({ ...prev, purpose: undefined }));
+                      }}
+                      style={[
+                        styles.purposeChip,
+                        {
+                          backgroundColor: active ? colors.primaryBlueLight : colors.background,
+                          borderColor: active ? colors.primaryBlue : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? colors.primaryBlue : colors.text }}>
+                        {p}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
-              <Button
-                title={submitting ? 'Submitting...' : 'Submit Request'}
-                onPress={handleSubmit}
-                loading={submitting}
-                disabled={submitting}
-                style={{ marginTop: 14 }}
-              />
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </KeyboardAwareModal>
-
-      {/* REQUEST DETAIL MODAL */}
-      <KeyboardAwareModal
-        visible={!!detailRequest}
-        onRequestClose={() => setDetailRequest(null)}
-        animationType="fade"
-        transparent
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { backgroundColor: colors.surface, maxHeight: '82%' }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {detailRequest?.request_number || 'Request Details'}
-              </Text>
-              <TouchableOpacity onPress={() => setDetailRequest(null)}>
-                <Feather name="x" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              {purpose === 'Other' && (
+                <Input
+                  label="Specify Purpose"
+                  placeholder="Enter reason..."
+                  value={customPurpose}
+                  onChangeText={(v) => {
+                    setCustomPurpose(v);
+                    setApplyErrors((prev) => ({ ...prev, purpose: undefined }));
+                  }}
+                />
+              )}
+              {applyErrors.purpose ? <Text style={styles.errorText}>{applyErrors.purpose}</Text> : null}
             </View>
+          )}
 
-            {detailRequest ? (
-              <ScrollView contentContainerStyle={{ padding: 16 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <View style={[styles.typePill, { backgroundColor: colors.primaryBlueLight }]}>
-                    <Text style={[styles.typePillText, { color: colors.primaryBlue }]}>
-                      {getTypeLabel(detailRequest.request_type)}
-                    </Text>
-                  </View>
-                  <StatusBadge status={detailRequest.status} />
-                </View>
+          {/* HALF-DAY TIME WINDOW & PURPOSE */}
+          {requestType === 'half_day' && (
+            <View onLayout={registerFieldY('halfDaySection')}>
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>Quick Half-Day Preset</Text>
+              <View style={styles.segmentRow}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setUnavailableFromTime(morningHalfStart);
+                    setUnavailableToTime(morningHalfEnd);
+                    setApplyErrors((p) => ({ ...p, halfDay: undefined }));
+                  }}
+                  style={[
+                    styles.segmentBtn,
+                    {
+                      backgroundColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlueLight : colors.background,
+                      borderColor: unavailableFromTime === morningHalfStart && unavailableToTime === morningHalfEnd ? colors.primaryBlue : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                    Morning ({format24To12Hour(morningHalfStart)}–{format24To12Hour(morningHalfEnd)})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setUnavailableFromTime(eveningHalfStart);
+                    setUnavailableToTime(eveningHalfEnd);
+                    setApplyErrors((p) => ({ ...p, halfDay: undefined }));
+                  }}
+                  style={[
+                    styles.segmentBtn,
+                    {
+                      backgroundColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlueLight : colors.background,
+                      borderColor: unavailableFromTime === eveningHalfStart && unavailableToTime === eveningHalfEnd ? colors.primaryBlue : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                    Evening ({format24To12Hour(eveningHalfStart)}–{format24To12Hour(eveningHalfEnd)})
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
-                <Text style={[styles.detailTitle, { color: colors.text }]}>{detailRequest.title}</Text>
-                <Text style={[styles.detailDesc, { color: colors.textSecondary }]}>{detailRequest.description}</Text>
-
-                {detailRequest.review_comments ? (
-                  <View style={[styles.infoBanner, { backgroundColor: detailRequest.status === 'rejected' ? '#FEF2F2' : '#ECFDF5', marginTop: 12 }]}>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: detailRequest.status === 'rejected' ? '#DC2626' : '#059669' }}>
-                      {detailRequest.reviewed_by_name || 'Reviewer'} ({String(detailRequest.reviewed_by_role || 'admin').toUpperCase()}): {detailRequest.review_comments}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Timeline */}
-                <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 16 }]}>Timeline</Text>
-                {(Array.isArray(detailRequest.audit_logs) ? detailRequest.audit_logs : []).map((log, idx) => (
-                  <View key={idx} style={[styles.timelineItem, { borderLeftColor: colors.primaryBlue }]}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                      {String(log.action || '').replace(/_/g, ' ').toUpperCase()}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                      {log.actor_name} • {formatStepDateTime(log.timestamp)}
-                    </Text>
-                    {log.comments ? (
-                      <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>{log.comments}</Text>
-                    ) : null}
-                  </View>
-                ))}
-
-                {detailRequest.status === 'pending' && (
-                  <Button
-                    title={cancellingId === detailRequest.id ? 'Cancelling...' : 'Cancel Pending Request'}
-                    variant="outline"
-                    onPress={() => handleCancelRequest(detailRequest)}
-                    disabled={cancellingId === detailRequest.id}
-                    style={{ marginTop: 18, borderColor: '#EF4444' }}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <TimePickerField
+                    label="Unavailable From"
+                    value={unavailableFromTime}
+                    onChange={(v) => {
+                      setUnavailableFromTime(v);
+                      setApplyErrors((p) => ({ ...p, halfDay: undefined }));
+                    }}
                   />
-                )}
-              </ScrollView>
-            ) : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <TimePickerField
+                    label="Unavailable To"
+                    value={unavailableToTime}
+                    onChange={(v) => {
+                      setUnavailableToTime(v);
+                      setApplyErrors((p) => ({ ...p, halfDay: undefined }));
+                    }}
+                  />
+                </View>
+              </View>
+
+              {hdVal && !hdVal.valid ? (
+                <View style={[styles.infoBanner, { backgroundColor: '#FEF2F2' }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#DC2626' }}>
+                    {hdVal.message}
+                  </Text>
+                </View>
+              ) : null}
+              {applyErrors.halfDay ? <Text style={styles.errorText}>{applyErrors.halfDay}</Text> : null}
+
+              <View onLayout={registerFieldY('halfDayPurpose')}>
+                <Input
+                  label="Purpose"
+                  placeholder="e.g., Doctor appointment, Personal work"
+                  value={purpose}
+                  onChangeText={(v) => {
+                    setPurpose(v);
+                    setApplyErrors((p) => ({ ...p, halfDayPurpose: undefined }));
+                  }}
+                />
+                {applyErrors.halfDayPurpose ? <Text style={styles.errorText}>{applyErrors.halfDayPurpose}</Text> : null}
+              </View>
+            </View>
+          )}
+
+          {/* PERMISSION DATE, REMAINING TIME (LATE + PERMISSION COMPENSATED), WINDOW & PURPOSE */}
+          {requestType === 'permission' && (
+            <View onLayout={registerFieldY('permDate')}>
+              <DatePickerField
+                label="Permission Date"
+                value={permDate}
+                minDate={todayStr}
+                onChange={(v) => {
+                  setPermDate(v);
+                  setApplyErrors((p) => ({ ...p, permDate: undefined }));
+                }}
+              />
+              {applyErrors.permDate ? <Text style={styles.errorText}>{applyErrors.permDate}</Text> : null}
+
+              <View style={[styles.infoBanner, { backgroundColor: colors.primaryBlueLight }]}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primaryBlue }}>
+                  {loadingPermQuota
+                    ? 'Checking remaining permission time...'
+                    : `Remaining Time: ${formatPermissionDuration(remainingMins)} (of ${formatPermissionDuration(monthlyLimitMins)})`}
+                </Text>
+                {!loadingPermQuota && (lateUsedMins > 0 || permUsedMins > 0) ? (
+                  <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                    Used this month: {formatPermissionDuration(lateUsedMins)} late + {formatPermissionDuration(permUsedMins)} permission
+                  </Text>
+                ) : null}
+              </View>
+
+              <View onLayout={registerFieldY('permWindow')} style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <TimePickerField
+                    label="From Time"
+                    value={fromTime}
+                    onChange={(v) => {
+                      setFromTime(v);
+                      setApplyErrors((p) => ({ ...p, permission: undefined }));
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <TimePickerField
+                    label="To Time"
+                    value={toTime}
+                    onChange={(v) => {
+                      setToTime(v);
+                      setApplyErrors((p) => ({ ...p, permission: undefined }));
+                    }}
+                  />
+                </View>
+              </View>
+
+              {pVal && !pVal.valid ? (
+                <View style={[styles.infoBanner, { backgroundColor: '#FEF2F2' }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#DC2626' }}>
+                    {pVal.message}
+                  </Text>
+                </View>
+              ) : null}
+              {applyErrors.permission ? <Text style={styles.errorText}>{applyErrors.permission}</Text> : null}
+
+              <View onLayout={registerFieldY('permPurpose')}>
+                <Input
+                  label="Purpose"
+                  placeholder="e.g., Bank work, Family urgency"
+                  value={purpose}
+                  onChangeText={(v) => {
+                    setPurpose(v);
+                    setApplyErrors((p) => ({ ...p, permPurpose: undefined }));
+                  }}
+                />
+                {applyErrors.permPurpose ? <Text style={styles.errorText}>{applyErrors.permPurpose}</Text> : null}
+              </View>
+            </View>
+          )}
+
+          {/* DESCRIPTION (30 WORDS MAX) */}
+          <View onLayout={registerFieldY('description')}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+              <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 0 }]}>Description</Text>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: isWordLimitExceeded ? '#EF4444' : colors.textMuted }}>
+                {wordCount}/30 words
+              </Text>
+            </View>
+            <Input
+              placeholder="Briefly explain your request (max 30 words)..."
+              value={description}
+              onChangeText={(v) => {
+                setDescription(v);
+                setApplyErrors((p) => ({ ...p, description: undefined }));
+              }}
+              multiline
+              numberOfLines={3}
+              style={{ minHeight: 78, textAlignVertical: 'top' }}
+            />
+            {applyErrors.description ? <Text style={styles.errorText}>{applyErrors.description}</Text> : null}
           </View>
         </View>
+      </KeyboardAwareModal>
+
+      {/* REQUEST DETAIL MODAL WITH TRACKING DOT LINES + WITHDRAW / CANCEL */}
+      <KeyboardAwareModal
+        visible={!!detailRequest}
+        onClose={() => setDetailRequest(null)}
+        title={detailRequest?.request_number || 'Request Details'}
+        maxHeight="84%"
+      >
+        {detailRequest ? (
+          <View style={{ paddingBottom: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={[styles.typePill, { backgroundColor: colors.primaryBlueLight }]}>
+                <Text style={[styles.typePillText, { color: colors.primaryBlue }]}>
+                  {getTypeLabel(detailRequest.request_type)}
+                </Text>
+              </View>
+              <StatusBadge status={detailRequest.status} />
+            </View>
+
+            <Text style={[styles.detailTitle, { color: colors.text }]}>{detailRequest.title}</Text>
+            <Text style={[styles.detailDesc, { color: colors.textSecondary }]}>{detailRequest.description}</Text>
+
+            {detailRequest.review_comments ? (
+              <View
+                style={[
+                  styles.infoBanner,
+                  {
+                    backgroundColor: detailRequest.status === 'rejected' ? '#FEF2F2' : '#ECFDF5',
+                    marginTop: 12,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: detailRequest.status === 'rejected' ? '#DC2626' : '#059669',
+                  }}
+                >
+                  {detailRequest.reviewed_by_name || 'Reviewer'} ({String(detailRequest.reviewed_by_role || 'admin').toUpperCase()}): {detailRequest.review_comments}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Tracking Dot Lines */}
+            <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 16 }]}>Tracking Status</Text>
+            <WorkflowStepper request={detailRequest} colors={colors} />
+
+            {/* Pending -> Withdraw Request */}
+            {detailRequest.status === 'pending' && (
+              <Button
+                title={withdrawingId === detailRequest.id ? 'Withdrawing...' : 'Withdraw Request'}
+                variant="outline"
+                onPress={() => handleWithdrawRequest(detailRequest)}
+                disabled={withdrawingId === detailRequest.id}
+                style={{ marginTop: 18, borderColor: '#EF4444' }}
+              />
+            )}
+
+            {/* Approved -> Cancel Request (only before 1 hr of office start time) */}
+            {detailRequest.status === 'approved' && detailRequest.request_type !== 'cancel_request' && (
+              detailCancelInfo.allowed ? (
+                <Button
+                  title="Cancel Request"
+                  variant="outline"
+                  onPress={() => {
+                    setCancelReason('');
+                    setCancelTarget(detailRequest);
+                  }}
+                  style={{ marginTop: 18, borderColor: '#EF4444' }}
+                />
+              ) : detailCancelInfo.reason ? (
+                <View style={[styles.infoBanner, { backgroundColor: colors.background, marginTop: 16 }]}>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>{detailCancelInfo.reason}</Text>
+                </View>
+              ) : null
+            )}
+          </View>
+        ) : null}
+      </KeyboardAwareModal>
+
+      {/* CANCEL APPROVED REQUEST MODAL */}
+      <KeyboardAwareModal
+        visible={!!cancelTarget}
+        onClose={() => !submittingCancel && setCancelTarget(null)}
+        title={`Cancel ${cancelTarget?.request_number || ''}`}
+        footer={
+          <Button
+            title={submittingCancel ? 'Submitting...' : 'Submit Cancel Request'}
+            onPress={handleSubmitCancelApproved}
+            loading={submittingCancel}
+            disabled={submittingCancel}
+          />
+        }
+      >
+        <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 10 }}>
+          Your cancellation request will be sent to Admin &amp; HR for verification. Once approved, your attendance will be unlocked for that day.
+        </Text>
+        <Input
+          label="Cancellation Reason"
+          placeholder="Explain why you want to cancel..."
+          value={cancelReason}
+          onChangeText={setCancelReason}
+          multiline
+          numberOfLines={3}
+          style={{ minHeight: 80, textAlignVertical: 'top' }}
+        />
       </KeyboardAwareModal>
     </View>
   );
@@ -1212,12 +1456,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   applyBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  filterWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
   filterChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 18,
     borderWidth: 1,
-    marginRight: 8,
   },
   emptyTitle: { fontSize: 16, fontWeight: '700', marginTop: 10 },
   emptySub: { fontSize: 13, textAlign: 'center', marginTop: 4, paddingHorizontal: 16 },
@@ -1235,26 +1484,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   metaText: { fontSize: 12, fontWeight: '600' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    maxHeight: '92%',
-    overflow: 'hidden',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-  },
-  modalTitle: { fontSize: 17, fontWeight: '800' },
   fieldLabel: { fontSize: 13, fontWeight: '700', marginTop: 12, marginBottom: 6 },
   typeGrid: { flexDirection: 'row', gap: 8 },
   typeBtn: {
@@ -1294,10 +1523,20 @@ const styles = StyleSheet.create({
   errorText: { color: '#EF4444', fontSize: 12, fontWeight: '600', marginTop: 4, marginBottom: 4 },
   detailTitle: { fontSize: 16, fontWeight: '800', marginBottom: 6 },
   detailDesc: { fontSize: 13, lineHeight: 20 },
-  timelineItem: {
-    borderLeftWidth: 2,
-    paddingLeft: 12,
-    marginLeft: 6,
-    marginBottom: 12,
+  stepRow: { flexDirection: 'row', alignItems: 'stretch' },
+  stepTrackCol: { width: 28, alignItems: 'center' },
+  stepDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  stepLine: {
+    width: 2,
+    flex: 1,
+    minHeight: 18,
+    marginVertical: 2,
+  },
+  stepBody: { flex: 1, paddingLeft: 10, paddingTop: 1 },
 });

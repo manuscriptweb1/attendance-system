@@ -657,6 +657,9 @@ export const submitRequest = (payload) =>
 export const cancelRequest = (id, reason = '') =>
   api.post(`/requests/${id}/cancel`, { reason });
 
+export const requestCancelApproved = (id, reason) =>
+  api.post(`/requests/${id}/request-cancel`, { reason });
+
 export const getPermissionQuota = (month, year) =>
   api.get('/requests/permission-quota', { params: { month, year } });
 

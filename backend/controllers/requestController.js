@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { createMobileNotification } = require('../controllers/mobileNotificationController');
 const { ensureEmployeeRequestsTable, parseTimeToMins } = require('../utils/requestBlocker');
+const { buildMonthlyAttendanceMatrixAndSummary } = require('../services/attendanceReportService');
 
 function format24To12Hour(time24) {
   if (!time24 || typeof time24 !== 'string') return time24 || '';
@@ -75,10 +76,25 @@ async function generateRequestNumber(clientOrPool = pool) {
 
 async function computePermissionQuota(employeeCode, monthNum, yearNum, settings) {
   await ensureEmployeeRequestsTable();
-  const limitMinutes = Number(settings?.workingHours?.monthlyPermissionLimitMinutes ?? 240);
+  const limitMinutes = Number(
+    settings?.permissions?.monthlyPermissionLimitMinutes ??
+    settings?.workingHours?.monthlyPermissionLimitMinutes ??
+    240
+  );
 
-  const [approvedRes, pendingRes] = await Promise.all([
-    pool.query(
+  let countedLateMinutes = 0;
+  let permissionMinutes = 0;
+
+  try {
+    const report = await buildMonthlyAttendanceMatrixAndSummary(monthNum, yearNum, employeeCode);
+    if (report?.summaryRows?.length > 0) {
+      const s = report.summaryRows[0];
+      countedLateMinutes = Number(s.totalCountedLateMinutes || 0);
+      permissionMinutes = Number(s.totalPermissionMinutes || 0);
+    }
+  } catch (err) {
+    console.warn('computePermissionQuota matrix fallback:', err.message);
+    const approvedRes = await pool.query(
       `SELECT COALESCE(SUM(duration_minutes), 0)::int AS used
        FROM employee_permissions
        WHERE UPPER(employee_id) = UPPER($1)
@@ -86,26 +102,35 @@ async function computePermissionQuota(employeeCode, monthNum, yearNum, settings)
          AND EXTRACT(YEAR FROM permission_date) = $3
          AND (status IS NULL OR LOWER(status) = 'approved')`,
       [employeeCode, monthNum, yearNum]
-    ),
-    pool.query(
-      `SELECT COALESCE(SUM(
-         ROUND(COALESCE(NULLIF(request_details->>'hours_needed', '')::numeric, 0) * 60)
-       ), 0)::int AS pending_mins
-       FROM employee_requests
-       WHERE UPPER(employee_id) = UPPER($1)
-         AND request_type = 'permission'
-         AND status = 'pending'
-         AND EXTRACT(MONTH FROM (COALESCE(request_details->>'date', request_details->>'start_date'))::date) = $2
-         AND EXTRACT(YEAR FROM (COALESCE(request_details->>'date', request_details->>'start_date'))::date) = $3`,
-      [employeeCode, monthNum, yearNum]
-    ),
-  ]);
+    );
+    permissionMinutes = approvedRes.rows[0]?.used || 0;
+  }
 
-  const usedMinutes = approvedRes.rows[0]?.used || 0;
+  const pendingRes = await pool.query(
+    `SELECT COALESCE(SUM(
+       ROUND(COALESCE(NULLIF(request_details->>'hours_needed', '')::numeric, 0) * 60)
+     ), 0)::int AS pending_mins
+     FROM employee_requests
+     WHERE UPPER(employee_id) = UPPER($1)
+       AND request_type = 'permission'
+       AND status = 'pending'
+       AND EXTRACT(MONTH FROM (COALESCE(request_details->>'date', request_details->>'start_date'))::date) = $2
+       AND EXTRACT(YEAR FROM (COALESCE(request_details->>'date', request_details->>'start_date'))::date) = $3`,
+    [employeeCode, monthNum, yearNum]
+  );
+
   const pendingMinutes = pendingRes.rows[0]?.pending_mins || 0;
-  const remainingMinutes = Math.max(0, limitMinutes - usedMinutes - pendingMinutes);
+  const usedMinutes = countedLateMinutes + permissionMinutes + pendingMinutes;
+  const remainingMinutes = Math.max(0, limitMinutes - usedMinutes);
 
-  return { limitMinutes, usedMinutes, pendingMinutes, remainingMinutes };
+  return {
+    limitMinutes,
+    countedLateMinutes,
+    permissionMinutes,
+    pendingMinutes,
+    usedMinutes,
+    remainingMinutes,
+  };
 }
 
 // GET /api/requests/permission-quota
@@ -380,7 +405,7 @@ const cancelMyRequest = async (req, res) => {
 
     const logs = Array.isArray(existing.audit_logs) ? [...existing.audit_logs] : [];
     logs.push({
-      action: 'cancelled_by_employee',
+      action: 'withdrawn_by_employee',
       actor_name: existing.employee_name || employeeCode,
       actor_role: 'employee',
       timestamp: new Date().toISOString(),
@@ -395,10 +420,126 @@ const cancelMyRequest = async (req, res) => {
       [JSON.stringify(logs), id]
     );
 
-    return res.json({ success: true, request: updated.rows[0], message: 'Request cancelled.' });
+    return res.json({ success: true, request: updated.rows[0], message: 'Request withdrawn.' });
   } catch (err) {
     console.error('cancelMyRequest error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to cancel request.' });
+    return res.status(500).json({ success: false, message: 'Failed to withdraw request.' });
+  }
+};
+
+// POST /api/requests/:id/request-cancel (Employee requests cancellation of an approved request)
+const requestCancelApproved = async (req, res) => {
+  try {
+    await ensureEmployeeRequestsTable();
+    const employeeCode = req.user?.employee_id;
+    const { id } = req.params;
+    const reason = String(req.body?.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ success: false, message: 'Please provide a reason for cancelling this approved request.' });
+    }
+
+    const parentRes = await pool.query(
+      `SELECT * FROM employee_requests WHERE id = $1 AND UPPER(employee_id) = UPPER($2)`,
+      [id, employeeCode]
+    );
+    const parentReq = parentRes.rows[0];
+    if (!parentReq) {
+      return res.status(404).json({ success: false, message: 'Request not found.' });
+    }
+    if (parentReq.status !== 'approved') {
+      return res.status(400).json({ success: false, message: 'Only approved requests can be submitted for cancellation.' });
+    }
+
+    const dupCancel = await pool.query(
+      `SELECT request_number FROM employee_requests
+       WHERE UPPER(employee_id) = UPPER($1)
+         AND request_type = 'cancel_request'
+         AND status = 'pending'
+         AND (request_details->>'parent_request_id')::int = $2
+       LIMIT 1`,
+      [employeeCode, parentReq.id]
+    );
+    if (dupCancel.rows[0]) {
+      return res.status(409).json({
+        success: false,
+        message: `A cancel request (${dupCancel.rows[0].request_number}) is already pending verification.`,
+      });
+    }
+
+    const settings = await getSettingsFromDB();
+    const officeStart = settings?.workingHours?.officeStartTime || '09:00';
+    const officeStartMins = parseTimeToMins(officeStart) ?? 540;
+    const cutoffMins = Math.max(0, officeStartMins - 60);
+    const cutoffHHMM = `${String(Math.floor(cutoffMins / 60)).padStart(2, '0')}:${String(cutoffMins % 60).padStart(2, '0')}`;
+
+    const todayStr = getTodayYmd();
+    const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const currentIstMins = istNow.getUTCHours() * 60 + istNow.getUTCMinutes();
+
+    const details = parentReq.request_details || {};
+    const startDate = String(details.start_date || details.date || '').slice(0, 10);
+    const endDate = String(details.end_date || startDate).slice(0, 10);
+    const workingDates = await getWorkingDates(startDate, endDate);
+
+    const eligibleDates = workingDates.filter((dStr) => {
+      if (dStr > todayStr) return true;
+      if (dStr === todayStr && currentIstMins < cutoffMins) return true;
+      return false;
+    });
+
+    if (eligibleDates.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Cancellation is only allowed at least 1 hour before office start time (${format24To12Hour(cutoffHHMM)}).`,
+      });
+    }
+
+    const cancelNumber = await generateRequestNumber();
+    const cancelDetails = {
+      parent_request_id: parentReq.id,
+      parent_request_number: parentReq.request_number,
+      parent_request_type: parentReq.request_type,
+      cancelled_dates: eligibleDates,
+      start_date: eligibleDates[0],
+      end_date: eligibleDates[eligibleDates.length - 1],
+      date: eligibleDates[0],
+      reason,
+    };
+    const auditLogs = [
+      {
+        action: 'cancel_requested',
+        actor_name: parentReq.employee_name || employeeCode,
+        actor_role: 'employee',
+        timestamp: new Date().toISOString(),
+        comments: reason,
+      },
+    ];
+
+    const insertRes = await pool.query(
+      `INSERT INTO employee_requests (
+        request_number, employee_id, employee_name, request_type,
+        title, description, request_details, status, audit_logs
+      ) VALUES ($1, $2, $3, 'cancel_request', $4, $5, $6::jsonb, 'pending', $7::jsonb)
+      RETURNING *`,
+      [
+        cancelNumber,
+        parentReq.employee_id,
+        parentReq.employee_name,
+        `Cancel Request: ${parentReq.request_number}`,
+        reason,
+        JSON.stringify(cancelDetails),
+        JSON.stringify(auditLogs),
+      ]
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: `Cancel Request ${cancelNumber} submitted for Admin/HR verification.`,
+      request: insertRes.rows[0],
+    });
+  } catch (err) {
+    console.error('requestCancelApproved error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to submit cancel request.' });
   }
 };
 
@@ -569,6 +710,51 @@ const reviewRequest = async (req, res) => {
             reviewerName,
           ]
         );
+      } else if (targetReq.request_type === 'cancel_request') {
+        const parentId = details.parent_request_id;
+        const parentNumber = details.parent_request_number;
+        const parentType = details.parent_request_type;
+        const cancelledDates = Array.isArray(details.cancelled_dates)
+          ? details.cancelled_dates
+          : [startDate].filter(Boolean);
+
+        for (const dStr of cancelledDates) {
+          if (parentType === 'leave' || parentType === 'half_day') {
+            await client.query(
+              `DELETE FROM attendance
+               WHERE UPPER(employee_id) = UPPER($1)
+                 AND attendance_date = $2
+                 AND validation_method IN ('Leave Request', 'Half-Day Request')`,
+              [targetReq.employee_id, dStr]
+            );
+          } else if (parentType === 'permission') {
+            await client.query(
+              `DELETE FROM employee_permissions
+               WHERE UPPER(employee_id) = UPPER($1)
+                 AND permission_date = $2
+                 AND reason LIKE $3`,
+              [targetReq.employee_id, dStr, `%${parentNumber}%`]
+            );
+          }
+        }
+
+        if (parentId) {
+          const pRes = await client.query(`SELECT audit_logs FROM employee_requests WHERE id = $1`, [parentId]);
+          const pLogs = Array.isArray(pRes.rows[0]?.audit_logs) ? [...pRes.rows[0].audit_logs] : [];
+          pLogs.push({
+            action: 'cancelled_by_admin',
+            actor_name: reviewerName,
+            actor_role: reviewerRole,
+            timestamp: new Date().toISOString(),
+            comments: `Cancelled via ${targetReq.request_number}${reviewNote ? `: ${reviewNote}` : ''}`,
+          });
+          await client.query(
+            `UPDATE employee_requests
+             SET status = 'cancelled', audit_logs = $1::jsonb, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $2`,
+            [JSON.stringify(pLogs), parentId]
+          );
+        }
       }
     }
 
@@ -605,12 +791,16 @@ const reviewRequest = async (req, res) => {
         ? 'Absent / Leave'
         : targetReq.request_type === 'half_day'
           ? 'Half-Day'
-          : 'Permission';
+          : targetReq.request_type === 'cancel_request'
+            ? 'Cancel'
+            : 'Permission';
     const notifTitle = isApprove
       ? `${typeText} Request Approved`
       : `${typeText} Request Rejected`;
     const notifBody = isApprove
-      ? `Your ${typeText} request (${targetReq.request_number}) has been approved by ${reviewerName}.`
+      ? targetReq.request_type === 'cancel_request'
+        ? `Your cancellation request (${targetReq.request_number}) was approved by ${reviewerName}. You can mark attendance normally.`
+        : `Your ${typeText} request (${targetReq.request_number}) has been approved by ${reviewerName}.`
       : `Your ${typeText} request (${targetReq.request_number}) was rejected by ${reviewerName}. Reason: ${reviewNote}`;
 
     void createMobileNotification({
@@ -644,6 +834,7 @@ module.exports = {
   submitRequest,
   getMyRequests,
   cancelMyRequest,
+  requestCancelApproved,
   getPermissionQuota,
   getAllRequests,
   reviewRequest,

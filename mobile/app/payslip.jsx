@@ -347,7 +347,8 @@ export default function PayslipScreen() {
             </Card>
 
             <Button
-              title={downloading ? 'Preparing Signed PDF...' : 'Download Signed Payslip (PDF)'}
+              title="Download Signed Payslip (PDF)"
+              loadingText="Downloading..."
               onPress={handleDownload}
               loading={downloading}
               disabled={downloading}

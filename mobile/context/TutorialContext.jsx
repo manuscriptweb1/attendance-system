@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Dimensions, View } from 'react-native';
+import { AppState, Dimensions, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const TUTORIAL_STORAGE_KEY = 'app_tutorial_completed_v1';
@@ -268,11 +268,27 @@ export function TutorialProvider({ children }) {
         if (typeof onAlreadyCompleted === 'function') {
           onAlreadyCompleted();
         }
-      } else {
-        setTimeout(() => {
-          startTutorial();
-        }, 650);
+        return;
       }
+
+      const launchWhenActive = () => {
+        if (AppState.currentState === 'active') {
+          setTimeout(() => {
+            startTutorial();
+          }, 800);
+        } else {
+          const sub = AppState.addEventListener('change', (nextState) => {
+            if (nextState === 'active') {
+              sub?.remove?.();
+              setTimeout(() => {
+                startTutorial();
+              }, 800);
+            }
+          });
+        }
+      };
+
+      launchWhenActive();
     } catch {
       if (typeof onAlreadyCompleted === 'function') {
         onAlreadyCompleted();

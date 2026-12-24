@@ -72,6 +72,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const hasAnimatedInitialRef = useRef(false);
   const animateFromZeroNextRef = useRef(false);
   const isAnimatingRingRef = useRef(false);
+  const latestProfileIncompleteRef = useRef(null);
   const AnimatedCircle = useMemo(() => Animated.createAnimatedComponent(Circle), []);
 
   const applyDashboardPayload = (d, isActiveCheck = () => true) => {
@@ -90,10 +91,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     setCheckOutEnabled(d.check_out_enabled !== false);
     setSelfieRequired(d.selfie_required !== false);
     setWfhEnabled(d.wfh_enabled === true);
-    if (typeof onProfileStatus === 'function') {
-      onProfileStatus(Boolean(d.is_profile_incomplete ?? d.user?.is_profile_incomplete));
-    }
+    latestProfileIncompleteRef.current = Boolean(d.is_profile_incomplete ?? d.user?.is_profile_incomplete);
   };
+
+  useEffect(() => {
+    if (!initialLoading && isAppUnlocked && latestProfileIncompleteRef.current !== null && typeof onProfileStatus === 'function') {
+      onProfileStatus(latestProfileIncompleteRef.current);
+    }
+  }, [initialLoading, isAppUnlocked]);
 
   // Auto-scroll announcements when there are more than 2 active announcements
   useEffect(() => {

@@ -14,6 +14,7 @@ const inferLoadingText = (title = '') => {
   if (lower.includes('verify') || lower.includes('continue')) return 'Verifying...';
   if (lower.includes('reset password')) return 'Resetting Password...';
   if (lower.includes('update password')) return 'Updating Password...';
+  if (lower.includes('download')) return 'Downloading...';
   if (lower.includes('save')) return 'Saving...';
   return 'Submitting...';
 };

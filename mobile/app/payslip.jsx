@@ -11,12 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import {
-  getSavedDownloadsDirUri,
-  requestFilesPermission,
-  revokeFilesPermission,
-  writeBase64PdfToSavedDir,
-} from '../utils/filePermissions';
+import { savePdfToDownloads } from '../utils/filePermissions';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -129,25 +124,8 @@ export default function PayslipScreen() {
           encoding: FileSystem.EncodingType.Base64,
         });
 
-        let savedDirUri = await getSavedDownloadsDirUri();
-        if (savedDirUri) {
-          try {
-            await writeBase64PdfToSavedDir(savedDirUri, fileName, base64Data);
-            showAlert({
-              type: 'success',
-              title: 'Payslip Saved',
-              message: `${fileName} saved to your Downloads folder.`,
-            });
-            return;
-          } catch {
-            await revokeFilesPermission();
-            savedDirUri = null;
-          }
-        }
-
-        const perm = await requestFilesPermission();
-        if (perm.granted && perm.directoryUri) {
-          await writeBase64PdfToSavedDir(perm.directoryUri, fileName, base64Data);
+        const saveResult = await savePdfToDownloads(fileName, base64Data);
+        if (saveResult.saved) {
           showAlert({
             type: 'success',
             title: 'Payslip Saved',
@@ -249,14 +227,16 @@ export default function PayslipScreen() {
             {/* Payslip Preview Card (with Signature) */}
             <Card style={{ marginBottom: 14 }}>
               <View style={[styles.companyHeader, { borderBottomColor: colors.border }]}>
-                <Image
-                  source={company?.logo_url ? { uri: company.logo_url } : require('../assets/brand-logo.png')}
-                  style={styles.companyLogo}
-                  resizeMode="contain"
-                />
-                <Text style={[styles.companyName, { color: colors.text }]}>
-                  {company?.name || 'Manuscript Technomedia LLP'}
-                </Text>
+                <View style={styles.companyBrandRow}>
+                  <Image
+                    source={company?.logo_url ? { uri: company.logo_url } : require('../assets/brand-logo.png')}
+                    style={styles.companyLogo}
+                    resizeMode="contain"
+                  />
+                  <Text style={[styles.companyName, { color: colors.text }]}>
+                    {company?.name || 'Manuscript Technomedia LLP'}
+                  </Text>
+                </View>
                 <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
                   Payslip for {MONTH_NAMES[month - 1]} {year}
                 </Text>
@@ -396,11 +376,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   topTitle: { fontSize: 17, fontWeight: '800' },
+  companyBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginBottom: 4,
+  },
   companyLogo: {
-    width: 48,
-    height: 48,
-    marginBottom: 8,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 7,
   },
   scrollContent: { padding: 16, paddingBottom: 40 },
   monthSwitcher: {

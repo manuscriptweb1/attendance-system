@@ -874,23 +874,25 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       {/* Compact Quick Action 2x2 Grid */}
       <View style={styles.quickGrid}>
         <View style={styles.quickRow}>
-          <TouchableOpacity
-            style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() =>
-              onNavigateTab ? onNavigateTab(1) : router.push('/(tabs)/attendance')
-            }
-            activeOpacity={0.8}
-          >
-            <View style={[styles.tileIcon, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
-              <Feather name="clock" size={16} color="#2563EB" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Attendance</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Monthly timeline</Text>
-            </View>
-          </TouchableOpacity>
+          <View style={styles.tileSlot}>
+            <TouchableOpacity
+              style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() =>
+                onNavigateTab ? onNavigateTab(1) : router.push('/(tabs)/attendance')
+              }
+              activeOpacity={0.8}
+            >
+              <View style={[styles.tileIcon, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
+                <Feather name="clock" size={16} color="#2563EB" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>Attendance</Text>
+                <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>Monthly timeline</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
 
-          <SpotlightTarget id="home_qr_pass" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
+          <SpotlightTarget id="home_qr_pass" scrollViewRef={scrollViewRef} style={styles.tileSlot}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/id-card?side=back')}
@@ -899,16 +901,16 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(13, 148, 136, 0.12)' }]}>
               <Feather name="credit-card" size={16} color="#0D9488" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>QR Pass</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Attendance QR &amp; ID</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>QR Pass</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>Attendance QR &amp; ID</Text>
             </View>
           </TouchableOpacity>
           </SpotlightTarget>
         </View>
 
         <View style={styles.quickRow}>
-          <SpotlightTarget id="home_holidays_tile" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
+          <SpotlightTarget id="home_holidays_tile" scrollViewRef={scrollViewRef} style={styles.tileSlot}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/holidays')}
@@ -917,14 +919,14 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(124, 58, 237, 0.12)' }]}>
               <Feather name="calendar" size={16} color="#7C3AED" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Holidays</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Company schedule</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>Holidays</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>Company schedule</Text>
             </View>
           </TouchableOpacity>
           </SpotlightTarget>
 
-          <SpotlightTarget id="home_settings_tile" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
+          <SpotlightTarget id="home_settings_tile" scrollViewRef={scrollViewRef} style={styles.tileSlot}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/settings')}
@@ -933,9 +935,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(100, 116, 139, 0.12)' }]}>
               <Feather name="settings" size={16} color="#475569" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Settings</Text>
-              <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Theme & security</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>Settings</Text>
+              <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>Theme &amp; security</Text>
             </View>
           </TouchableOpacity>
           </SpotlightTarget>
@@ -943,7 +945,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
         {/* ID Card & Payslip 2x2 Row */}
         <View style={styles.quickRow}>
-          <SpotlightTarget id="home_id_card" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
+          <SpotlightTarget id="home_id_card" scrollViewRef={scrollViewRef} style={styles.tileSlot}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/id-card?side=front')}
@@ -952,8 +954,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(79, 70, 229, 0.12)' }]}>
               <Feather name="credit-card" size={16} color="#4F46E5" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>ID Card</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>ID Card</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
                 Digital ID card
               </Text>
@@ -961,7 +963,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           </TouchableOpacity>
           </SpotlightTarget>
 
-          <SpotlightTarget id="home_payslip" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
+          <SpotlightTarget id="home_payslip" scrollViewRef={scrollViewRef} style={styles.tileSlot}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/payslip')}
@@ -970,8 +972,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             <View style={[styles.tileIcon, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
               <Feather name="file-text" size={16} color="#16A34A" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.tileTitle, { color: colors.textPrimary }]}>Payslip</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.tileTitle, { color: colors.textPrimary }]} numberOfLines={1}>Payslip</Text>
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]} numberOfLines={1}>
                 Monthly payslip
               </Text>
@@ -1336,8 +1338,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  tileSlot: {
+    flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
   quickTile: {
     flex: 1,
+    minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,

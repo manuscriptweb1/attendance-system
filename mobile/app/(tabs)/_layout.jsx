@@ -91,7 +91,7 @@ export default function TabsLayout() {
 
   useEffect(() => {
     registerTabNavigator((idx) => {
-      scrollToTab(idx, true);
+      scrollToTab(idx, false);
     });
     registerOnTutorialFinish(() => {
       if (!hasPromptedIncompleteRef.current && isProfileIncompleteRef.current) {

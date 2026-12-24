@@ -38,12 +38,14 @@ export default function TutorialOverlay() {
   const rw = hasRect ? Math.min(winW - rx, spotlightRect.width + PAD * 2) : 0;
   const rh = hasRect ? Math.min(winH - ry, spotlightRect.height + PAD * 2) : 0;
 
-  // Place tooltip below spotlight if there's room, otherwise above
-  const showBelow = hasRect ? ry + rh + 210 < winH - insets.bottom : true;
+  // Place tooltip below if there is enough space, otherwise above; if tall card, place in whichever side has more room
+  const spaceBelow = hasRect ? winH - insets.bottom - (ry + rh) : 240;
+  const spaceAbove = hasRect ? ry - insets.top : 0;
+  const showBelow = hasRect ? (spaceBelow >= 200 || spaceBelow >= spaceAbove) : true;
   const tooltipTop = hasRect
     ? showBelow
-      ? Math.min(winH - 220 - insets.bottom, ry + rh + 14)
-      : Math.max(insets.top + 16, ry - 200)
+      ? Math.min(winH - 210 - insets.bottom, ry + rh + 12)
+      : Math.max(insets.top + 12, ry - 190)
     : Math.max(120, winH * 0.35);
 
   const scrimColor = 'rgba(2, 6, 23, 0.72)';

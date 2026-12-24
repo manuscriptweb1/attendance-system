@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getMonthlyAttendance } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { SpotlightTarget } from '../../context/TutorialContext';
+import { useTutorial, SpotlightTarget } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import { getCachedData, setCachedData } from '../../utils/cache';
 import Card from '../../components/ui/Card';
@@ -29,6 +29,8 @@ const DAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export default function AttendanceScreen({ isActive = false, attendanceSyncEvent = null }) {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { trackScrollOffset } = useTutorial();
+  const scrollViewRef = useRef(null);
   const insets = useSafeAreaInsets();
   const { horizontalPadding, containerStyle } = useResponsive();
   const isActiveRef = useRef(isActive);
@@ -617,6 +619,9 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
 
   return (
           <ScrollView
+        ref={scrollViewRef}
+        scrollEventThrottle={16}
+        onScroll={(e) => trackScrollOffset('tab_1', e.nativeEvent?.contentOffset?.y || 0)}
         style={[styles.container, { backgroundColor: colors.background }]}
         contentContainerStyle={[
           styles.content,
@@ -690,7 +695,7 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
       </View>
 
       {/* Interactive Attendance Matrix Calendar */}
-      <SpotlightTarget id="attendance_calendar">
+      <SpotlightTarget id="attendance_calendar" scrollViewRef={scrollViewRef}>
         <Card style={styles.calendarCard}>
         <View style={styles.calendarTopRow}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Attendance Calendar</Text>

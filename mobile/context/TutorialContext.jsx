@@ -64,9 +64,9 @@ export const TUTORIAL_STEPS = [
   {
     id: 'attendance_calendar',
     tab: 1,
-    title: 'Monthly Attendance Details',
+    title: 'Tap Any Date for Details',
     description:
-      'View your monthly attendance calendar. Tap any date to inspect full check-in/out times, working hours, location, and status details.',
+      'Tap any date on this calendar to view full attendance details including check-in/out time, working hours, location, and status.',
   },
   {
     id: 'requests_apply',
@@ -153,14 +153,14 @@ export function TutorialProvider({ children }) {
       tabNavigatorRef.current(step.tab);
     }
 
-    const attemptMeasure = (retryCount = 0, didScroll = false) => {
+    const attemptMeasure = (retryCount = 0, didScroll = false, prevRect = null) => {
       const entry = targetsRef.current[step.id];
       const node = entry?.ref?.current;
       const scrollNode = entry?.scrollViewRef?.current;
 
       if (!node || typeof node.measureInWindow !== 'function') {
-        if (retryCount < 10) {
-          measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, didScroll), 150);
+        if (retryCount < 15) {
+          measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, didScroll, null), 120);
         } else {
           setSpotlightRect(null);
         }
@@ -169,24 +169,44 @@ export function TutorialProvider({ children }) {
 
       node.measureInWindow((x, y, width, height) => {
         if (!width || !height) {
-          if (retryCount < 10) {
-            measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, didScroll), 150);
+          if (retryCount < 15) {
+            measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, didScroll, null), 120);
           }
           return;
         }
 
-        const { height: winH } = Dimensions.get('window');
-        const safeTop = 105;
-        const safeBottom = winH - 250;
+        const { width: winW, height: winH } = Dimensions.get('window');
+
+        // Ensure horizontal tab pager has settled on screen before locking spotlight
+        if (x < -4 || x + width > winW + 4) {
+          if (retryCount < 15) {
+            measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, didScroll, null), 100);
+            return;
+          }
+        }
+
+        // Wait for layout/animation to stabilize across two consecutive checks
+        if (!prevRect || Math.abs(x - prevRect.x) > 1.5 || Math.abs(y - prevRect.y) > 1.5) {
+          if (retryCount < 15) {
+            measureTimerRef.current = setTimeout(
+              () => attemptMeasure(retryCount + 1, didScroll, { x, y, width, height }),
+              80
+            );
+            return;
+          }
+        }
+
+        const safeTop = 95;
+        const safeBottom = winH - 90;
 
         if (!didScroll && scrollNode && typeof scrollNode.scrollTo === 'function' && (y < safeTop || y + height > safeBottom)) {
           const scrollKey = `tab_${step.tab}`;
           const currentY = scrollOffsetsRef.current[scrollKey] || 0;
-          const desiredCenterY = Math.max(120, (winH - 260) * 0.35);
-          const targetScrollY = Math.max(0, currentY + (y - desiredCenterY));
+          const desiredTop = height > winH * 0.45 ? 110 : Math.max(115, (winH - 260) * 0.32);
+          const targetScrollY = Math.max(0, currentY + (y - desiredTop));
           scrollNode.scrollTo({ y: targetScrollY, animated: true });
           scrollOffsetsRef.current[scrollKey] = targetScrollY;
-          measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, true), 420);
+          measureTimerRef.current = setTimeout(() => attemptMeasure(retryCount + 1, true, null), 420);
           return;
         }
 
@@ -194,7 +214,7 @@ export function TutorialProvider({ children }) {
       });
     };
 
-    measureTimerRef.current = setTimeout(() => attemptMeasure(0, false), 280);
+    measureTimerRef.current = setTimeout(() => attemptMeasure(0, false, null), 220);
   }, []);
 
   const finishTutorial = useCallback(async () => {

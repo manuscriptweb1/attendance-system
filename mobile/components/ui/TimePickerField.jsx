@@ -51,6 +51,7 @@ export default function TimePickerField({
   const [hour12, setHour12] = useState(initial.hour12);
   const [minute, setMinute] = useState(initial.minute);
   const [period, setPeriod] = useState(initial.period);
+  const [step, setStep] = useState('hour');
 
   useEffect(() => {
     if (open) {
@@ -58,6 +59,7 @@ export default function TimePickerField({
       setHour12(p.hour12);
       setMinute(p.minute);
       setPeriod(p.period);
+      setStep('hour');
     }
   }, [open, value]);
 
@@ -118,15 +120,55 @@ export default function TimePickerField({
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
-                {/* Live 12-Hour Preview & AM/PM Switch */}
+                {/* Clean 12-Hour Interactive Clock Header + AM/PM Switch */}
                 <View style={[styles.previewBar, { borderBottomColor: colors.borderSubtle }]}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={[styles.previewTitle, { color: colors.textSecondary }]}>
-                      Selected Time (12-Hour)
+                      {step === 'hour' ? 'Step 1: Choose Hour' : 'Step 2: Choose Minute'}
                     </Text>
-                    <Text style={[styles.previewTime, { color: colors.textPrimary }]}>
-                      {hour12}:{String(minute).padStart(2, '0')} {period}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 4 }}>
+                      <TouchableOpacity
+                        onPress={() => setStep('hour')}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 8,
+                          backgroundColor: step === 'hour' ? colors.primaryBlueLight : colors.cardElevated,
+                          borderWidth: 1,
+                          borderColor: step === 'hour' ? colors.primaryBlue : colors.border,
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.previewTime,
+                            { color: step === 'hour' ? colors.primaryBlue : colors.textPrimary },
+                          ]}
+                        >
+                          {String(hour12).padStart(2, '0')}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={[styles.previewTime, { color: colors.textSecondary }]}>:</Text>
+                      <TouchableOpacity
+                        onPress={() => setStep('minute')}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 8,
+                          backgroundColor: step === 'minute' ? colors.primaryBlueLight : colors.cardElevated,
+                          borderWidth: 1,
+                          borderColor: step === 'minute' ? colors.primaryBlue : colors.border,
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.previewTime,
+                            { color: step === 'minute' ? colors.primaryBlue : colors.textPrimary },
+                          ]}
+                        >
+                          {String(minute).padStart(2, '0')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
                   <View style={[styles.ampmWrap, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
@@ -138,7 +180,7 @@ export default function TimePickerField({
                           onPress={() => setPeriod(p)}
                           style={[
                             styles.ampmBtn,
-                            active && { backgroundColor: colors.primary },
+                            active && { backgroundColor: colors.primaryBlue },
                           ]}
                         >
                           <Text
@@ -156,91 +198,104 @@ export default function TimePickerField({
                 </View>
 
                 <View style={styles.pickerBody}>
-                  {/* Hour 1-12 */}
-                  <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
-                    Hour
-                  </Text>
-                  <View style={styles.grid}>
-                    {HOURS_12.map((h) => {
-                      const active = hour12 === h;
-                      return (
-                        <TouchableOpacity
-                          key={h}
-                          onPress={() => setHour12(h)}
-                          style={[
-                            styles.cell,
-                            {
-                              backgroundColor: active ? colors.primary : colors.cardElevated,
-                              borderColor: active ? colors.primary : colors.border,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: '700',
-                              color: active ? '#FFFFFF' : colors.textPrimary,
-                            }}
-                          >
-                            {h}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* Minute 00-59 */}
-                  <View style={styles.minHeaderRow}>
-                    <Text style={[styles.sectionSub, { color: colors.textSecondary, marginBottom: 0 }]}>
-                      Minute
-                    </Text>
-                    <View style={styles.fineStepRow}>
-                      <TouchableOpacity
-                        onPress={() => adjustMinute(-1)}
-                        style={[styles.stepBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
-                      >
-                        <Feather name="minus" size={13} color={colors.textPrimary} />
-                      </TouchableOpacity>
-                      <Text style={[styles.minReadout, { color: colors.textPrimary }]}>
-                        :{String(minute).padStart(2, '0')}
+                  {step === 'hour' ? (
+                    <>
+                      <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                        Tap an Hour ({period}) — next you’ll pick minutes
                       </Text>
-                      <TouchableOpacity
-                        onPress={() => adjustMinute(1)}
-                        style={[styles.stepBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
-                      >
-                        <Feather name="plus" size={13} color={colors.textPrimary} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <View style={styles.grid}>
-                    {QUICK_MINUTES.map((m) => {
-                      const active = minute === m;
-                      return (
+                      <View style={styles.grid}>
+                        {HOURS_12.map((h) => {
+                          const active = hour12 === h;
+                          return (
+                            <TouchableOpacity
+                              key={h}
+                              onPress={() => {
+                                setHour12(h);
+                                setStep('minute');
+                              }}
+                              style={[
+                                styles.cell,
+                                {
+                                  backgroundColor: active ? colors.primaryBlueLight : colors.cardElevated,
+                                  borderColor: active ? colors.primaryBlue : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 13.5,
+                                  fontWeight: '700',
+                                  color: active ? colors.primaryBlue : colors.textPrimary,
+                                }}
+                              >
+                                {h} {period}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.minHeaderRow}>
                         <TouchableOpacity
-                          key={m}
-                          onPress={() => setMinute(m)}
-                          style={[
-                            styles.cell,
-                            {
-                              backgroundColor: active ? colors.primary : colors.cardElevated,
-                              borderColor: active ? colors.primary : colors.border,
-                            },
-                          ]}
+                          onPress={() => setStep('hour')}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
                         >
-                          <Text
-                            style={{
-                              fontSize: 12.5,
-                              fontWeight: '600',
-                              color: active ? '#FFFFFF' : colors.textPrimary,
-                            }}
-                          >
-                            :{String(m).padStart(2, '0')}
+                          <Feather name="chevron-left" size={14} color={colors.primaryBlue} />
+                          <Text style={[styles.sectionSub, { color: colors.primaryBlue, marginBottom: 0 }]}>
+                            Change Hour ({hour12} {period})
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                        <View style={styles.fineStepRow}>
+                          <TouchableOpacity
+                            onPress={() => adjustMinute(-1)}
+                            style={[styles.stepBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
+                          >
+                            <Feather name="minus" size={13} color={colors.textPrimary} />
+                          </TouchableOpacity>
+                          <Text style={[styles.minReadout, { color: colors.textPrimary }]}>
+                            :{String(minute).padStart(2, '0')}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => adjustMinute(1)}
+                            style={[styles.stepBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
+                          >
+                            <Feather name="plus" size={13} color={colors.textPrimary} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      <View style={styles.grid}>
+                        {QUICK_MINUTES.map((m) => {
+                          const active = minute === m;
+                          return (
+                            <TouchableOpacity
+                              key={m}
+                              onPress={() => setMinute(m)}
+                              style={[
+                                styles.cell,
+                                {
+                                  backgroundColor: active ? colors.primaryBlueLight : colors.cardElevated,
+                                  borderColor: active ? colors.primaryBlue : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: '700',
+                                  color: active ? colors.primaryBlue : colors.textPrimary,
+                                }}
+                              >
+                                {hour12}:{String(m).padStart(2, '0')}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
                 </View>
 
                 <View style={[styles.footer, { borderTopColor: colors.borderSubtle }]}>
@@ -252,10 +307,13 @@ export default function TimePickerField({
                     style={{ flex: 1, marginRight: 8 }}
                   />
                   <Button
-                    title="Set Time"
+                    title={step === 'hour' ? 'Next: Minutes' : `Set ${hour12}:${String(minute).padStart(2, '0')} ${period}`}
                     size="sm"
-                    onPress={handleConfirm}
-                    style={{ flex: 1.2 }}
+                    onPress={() => {
+                      if (step === 'hour') setStep('minute');
+                      else handleConfirm();
+                    }}
+                    style={{ flex: 1.4, backgroundColor: step === 'hour' ? colors.primaryBlue : (colors.success || '#16A34A') }}
                   />
                 </View>
               </View>

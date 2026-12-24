@@ -636,13 +636,16 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
 
     if (selectedCard === 'card_1') {
       if (!String(formData.name || '').trim()) {
-        nextErrors.general = 'Full name is required.';
+        nextErrors.name = 'Full legal name is required.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (formData.name.trim() !== (profile?.name || '')) {
         requestedChanges.name = formData.name.trim();
       }
-      if (formData.date_of_birth && !/^\d{4}-\d{2}-\d{2}$/.test(formData.date_of_birth.trim())) {
-        nextErrors.general = 'Date of Birth must be in YYYY-MM-DD format.';
+      if (!String(formData.date_of_birth || '').trim()) {
+        nextErrors.dob = 'Date of Birth is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{4}-\d{2}-\d{2}$/.test(formData.date_of_birth.trim())) {
+        nextErrors.dob = 'Date of Birth must be in YYYY-MM-DD format.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (formData.date_of_birth !== (profile?.date_of_birth?.split('T')[0] || '')) {
         requestedChanges.date_of_birth = formData.date_of_birth;
@@ -654,45 +657,71 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         requestedChanges.blood_group = formData.blood_group;
     } else if (selectedCard === 'card_2') {
       const emailVal = String(formData.personal_email || '').trim();
-      if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-        nextErrors.general = 'Please enter a valid personal email address.';
+      if (!emailVal) {
+        nextErrors.personalEmail = 'Personal email is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        nextErrors.personalEmail = 'Please enter a valid personal email address.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (emailVal !== (profile?.personal_email || profile?.email || '')) {
         requestedChanges.personal_email = emailVal;
       }
       const mobDigits = String(formData.mobile || '').replace(/\D/g, '');
-      if (formData.mobile && !/^\d{10}$/.test(mobDigits)) {
-        nextErrors.general = 'Mobile number must be 10 digits.';
+      if (!mobDigits) {
+        nextErrors.mobile = 'Primary mobile number is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{10}$/.test(mobDigits)) {
+        nextErrors.mobile = 'Mobile number must be 10 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (mobDigits !== String(profile?.mobile || profile?.phone || '').replace(/\D/g, '')) {
         requestedChanges.mobile = mobDigits;
       }
-      const altDigits = String(formData.alternate_phone_number || '').replace(/\D/g, '');
-      if (formData.alternate_phone_number && !/^\d{10}$/.test(altDigits)) {
-        nextErrors.general = 'Alternate phone number must be 10 digits.';
+      const altRaw = String(formData.alternate_phone_number || '').trim();
+      const altDigits = altRaw.replace(/\D/g, '');
+      if (altRaw && altRaw.toUpperCase() !== 'NULL' && !/^\d{10}$/.test(altDigits)) {
+        nextErrors.altPhone = 'Alternate phone number must be 10 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (altDigits !== String(profile?.alternate_phone_number || '').replace(/\D/g, '')) {
         requestedChanges.alternate_phone_number = altDigits;
       }
     } else if (selectedCard === 'card_3') {
+      const emName = String(formData.emergency_contact_name || '').trim();
+      const emRel = String(formData.emergency_contact_relation || '').trim();
       const emPhone = String(formData.emergency_contact_phone || '').replace(/\D/g, '');
-      if (formData.emergency_contact_phone && !/^\d{10}$/.test(emPhone)) {
-        nextErrors.general = 'Emergency contact phone must be 10 digits.';
+      if (!emName) {
+        nextErrors.emName = 'Emergency contact name is required.';
         firstScrollKey = firstScrollKey || 'cardSection';
       }
-      if (formData.emergency_contact_name !== (profile?.emergency_contact_name || ''))
-        requestedChanges.emergency_contact_name = formData.emergency_contact_name;
-      if (formData.emergency_contact_relation !== (profile?.emergency_contact_relation || ''))
-        requestedChanges.emergency_contact_relation = formData.emergency_contact_relation;
-      if (!nextErrors.general && emPhone !== String(profile?.emergency_contact_phone || '').replace(/\D/g, ''))
+      if (!emRel) {
+        nextErrors.emRelation = 'Relationship is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (!emPhone) {
+        nextErrors.emPhone = 'Emergency contact phone is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{10}$/.test(emPhone)) {
+        nextErrors.emPhone = 'Emergency contact phone must be 10 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (emName && emName !== (profile?.emergency_contact_name || ''))
+        requestedChanges.emergency_contact_name = emName;
+      if (emRel && emRel !== (profile?.emergency_contact_relation || ''))
+        requestedChanges.emergency_contact_relation = emRel;
+      if (!nextErrors.emPhone && emPhone !== String(profile?.emergency_contact_phone || '').replace(/\D/g, ''))
         requestedChanges.emergency_contact_phone = emPhone;
     } else if (selectedCard === 'card_4') {
       const currentFormatted = formatAddressString(currentAddr);
       const permFormatted = sameAsCurrentAddress ? currentFormatted : formatAddressString(permAddr);
-      if (currentAddr.pin_code && !/^\d{6}$/.test(String(currentAddr.pin_code).trim())) {
+      if (!String(currentAddr.address_line1 || '').trim() || !String(currentAddr.city || '').trim() || !String(currentAddr.state || '').trim()) {
+        nextErrors.address = 'Please enter Address Line 1, City, and State for your current address.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{6}$/.test(String(currentAddr.pin_code || '').trim())) {
         nextErrors.address = 'Current PIN code must be 6 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
-      } else if (!sameAsCurrentAddress && permAddr.pin_code && !/^\d{6}$/.test(String(permAddr.pin_code).trim())) {
+      } else if (!sameAsCurrentAddress && (!String(permAddr.address_line1 || '').trim() || !String(permAddr.city || '').trim() || !String(permAddr.state || '').trim())) {
+        nextErrors.address = 'Please enter Address Line 1, City, and State for your permanent address.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!sameAsCurrentAddress && !/^\d{6}$/.test(String(permAddr.pin_code || '').trim())) {
         nextErrors.address = 'Permanent PIN code must be 6 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (!currentFormatted) {
@@ -706,35 +735,46 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       if (formData.job_role !== (profile?.job_role || profile?.designation || ''))
         requestedChanges.job_role = formData.job_role;
     } else if (selectedCard === 'card_6') {
-      if (formData.qualification !== (profile?.qualification || ''))
-        requestedChanges.qualification = formData.qualification.trim();
-      if (formData.experience_years !== String(profile?.experience_years ?? ''))
-        requestedChanges.experience_years = formData.experience_years;
+      const qualVal = String(formData.qualification || '').trim();
+      const expVal = String(formData.experience_years ?? '').trim();
+      if (!qualVal) {
+        nextErrors.qualification = 'Highest qualification is required (e.g., B.Sc Computer Science, MCA).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (qualVal !== (profile?.qualification || '')) {
+        requestedChanges.qualification = qualVal;
+      }
+      if (!expVal) {
+        nextErrors.experienceYears = 'Years of experience is required (enter 0 if fresher).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (Number.isNaN(Number(expVal)) || Number(expVal) < 0) {
+        nextErrors.experienceYears = 'Please enter valid numeric years of experience (e.g., 0 or 2.5).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (expVal !== String(profile?.experience_years ?? '')) {
+        requestedChanges.experience_years = expVal;
+      }
       const prevCompVal = String(formData.previous_company || '').trim() || 'NULL';
       if (prevCompVal !== (profile?.previous_company || ''))
         requestedChanges.previous_company = prevCompVal;
     } else if (selectedCard === 'card_7') {
       const panVal = String(formData.pan_card_number || '').trim().toUpperCase();
-      if (panVal && panVal !== String(profile?.pan_card_number || '').toUpperCase()) {
-        if (panVal.length !== 10 || !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(panVal)) {
-          nextErrors.pan = 'PAN must be 10 characters (e.g. ABCDE1234F).';
-          firstScrollKey = firstScrollKey || ['pan', 'cardSection'];
-        } else {
-          requestedChanges.pan_card_number = panVal;
-        }
+      if (!panVal) {
+        nextErrors.pan = 'PAN Card number is required.';
+        firstScrollKey = firstScrollKey || ['pan', 'cardSection'];
+      } else if (panVal.length !== 10 || !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(panVal)) {
+        nextErrors.pan = 'PAN must be 10 characters (e.g. ABCDE1234F).';
+        firstScrollKey = firstScrollKey || ['pan', 'cardSection'];
+      } else if (panVal !== String(profile?.pan_card_number || '').toUpperCase()) {
+        requestedChanges.pan_card_number = panVal;
       }
       const aadharVal = String(formData.aadhar_card_number || '').replace(/\s/g, '');
-      if (aadharVal && aadharVal !== String(profile?.aadhar_card_number || '').replace(/\s/g, '')) {
-        if (!/^\d{12}$/.test(aadharVal)) {
-          nextErrors.aadhaar = 'Aadhaar number must be exactly 12 digits.';
-          firstScrollKey = firstScrollKey || ['aadhaar', 'cardSection'];
-        } else {
-          requestedChanges.aadhar_card_number = aadharVal;
-        }
-      }
-      if (!panFile) {
-        nextErrors.panDoc = 'Please attach PAN Card (PDF or Image).';
-        firstScrollKey = firstScrollKey || 'proof';
+      if (!aadharVal) {
+        nextErrors.aadhaar = 'Aadhaar Card number is required.';
+        firstScrollKey = firstScrollKey || ['aadhaar', 'cardSection'];
+      } else if (!/^\d{12}$/.test(aadharVal)) {
+        nextErrors.aadhaar = 'Aadhaar number must be exactly 12 digits.';
+        firstScrollKey = firstScrollKey || ['aadhaar', 'cardSection'];
+      } else if (aadharVal !== String(profile?.aadhar_card_number || '').replace(/\s/g, '')) {
+        requestedChanges.aadhar_card_number = aadharVal;
       }
       if (!panFile && !draftData.pan_proof_base64 && !profile?.pan_card_url) {
         nextErrors.panDoc = 'Please attach PAN Card proof (PDF or Image).';
@@ -753,28 +793,67 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         firstScrollKey = firstScrollKey || 'proof';
       }
     } else if (selectedCard === 'card_8') {
+      const bankNameVal = String(formData.bank_name || '').trim();
+      const holderVal = String(formData.account_holder_name || '').trim();
+      const acctVal = String(formData.account_number || '').trim();
+      const confirmAcctVal = String(formData.confirm_account_number || '').trim();
       const ifscVal = String(formData.ifsc_code || '').trim().toUpperCase();
-      if (ifscVal && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
-        nextErrors.general = 'IFSC Code must be 11 characters (e.g., SBIN0001234).';
+      const upiVal = String(formData.upi_id || '').trim();
+      const formattedBranch = formatBankBranchString(bankBranch);
+
+      if (!bankNameVal) {
+        nextErrors.bankName = 'Bank name is required.';
         firstScrollKey = firstScrollKey || 'cardSection';
-      } else if (
-        formData.account_number &&
-        formData.confirm_account_number &&
-        formData.account_number !== formData.confirm_account_number
-      ) {
+      }
+      if (!holderVal) {
+        nextErrors.accountHolder = 'Account holder name is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (!acctVal) {
+        nextErrors.accountNumber = 'Account number is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{6,20}$/.test(acctVal)) {
+        nextErrors.accountNumber = 'Account number must be 6 to 20 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (!confirmAcctVal) {
+        nextErrors.confirmAccount = 'Please re-enter account number to confirm.';
+        firstScrollKey = firstScrollKey || ['confirmAccount', 'cardSection'];
+      } else if (acctVal !== confirmAcctVal) {
         nextErrors.confirmAccount = 'Bank account numbers do not match.';
         firstScrollKey = firstScrollKey || ['confirmAccount', 'cardSection'];
-      } else {
-        if (formData.bank_name !== (profile?.bank_name || '')) requestedChanges.bank_name = formData.bank_name;
-        if (formData.account_holder_name !== (profile?.account_holder_name || ''))
-          requestedChanges.account_holder_name = formData.account_holder_name;
-        if (formData.account_number !== (profile?.account_number || ''))
-          requestedChanges.account_number = formData.account_number;
-        if (ifscVal !== String(profile?.ifsc_code || '').toUpperCase())
-          requestedChanges.ifsc_code = ifscVal;
-        if (formData.upi_id !== (profile?.upi_id || '')) requestedChanges.upi_id = formData.upi_id;
+      }
+      if (!ifscVal) {
+        nextErrors.ifsc = 'IFSC Code is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
+        nextErrors.ifsc = 'IFSC Code must be 11 characters (e.g., SBIN0001234).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (!upiVal) {
+        nextErrors.upi = 'UPI ID is required (e.g., name@okaxis).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^[^\s@]+@[^\s@]+$/.test(upiVal)) {
+        nextErrors.upi = 'Please enter a valid UPI ID (e.g., name@okaxis).';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
+      if (!String(bankBranch.address_line1 || '').trim() || !String(bankBranch.city || '').trim() || !String(bankBranch.state || '').trim() || !formattedBranch) {
+        nextErrors.bankAddress = 'Bank branch address (Line 1, City, State & PIN) is required.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      } else if (!/^\d{6}$/.test(String(bankBranch.pin_code || '').trim())) {
+        nextErrors.bankAddress = 'Bank branch PIN code must be 6 digits.';
+        firstScrollKey = firstScrollKey || 'cardSection';
+      }
 
-        const formattedBranch = formatBankBranchString(bankBranch);
+      if (
+        !nextErrors.bankName && !nextErrors.accountHolder && !nextErrors.accountNumber &&
+        !nextErrors.confirmAccount && !nextErrors.ifsc && !nextErrors.upi && !nextErrors.bankAddress
+      ) {
+        if (bankNameVal !== (profile?.bank_name || '')) requestedChanges.bank_name = bankNameVal;
+        if (holderVal !== (profile?.account_holder_name || '')) requestedChanges.account_holder_name = holderVal;
+        if (acctVal !== (profile?.account_number || '')) requestedChanges.account_number = acctVal;
+        if (ifscVal !== String(profile?.ifsc_code || '').toUpperCase()) requestedChanges.ifsc_code = ifscVal;
+        if (upiVal !== (profile?.upi_id || '')) requestedChanges.upi_id = upiVal;
         if (formattedBranch) requestedChanges.bank_address = formattedBranch;
       }
     } else if (selectedCard === 'card_9') {
@@ -1407,19 +1486,31 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <View>
             <Input
               compact
-              label="Full Legal Name"
+              label="Full Legal Name *"
               placeholder="e.g., Mohamed Mushraf"
               value={formData.name}
-              onChangeText={(v) => setFormData((p) => ({ ...p, name: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, name: v }));
+                if (updateErrors.name) setUpdateErrors((e) => ({ ...e, name: '' }));
+              }}
+              error={updateErrors.name || undefined}
             />
             <DatePickerField
-              label="Date of Birth (DD-MM-YYYY)"
+              label="Date of Birth (DD-MM-YYYY) *"
               value={formData.date_of_birth}
-              onChange={(v) => setFormData((p) => ({ ...p, date_of_birth: v }))}
+              onChange={(v) => {
+                setFormData((p) => ({ ...p, date_of_birth: v }));
+                if (updateErrors.dob) setUpdateErrors((e) => ({ ...e, dob: '' }));
+              }}
               maxDate={toYMD(new Date())}
               placeholder="DD-MM-YYYY"
               stepByStep
             />
+            {updateErrors.dob ? (
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 8 }}>
+                {updateErrors.dob}
+              </Text>
+            ) : null}
             <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>Gender</Text>
             <View style={styles.fieldSelector}>
               {['Male', 'Female', 'Other'].map((g) => (
@@ -1488,18 +1579,26 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <View>
             <Input
               compact
-              label="Personal Email"
+              label="Personal Email *"
               placeholder="e.g., john.doe@gmail.com"
               value={formData.personal_email}
-              onChangeText={(v) => setFormData((p) => ({ ...p, personal_email: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, personal_email: v }));
+                if (updateErrors.personalEmail) setUpdateErrors((e) => ({ ...e, personalEmail: '' }));
+              }}
+              error={updateErrors.personalEmail || undefined}
               keyboardType="email-address"
             />
             <Input
               compact
-              label="Primary Mobile Number"
+              label="Primary Mobile Number *"
               placeholder="e.g., 9876543210"
               value={formData.mobile}
-              onChangeText={(v) => setFormData((p) => ({ ...p, mobile: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, mobile: v }));
+                if (updateErrors.mobile) setUpdateErrors((e) => ({ ...e, mobile: '' }));
+              }}
+              error={updateErrors.mobile || undefined}
               keyboardType="phone-pad"
             />
             <Input
@@ -1507,7 +1606,11 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               label="Alternate Phone Number"
               placeholder="e.g., 9123456780 (or NULL)"
               value={formData.alternate_phone_number}
-              onChangeText={(v) => setFormData((p) => ({ ...p, alternate_phone_number: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, alternate_phone_number: v }));
+                if (updateErrors.altPhone) setUpdateErrors((e) => ({ ...e, altPhone: '' }));
+              }}
+              error={updateErrors.altPhone || undefined}
               keyboardType="phone-pad"
             />
           </View>
@@ -1518,24 +1621,36 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <View>
             <Input
               compact
-              label="Emergency Contact Name"
+              label="Emergency Contact Name *"
               placeholder="e.g., Abdul Rahman"
               value={formData.emergency_contact_name}
-              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_name: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, emergency_contact_name: v }));
+                if (updateErrors.emName) setUpdateErrors((e) => ({ ...e, emName: '' }));
+              }}
+              error={updateErrors.emName || undefined}
             />
             <Input
               compact
-              label="Relationship"
+              label="Relationship *"
               value={formData.emergency_contact_relation}
-              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_relation: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, emergency_contact_relation: v }));
+                if (updateErrors.emRelation) setUpdateErrors((e) => ({ ...e, emRelation: '' }));
+              }}
+              error={updateErrors.emRelation || undefined}
               placeholder="e.g., Father, Mother, Spouse"
             />
             <Input
               compact
-              label="Emergency Contact Phone"
+              label="Emergency Contact Phone *"
               placeholder="e.g., 9876501234"
               value={formData.emergency_contact_phone}
-              onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_phone: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, emergency_contact_phone: v }));
+                if (updateErrors.emPhone) setUpdateErrors((e) => ({ ...e, emPhone: '' }));
+              }}
+              error={updateErrors.emPhone || undefined}
               keyboardType="phone-pad"
             />
           </View>
@@ -1587,17 +1702,25 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <View>
             <Input
               compact
-              label="Highest Qualification"
+              label="Highest Qualification *"
               placeholder="e.g., B.Sc Computer Science, MCA"
               value={formData.qualification}
-              onChangeText={(v) => setFormData((p) => ({ ...p, qualification: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, qualification: v }));
+                if (updateErrors.qualification) setUpdateErrors((e) => ({ ...e, qualification: '' }));
+              }}
+              error={updateErrors.qualification || undefined}
             />
             <Input
               compact
-              label="Years of Experience"
+              label="Years of Experience *"
               placeholder="e.g., 2.5 (or 0 if fresher)"
               value={formData.experience_years}
-              onChangeText={(v) => setFormData((p) => ({ ...p, experience_years: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, experience_years: v }));
+                if (updateErrors.experienceYears) setUpdateErrors((e) => ({ ...e, experienceYears: '' }));
+              }}
+              error={updateErrors.experienceYears || undefined}
               keyboardType="numeric"
             />
             <Input
@@ -1659,27 +1782,37 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <View>
             <Input
               compact
-              label="Bank Name"
+              label="Bank Name *"
               placeholder="e.g., State Bank of India, HDFC Bank"
               value={formData.bank_name}
-              onChangeText={(v) => setFormData((p) => ({ ...p, bank_name: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, bank_name: v }));
+                if (updateErrors.bankName) setUpdateErrors((e) => ({ ...e, bankName: '' }));
+              }}
+              error={updateErrors.bankName || undefined}
             />
             <Input
               compact
-              label="Account Holder Name"
+              label="Account Holder Name *"
               placeholder="e.g., Mohamed Mushraf"
               value={formData.account_holder_name}
-              onChangeText={(v) => setFormData((p) => ({ ...p, account_holder_name: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, account_holder_name: v }));
+                if (updateErrors.accountHolder) setUpdateErrors((e) => ({ ...e, accountHolder: '' }));
+              }}
+              error={updateErrors.accountHolder || undefined}
             />
             <Input
               compact
-              label="Account Number"
+              label="Account Number *"
               placeholder="e.g., 123456789012"
               value={formData.account_number}
               onChangeText={(v) => {
                 setFormData((p) => ({ ...p, account_number: v }));
+                if (updateErrors.accountNumber) setUpdateErrors((e) => ({ ...e, accountNumber: '' }));
                 if (updateErrors.confirmAccount) setUpdateErrors((e) => ({ ...e, confirmAccount: '' }));
               }}
+              error={updateErrors.accountNumber || undefined}
               keyboardType="number-pad"
             />
             <View
@@ -1689,7 +1822,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             >
               <Input
                 compact
-                label="Confirm Account Number"
+                label="Confirm Account Number *"
                 placeholder="Re-enter account number"
                 value={formData.confirm_account_number}
                 onChangeText={(v) => {
@@ -1702,24 +1835,38 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             </View>
             <Input
               compact
-              label="IFSC Code"
+              label="IFSC Code *"
               placeholder="e.g., SBIN0001234"
               value={formData.ifsc_code}
-              onChangeText={(v) => setFormData((p) => ({ ...p, ifsc_code: v.toUpperCase() }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, ifsc_code: v.toUpperCase() }));
+                if (updateErrors.ifsc) setUpdateErrors((e) => ({ ...e, ifsc: '' }));
+              }}
+              error={updateErrors.ifsc || undefined}
               maxLength={11}
               autoCapitalize="characters"
             />
             <Input
               compact
-              label="UPI ID (Optional)"
-              placeholder="e.g., name@okaxis (or leave blank)"
+              label="UPI ID *"
+              placeholder="e.g., name@okaxis"
               value={formData.upi_id}
-              onChangeText={(v) => setFormData((p) => ({ ...p, upi_id: v }))}
+              onChangeText={(v) => {
+                setFormData((p) => ({ ...p, upi_id: v }));
+                if (updateErrors.upi) setUpdateErrors((e) => ({ ...e, upi: '' }));
+              }}
+              error={updateErrors.upi || undefined}
+              autoCapitalize="none"
             />
             <Text style={[styles.subGroupTitle, { color: colors.textPrimary }]}>
-              Bank Branch Address (Optional)
+              Bank Branch Address *
             </Text>
             <AddressFieldsForm addr={bankBranch} setAddr={setBankBranch} hideCountry />
+            {updateErrors.bankAddress ? (
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 8 }}>
+                {updateErrors.bankAddress}
+              </Text>
+            ) : null}
           </View>
         )}
 

@@ -467,10 +467,11 @@ const styles = StyleSheet.create({
   monthGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 8,
   },
   ymCell: {
-    width: '23%',
+    width: '22.5%',
     paddingVertical: 9,
     borderRadius: 8,
     borderWidth: 1,

@@ -69,7 +69,8 @@
         {
           "locationWhenInUsePermission": "Allow MTM Attendance to verify your office location during check-in and check-out."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "router": {

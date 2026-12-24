@@ -447,15 +447,30 @@ const createUpdateRequest = async (req, res) => {
         'bank_name', 'account_holder_name', 'account_number', 'ifsc_code', 'upi_id', 'bank_address',
         'photo_url', 'pan_card_url', 'aadhar_card_url', 'aadhar_front_url', 'aadhar_back_url'
       ];
+      await pool.query(`
+        ALTER TABLE employees
+          ADD COLUMN IF NOT EXISTS qualification TEXT,
+          ADD COLUMN IF NOT EXISTS experience_years VARCHAR(30),
+          ADD COLUMN IF NOT EXISTS previous_company TEXT,
+          ADD COLUMN IF NOT EXISTS upi_id VARCHAR(120),
+          ADD COLUMN IF NOT EXISTS aadhar_front_url TEXT,
+          ADD COLUMN IF NOT EXISTS aadhar_back_url TEXT
+      `).catch(() => {});
+
+      const colRes = await pool.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_name = 'employees'`
+      );
+      const existingCols = new Set(colRes.rows.map((c) => c.column_name));
+
       const setClauses = [];
       const setValues = [];
       Object.entries(requestedChanges || {}).forEach(([k, v]) => {
-        if (DIRECT_ALLOWED_FIELDS.includes(k) && v !== undefined) {
+        if (DIRECT_ALLOWED_FIELDS.includes(k) && existingCols.has(k) && v !== undefined) {
           setValues.push(v === '' ? null : v);
           setClauses.push(`${k} = $${setValues.length}`);
         }
       });
-      if (proofUrl && cardType === 'card_8') {
+      if (proofUrl && cardType === 'card_8' && existingCols.has('bank_passbook_url')) {
         setValues.push(proofUrl);
         setClauses.push(`bank_passbook_url = $${setValues.length}`);
       }

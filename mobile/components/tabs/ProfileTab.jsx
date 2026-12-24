@@ -252,7 +252,27 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
   };
 
   const openUpdateModal = () => {
-    setSelectedCard(!hasUsedManualEdit ? 'card_1' : '');
+    let firstPendingCard = 'card_1';
+    if (!hasUsedManualEdit) {
+      if (!(profile.name && profile.date_of_birth && profile.gender && profile.marital_status && profile.blood_group)) {
+        firstPendingCard = 'card_1';
+      } else if (!(profile.personal_email && profile.mobile)) {
+        firstPendingCard = 'card_2';
+      } else if (!(profile.emergency_contact_name && profile.emergency_contact_relation && profile.emergency_contact_phone)) {
+        firstPendingCard = 'card_3';
+      } else if (!profile.current_address) {
+        firstPendingCard = 'card_4';
+      } else if (!profile.qualification) {
+        firstPendingCard = 'card_6';
+      } else if (!(profile.pan_card_number && profile.aadhar_card_number)) {
+        firstPendingCard = 'card_7';
+      } else if (!(profile.bank_name && profile.account_number && profile.ifsc_code)) {
+        firstPendingCard = 'card_8';
+      } else {
+        firstPendingCard = 'card_9';
+      }
+    }
+    setSelectedCard(!hasUsedManualEdit ? firstPendingCard : '');
     setRequestReason('');
     setProofFile(null);
     setPanFile(null);
@@ -1224,20 +1244,46 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                 </TouchableOpacity>
               ))}
             </View>
-            <Input
-              compact
-              label="Marital Status"
-              value={formData.marital_status}
-              onChangeText={(v) => setFormData((p) => ({ ...p, marital_status: v }))}
-              placeholder="Single / Married"
-            />
-            <Input
-              compact
-              label="Blood Group"
-              value={formData.blood_group}
-              onChangeText={(v) => setFormData((p) => ({ ...p, blood_group: v }))}
-              placeholder="e.g. O+, B+"
-            />
+            <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>Marital Status</Text>
+            <View style={styles.fieldSelector}>
+              {['Single', 'Married', 'Other'].map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  onPress={() => setFormData((p) => ({ ...p, marital_status: m }))}
+                  style={[
+                    styles.fieldPill,
+                    {
+                      backgroundColor: formData.marital_status === m ? '#E0F2FE' : colors.cardElevated,
+                      borderColor: formData.marital_status === m ? '#7DD3FC' : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: formData.marital_status === m ? '#0369A1' : colors.textPrimary }}>
+                    {m}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>Blood Group</Text>
+            <View style={styles.fieldSelector}>
+              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                <TouchableOpacity
+                  key={bg}
+                  onPress={() => setFormData((p) => ({ ...p, blood_group: bg }))}
+                  style={[
+                    styles.fieldPill,
+                    {
+                      backgroundColor: formData.blood_group === bg ? '#E0F2FE' : colors.cardElevated,
+                      borderColor: formData.blood_group === bg ? '#7DD3FC' : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: formData.blood_group === bg ? '#0369A1' : colors.textPrimary }}>
+                    {bg}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         )}
 

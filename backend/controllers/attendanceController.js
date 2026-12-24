@@ -1312,7 +1312,9 @@ const getTodayAttendance = async (req, res) => {
       check_in_enabled: access.canCheckIn,
       check_out_enabled: access.canCheckOut,
       checkin_checkout_allowed: access.checkinCheckoutAllowed,
-      checkin_checkout_mode: access.mode
+      checkin_checkout_mode: access.mode,
+      selfie_required: access.selfieRequired,
+      selfie_mode: access.selfieMode
     });
 
   } catch (error) {

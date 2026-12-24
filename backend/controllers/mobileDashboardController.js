@@ -1,6 +1,6 @@
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
-const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
+const { computeEffectiveAttendanceAccess, computeEffectiveSelfieRequired } = require('../utils/attendanceAccessHelper');
 const { getOfficeTimes, computeDayAttendanceCredit } = require('../utils/timeUtils');
 
 function formatYMD(date) {
@@ -180,6 +180,7 @@ const getMobileDashboard = async (req, res) => {
     const isPinLocked = Boolean(lockRow?.locked_until && new Date(lockRow.locked_until) > new Date());
 
     const access = computeEffectiveAttendanceAccess(emp, settings);
+    const selfie = computeEffectiveSelfieRequired(emp, settings);
     const checkInEnabled = access.canCheckIn;
     const checkOutEnabled = access.canCheckOut;
 
@@ -193,6 +194,9 @@ const getMobileDashboard = async (req, res) => {
       check_out_enabled: checkOutEnabled,
       checkin_checkout_allowed: access.checkinCheckoutAllowed,
       checkin_checkout_mode: access.mode,
+      selfie_required: selfie.selfieRequired,
+      selfie_mode: selfie.mode,
+      freelancer_enabled: Boolean(emp.freelancer_enabled),
       settings,
       upcoming_holidays: holidaysRes.rows || [],
       announcements: announcementsRes.rows || [],

@@ -39,7 +39,8 @@ async function getSettingsFromDB() {
         allowCheckInFrom: dbSettings.allow_checkin_from ? dbSettings.allow_checkin_from.substring(0, 5) : null,
         allowCheckOutFrom: dbSettings.allow_checkout_from ? dbSettings.allow_checkout_from.substring(0, 5) : null,
         checkInEnabled: dbSettings.check_in_enabled,
-        checkOutEnabled: dbSettings.check_out_enabled
+        checkOutEnabled: dbSettings.check_out_enabled,
+        selfieEnabled: dbSettings.selfie_enabled !== false
       },
       shiftSettings: {
         morningShiftStartTime: dbSettings.morning_shift_start_time ? dbSettings.morning_shift_start_time.substring(0, 5) : '09:30',

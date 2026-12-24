@@ -56,6 +56,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const [checkinCheckoutAllowed, setCheckinCheckoutAllowed] = useState(true);
   const [checkInEnabled, setCheckInEnabled] = useState(true);
   const [checkOutEnabled, setCheckOutEnabled] = useState(true);
+  const [selfieRequired, setSelfieRequired] = useState(true);
   const [wfhEnabled, setWfhEnabled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -84,6 +85,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     setCheckinCheckoutAllowed(d.checkin_checkout_allowed !== false);
     setCheckInEnabled(d.check_in_enabled !== false);
     setCheckOutEnabled(d.check_out_enabled !== false);
+    setSelfieRequired(d.selfie_required !== false);
     setWfhEnabled(d.wfh_enabled === true);
   };
 
@@ -183,6 +185,11 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
         setCheckOutEnabled(todayRes.data.check_out_enabled !== false);
       } else if (wh.checkOutEnabled !== undefined) {
         setCheckOutEnabled(wh.checkOutEnabled !== false);
+      }
+      if (todayRes.data?.selfie_required !== undefined) {
+        setSelfieRequired(todayRes.data.selfie_required !== false);
+      } else if (wh.selfieEnabled !== undefined) {
+        setSelfieRequired(wh.selfieEnabled !== false);
       }
 
       const rawHol = holRes.data?.holidays || (Array.isArray(holRes.data) ? holRes.data : []);
@@ -349,17 +356,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     };
   };
 
-  const handleSelfieCaptured = async (selfieBase64) => {
-    const action = selfieModal.action;
-    const coords = selfieModal.coords || {};
-    setSelfieModal({ visible: false, action: 'checkin', coords: null });
+  const submitAttendanceDirect = async (action, coords = {}, selfieBase64 = null) => {
     try {
       setActionLoading(true);
       setProcessingAction(action);
-      const res =
-        action === 'checkout'
-          ? await checkOut({ ...coords, selfie_base64: selfieBase64 })
-          : await checkIn({ ...coords, selfie_base64: selfieBase64 });
+      const payload = selfieBase64 ? { ...coords, selfie_base64: selfieBase64 } : { ...coords };
+      const res = action === 'checkout' ? await checkOut(payload) : await checkIn(payload);
       const markedRecord = res.data?.attendance || null;
       if (markedRecord && typeof onAttendanceMarked === 'function') {
         onAttendanceMarked(markedRecord);
@@ -400,6 +402,13 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     }
   };
 
+  const handleSelfieCaptured = async (selfieBase64) => {
+    const action = selfieModal.action;
+    const coords = selfieModal.coords || {};
+    setSelfieModal({ visible: false, action: 'checkin', coords: null });
+    await submitAttendanceDirect(action, coords, selfieBase64);
+  };
+
   const runPreAttendanceChecks = (action) => {
     // 1. Check timings / enablement from settings
     if (action === 'checkin' && !checkInEnabled) {
@@ -436,8 +445,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       setActionLoading(true);
       const coords = await getRequiredCoords();
       await validateAttendanceLocation({ action: 'checkin', ...coords });
-      suppressNextBackgroundLock();
-      setSelfieModal({ visible: true, action: 'checkin', coords });
+      if (selfieRequired) {
+        suppressNextBackgroundLock();
+        setSelfieModal({ visible: true, action: 'checkin', coords });
+      } else {
+        await submitAttendanceDirect('checkin', coords, null);
+      }
     } catch (err) {
       if (!isOfflineNetworkError(err)) {
         const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check in.';
@@ -469,8 +482,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           setActionLoading(true);
           const coords = await getRequiredCoords();
           await validateAttendanceLocation({ action: 'checkout', ...coords });
-          suppressNextBackgroundLock();
-          setSelfieModal({ visible: true, action: 'checkout', coords });
+          if (selfieRequired) {
+            suppressNextBackgroundLock();
+            setSelfieModal({ visible: true, action: 'checkout', coords });
+          } else {
+            await submitAttendanceDirect('checkout', coords, null);
+          }
         } catch (err) {
           if (!isOfflineNetworkError(err)) {
             const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check out.';

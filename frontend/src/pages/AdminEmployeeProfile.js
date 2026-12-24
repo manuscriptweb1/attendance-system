@@ -81,6 +81,8 @@ const AdminEmployeeProfile = () => {
   const [togglingWFH, setTogglingWFH] = useState(false);
   const [togglingEarlyCO, setTogglingEarlyCO] = useState(false);
   const [togglingAttendancePrivilege, setTogglingAttendancePrivilege] = useState(false);
+  const [togglingSelfiePrivilege, setTogglingSelfiePrivilege] = useState(false);
+  const [togglingFreelancer, setTogglingFreelancer] = useState(false);
   const [showSensitiveIds, setShowSensitiveIds] = useState(false);
   const [sharingProfile, setSharingProfile] = useState(false);
   const [shareModalData, setShareModalData] = useState(null);
@@ -182,7 +184,7 @@ const AdminEmployeeProfile = () => {
     }
   };
 
-  // Toggle 3-state Check-in / Check-out Privilege (inherit -> allowed -> disabled -> inherit)
+  // Toggle 2-state Check-in / Check-out Privilege (ON / OFF)
   const handleToggleAttendancePrivilege = async () => {
     if (!profileData?.employee) return;
     try {
@@ -194,6 +196,36 @@ const AdminEmployeeProfile = () => {
       console.error('Toggle attendance privilege error:', err);
     } finally {
       setTogglingAttendancePrivilege(false);
+    }
+  };
+
+  // Toggle 2-state Selfie Verification (ON / OFF)
+  const handleToggleSelfiePrivilege = async () => {
+    if (!profileData?.employee) return;
+    try {
+      setTogglingSelfiePrivilege(true);
+      const emp = profileData.employee;
+      await api.put(`/employees/${encodeURIComponent(emp.employee_id)}/selfie-privilege`);
+      fetchProfile();
+    } catch (err) {
+      console.error('Toggle selfie privilege error:', err);
+    } finally {
+      setTogglingSelfiePrivilege(false);
+    }
+  };
+
+  // Toggle 2-state Freelancer Auto Check-In (ON / OFF, starts tomorrow)
+  const handleToggleFreelancer = async () => {
+    if (!profileData?.employee) return;
+    try {
+      setTogglingFreelancer(true);
+      const emp = profileData.employee;
+      await api.put(`/employees/${encodeURIComponent(emp.employee_id)}/freelancer`);
+      fetchProfile();
+    } catch (err) {
+      console.error('Toggle freelancer error:', err);
+    } finally {
+      setTogglingFreelancer(false);
     }
   };
 
@@ -611,15 +643,6 @@ const AdminEmployeeProfile = () => {
                           const effectiveOn = employee.effective_checkin_checkout_allowed !== undefined
                             ? Boolean(employee.effective_checkin_checkout_allowed)
                             : mode !== 'disabled';
-                          const label = togglingAttendancePrivilege
-                            ? '...'
-                            : mode === 'allowed'
-                            ? 'Check-in/Out: ON (Manual)'
-                            : mode === 'disabled'
-                            ? 'Check-in/Out: OFF'
-                            : effectiveOn
-                            ? 'Check-in/Out: ON (Auto)'
-                            : 'Check-in/Out: OFF (Global)';
                           return (
                             <button
                               onClick={handleToggleAttendancePrivilege}
@@ -629,12 +652,47 @@ const AdminEmployeeProfile = () => {
                                   ? 'bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
                                   : 'bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
                               }`}
-                              title="Cycle Check-In / Check-Out Privilege (Auto -> Manual ON -> Manual OFF)"
+                              title="Turn Check-In / Check-Out ON or OFF"
                             >
-                              {label}
+                              {togglingAttendancePrivilege ? '...' : (effectiveOn ? 'Check-in/Out: ON' : 'Check-in/Out: OFF')}
                             </button>
                           );
                         })()}
+                        {(() => {
+                          const selfieOn = employee.effective_selfie_required !== undefined
+                            ? Boolean(employee.effective_selfie_required)
+                            : employee.selfie_required !== false;
+                          return (
+                            <button
+                              onClick={handleToggleSelfiePrivilege}
+                              disabled={togglingSelfiePrivilege}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                selfieOn
+                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                                  : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200 dark:bg-white/5 dark:text-admin-muted dark:border-white/10 dark:hover:bg-white/10'
+                              }`}
+                              title="Turn Selfie Verification ON or OFF for Check-In and Check-Out"
+                            >
+                              {togglingSelfiePrivilege ? '...' : (selfieOn ? 'Selfie: ON' : 'Selfie: OFF')}
+                            </button>
+                          );
+                        })()}
+                        <button
+                          onClick={handleToggleFreelancer}
+                          disabled={togglingFreelancer}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                            employee.freelancer_enabled
+                              ? 'bg-indigo-100 text-indigo-900 border-indigo-400 hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/40'
+                              : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200 dark:bg-white/5 dark:text-admin-muted dark:border-white/10 dark:hover:bg-white/10'
+                          }`}
+                          title={
+                            employee.freelancer_enabled && employee.freelancer_start_date
+                              ? `Freelancer Auto Check-In ON (effective from ${String(employee.freelancer_start_date).slice(0, 10)})`
+                              : 'Toggle Freelancer Auto Check-In (starts tomorrow when turned ON)'
+                          }
+                        >
+                          {togglingFreelancer ? '...' : (employee.freelancer_enabled ? 'Freelancer: ON' : 'Freelancer: OFF')}
+                        </button>
                         <button
                           onClick={handleToggleWFH}
                           disabled={togglingWFH}

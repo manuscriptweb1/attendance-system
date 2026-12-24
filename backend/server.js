@@ -47,6 +47,7 @@ const requestRoutes = require('./routes/requestRoutes');
 // Import cron jobs
 const { createDailyAbsentRecords } = require('./jobs/createDailyAbsentRecords');
 const { autoCheckoutEmployees } = require('./jobs/autoCheckout');
+const { autoCheckInFreelancers } = require('./jobs/autoCheckInFreelancers');
 const { initLoanScheduler } = require('./services/loanSchedulerService');
 const { seedEmergencyAdmin } = require('./utils/emergencySeed');
 const pool = require('./config/database');
@@ -264,8 +265,23 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
     console.error('Smart attendance tables check:', scanErr.message);
   }
 
-  // Run auto-checkout check every minute
+  // Ensure selfie & freelancer control columns exist
+  try {
+    await pool.query(`
+      ALTER TABLE settings ADD COLUMN IF NOT EXISTS selfie_enabled BOOLEAN DEFAULT TRUE;
+      ALTER TABLE employees
+        ADD COLUMN IF NOT EXISTS selfie_mode VARCHAR(20) DEFAULT 'inherit',
+        ADD COLUMN IF NOT EXISTS selfie_required BOOLEAN DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS freelancer_enabled BOOLEAN DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS freelancer_start_date DATE;
+    `);
+  } catch (ctrlMigErr) {
+    console.error('Selfie/freelancer column check:', ctrlMigErr.message);
+  }
+
+  // Run freelancer auto check-in & auto-checkout check every minute
   cron.schedule('* * * * *', async () => {
+    await autoCheckInFreelancers();
     await autoCheckoutEmployees();
   });
   

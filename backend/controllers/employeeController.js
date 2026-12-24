@@ -1261,13 +1261,19 @@ const getEmployeeFullProfile = async (req, res) => {
     ).catch(() => ({ rows: [] }));
 
     const { getSettingsFromDB } = require('../utils/settingsHelper');
-    const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
+    const { computeEffectiveAttendanceAccess, computeEffectiveSelfieRequired } = require('../utils/attendanceAccessHelper');
     const settings = await getSettingsFromDB().catch(() => ({}));
     const access = computeEffectiveAttendanceAccess(employee, settings);
+    const selfie = computeEffectiveSelfieRequired(employee, settings);
     employee.checkin_checkout_mode = access.mode;
     employee.effective_checkin_checkout_allowed = access.checkinCheckoutAllowed;
     employee.global_checkin_enabled = access.globalCheckInEnabled;
     employee.global_checkout_enabled = access.globalCheckOutEnabled;
+    employee.selfie_mode = selfie.mode;
+    employee.effective_selfie_required = selfie.selfieRequired;
+    employee.global_selfie_enabled = selfie.globalSelfieEnabled;
+    employee.freelancer_enabled = Boolean(employee.freelancer_enabled);
+    employee.freelancer_start_date = employee.freelancer_start_date || null;
 
     const [brandRes, faceRes] = await Promise.all([
       pool.query(`SELECT * FROM pdf_template_settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] })),

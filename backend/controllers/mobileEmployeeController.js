@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
-const { computeEffectiveAttendanceAccess } = require('../utils/attendanceAccessHelper');
+const { computeEffectiveAttendanceAccess, computeEffectiveSelfieRequired } = require('../utils/attendanceAccessHelper');
 const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 const { uploadEmployeeFile } = require('../services/s3StorageService');
 
@@ -260,7 +260,7 @@ function maskLast4(val) {
 
 /**
  * PUT /api/employees/:id/attendance-privilege
- * Cycles or sets 3-state attendance privilege ('inherit' | 'allowed' | 'disabled').
+ * 2-state ON/OFF attendance privilege ('allowed' | 'disabled', or explicit 'inherit').
  */
 const toggleEmployeeAttendancePrivilege = async (req, res) => {
   try {
@@ -278,20 +278,15 @@ const toggleEmployeeAttendancePrivilege = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Employee not found.' });
     }
     const emp = empRes.rows[0];
-    const currentMode = ['inherit', 'allowed', 'disabled'].includes(String(emp.checkin_checkout_mode || '').toLowerCase())
-      ? String(emp.checkin_checkout_mode).toLowerCase()
-      : emp.checkin_checkout_allowed === false
-      ? 'disabled'
-      : 'inherit';
+    const settings = await getSettingsFromDB().catch(() => ({}));
+    const currentAccess = computeEffectiveAttendanceAccess(emp, settings);
 
-    // Cycle: inherit -> allowed -> disabled -> inherit (unless explicit mode provided)
-    const nextMode = ['inherit', 'allowed', 'disabled'].includes(String(mode || '').toLowerCase())
-      ? String(mode).toLowerCase()
-      : currentMode === 'inherit'
-      ? 'allowed'
-      : currentMode === 'allowed'
-      ? 'disabled'
-      : 'inherit';
+    let nextMode;
+    if (mode && ['inherit', 'allowed', 'disabled'].includes(String(mode).toLowerCase())) {
+      nextMode = String(mode).toLowerCase();
+    } else {
+      nextMode = currentAccess.checkinCheckoutAllowed ? 'disabled' : 'allowed';
+    }
 
     const allowedFlag = nextMode !== 'disabled';
     await pool.query(
@@ -303,7 +298,6 @@ const toggleEmployeeAttendancePrivilege = async (req, res) => {
       [nextMode, allowedFlag, emp.id]
     );
 
-    const settings = await getSettingsFromDB().catch(() => ({}));
     const access = computeEffectiveAttendanceAccess(
       { checkin_checkout_mode: nextMode, checkin_checkout_allowed: allowedFlag },
       settings
@@ -311,7 +305,7 @@ const toggleEmployeeAttendancePrivilege = async (req, res) => {
 
     return res.json({
       success: true,
-      message: `Check-in/out privilege updated to ${nextMode.toUpperCase()}.`,
+      message: `Check-in/out turned ${access.checkinCheckoutAllowed ? 'ON' : 'OFF'}.`,
       checkin_checkout_mode: nextMode,
       checkin_checkout_allowed: allowedFlag,
       effective_checkin_checkout_allowed: access.checkinCheckoutAllowed
@@ -319,6 +313,129 @@ const toggleEmployeeAttendancePrivilege = async (req, res) => {
   } catch (error) {
     console.error('toggleEmployeeAttendancePrivilege error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update attendance privilege.' });
+  }
+};
+
+/**
+ * Ensure selfie & freelancer columns exist on employees table (idempotent).
+ */
+async function ensureEmployeeControlColumns() {
+  await pool.query(`
+    ALTER TABLE employees
+      ADD COLUMN IF NOT EXISTS selfie_mode VARCHAR(20) DEFAULT 'inherit',
+      ADD COLUMN IF NOT EXISTS selfie_required BOOLEAN DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS freelancer_enabled BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS freelancer_start_date DATE
+  `).catch(() => {});
+}
+
+/**
+ * PUT /api/employees/:id/selfie-privilege
+ * 2-state ON/OFF per-employee selfie requirement ('allowed' | 'disabled').
+ */
+const toggleEmployeeSelfiePrivilege = async (req, res) => {
+  try {
+    await ensureEmployeeControlColumns();
+    const { id } = req.params;
+    const { mode } = req.body || {};
+
+    const empRes = await pool.query(
+      `SELECT id, employee_id, selfie_mode, selfie_required
+       FROM employees
+       WHERE id::text = $1 OR UPPER(employee_id) = UPPER($1)
+       LIMIT 1`,
+      [id]
+    );
+    if (empRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' });
+    }
+    const emp = empRes.rows[0];
+    const settings = await getSettingsFromDB().catch(() => ({}));
+    const current = computeEffectiveSelfieRequired(emp, settings);
+
+    let nextMode;
+    if (mode && ['inherit', 'allowed', 'disabled'].includes(String(mode).toLowerCase())) {
+      nextMode = String(mode).toLowerCase();
+    } else {
+      nextMode = current.selfieRequired ? 'disabled' : 'allowed';
+    }
+
+    const requiredFlag = nextMode !== 'disabled';
+    await pool.query(
+      `UPDATE employees
+       SET selfie_mode = $1,
+           selfie_required = $2,
+           updated_at = NOW()
+       WHERE id = $3`,
+      [nextMode, requiredFlag, emp.id]
+    );
+
+    const updated = computeEffectiveSelfieRequired(
+      { selfie_mode: nextMode, selfie_required: requiredFlag },
+      settings
+    );
+
+    return res.json({
+      success: true,
+      message: `Selfie requirement turned ${updated.selfieRequired ? 'ON' : 'OFF'}.`,
+      selfie_mode: nextMode,
+      selfie_required: requiredFlag,
+      effective_selfie_required: updated.selfieRequired
+    });
+  } catch (error) {
+    console.error('toggleEmployeeSelfiePrivilege error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update selfie setting.' });
+  }
+};
+
+/**
+ * PUT /api/employees/:id/freelancer
+ * 2-state ON/OFF freelancer auto check-in toggle (takes effect from tomorrow IST when enabled).
+ */
+const toggleEmployeeFreelancer = async (req, res) => {
+  try {
+    await ensureEmployeeControlColumns();
+    const { id } = req.params;
+    const empRes = await pool.query(
+      `SELECT id, employee_id, freelancer_enabled, freelancer_start_date
+       FROM employees
+       WHERE id::text = $1 OR UPPER(employee_id) = UPPER($1)
+       LIMIT 1`,
+      [id]
+    );
+    if (empRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' });
+    }
+    const emp = empRes.rows[0];
+    const nextEnabled = req.body?.enabled !== undefined ? Boolean(req.body.enabled) : !Boolean(emp.freelancer_enabled);
+
+    // Compute tomorrow's date in IST (Asia/Kolkata)
+    const nowUtc = new Date();
+    const istNow = new Date(nowUtc.getTime() + 5.5 * 60 * 60 * 1000);
+    const istTomorrow = new Date(istNow.getTime() + 24 * 60 * 60 * 1000);
+    const tomorrowYmd = `${istTomorrow.getUTCFullYear()}-${String(istTomorrow.getUTCMonth() + 1).padStart(2, '0')}-${String(istTomorrow.getUTCDate()).padStart(2, '0')}`;
+    const nextStartDate = nextEnabled ? tomorrowYmd : null;
+
+    await pool.query(
+      `UPDATE employees
+       SET freelancer_enabled = $1,
+           freelancer_start_date = $2,
+           updated_at = NOW()
+       WHERE id = $3`,
+      [nextEnabled, nextStartDate, emp.id]
+    );
+
+    return res.json({
+      success: true,
+      message: nextEnabled
+        ? `Freelancer auto check-in enabled (starts tomorrow, ${tomorrowYmd}).`
+        : 'Freelancer auto check-in disabled.',
+      freelancer_enabled: nextEnabled,
+      freelancer_start_date: nextStartDate
+    });
+  } catch (error) {
+    console.error('toggleEmployeeFreelancer error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update freelancer setting.' });
   }
 };
 
@@ -586,6 +703,8 @@ module.exports = {
   uploadMyPhoto,
   getMyIdCard,
   toggleEmployeeAttendancePrivilege,
+  toggleEmployeeSelfiePrivilege,
+  toggleEmployeeFreelancer,
   shareEmployeeProfile,
   getSharedEmployeeProfile,
   sendProfileCompletionLink

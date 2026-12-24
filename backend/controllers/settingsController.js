@@ -38,7 +38,8 @@ const getSettings = async (req, res) => {
         allowCheckInFrom: dbSettings.allow_checkin_from ? dbSettings.allow_checkin_from.substring(0, 5) : '',
         allowCheckOutFrom: dbSettings.allow_checkout_from ? dbSettings.allow_checkout_from.substring(0, 5) : '',
         checkInEnabled: dbSettings.check_in_enabled,
-        checkOutEnabled: dbSettings.check_out_enabled
+        checkOutEnabled: dbSettings.check_out_enabled,
+        selfieEnabled: dbSettings.selfie_enabled !== false
       },
       uploadLimits: {
         imageMaxSizeMb: dbSettings.image_max_size_mb !== null && dbSettings.image_max_size_mb !== undefined ? Number(dbSettings.image_max_size_mb) : 1,
@@ -125,6 +126,7 @@ const updateSettings = async (req, res) => {
       allowCheckOutFrom,
       checkInEnabled,
       checkOutEnabled,
+      selfieEnabled,
       imageMaxSizeMb,
       pdfMaxSizeMb,
       supportedFileTypes,
@@ -247,6 +249,9 @@ const updateSettings = async (req, res) => {
       }
     }
 
+    // Ensure selfie_enabled column exists in settings table
+    await pool.query('ALTER TABLE settings ADD COLUMN IF NOT EXISTS selfie_enabled BOOLEAN DEFAULT TRUE').catch(() => {});
+
     // Update settings in database
     const updateQuery = `
       UPDATE settings SET
@@ -285,6 +290,7 @@ const updateSettings = async (req, res) => {
         supported_file_types = COALESCE($33, supported_file_types),
         company_address = COALESCE($34, company_address),
         company_phone = COALESCE($35, company_phone),
+        selfie_enabled = $36,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = (SELECT id FROM settings ORDER BY id LIMIT 1)
       RETURNING *
@@ -325,7 +331,8 @@ const updateSettings = async (req, res) => {
       pdfMaxSizeMb !== undefined && pdfMaxSizeMb !== '' ? Number(pdfMaxSizeMb) : null,
       supportedFileTypes ? String(supportedFileTypes).trim() : null,
       companyAddress !== undefined ? String(companyAddress).trim() : null,
-      companyPhone !== undefined ? String(companyPhone).trim() : null
+      companyPhone !== undefined ? String(companyPhone).trim() : null,
+      selfieEnabled !== undefined ? Boolean(selfieEnabled) : true
     ];
 
     const result = await pool.query(updateQuery, values);

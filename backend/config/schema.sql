@@ -2397,3 +2397,12 @@ CREATE TABLE IF NOT EXISTS employee_requests (
 CREATE INDEX IF NOT EXISTS idx_emp_requests_emp ON employee_requests(employee_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_emp_requests_status ON employee_requests(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_emp_requests_type ON employee_requests(request_type);
+
+-- ============================================================
+-- Global Selfie Toggle & Per-Employee Selfie / Freelancer
+-- ============================================================
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS selfie_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS selfie_mode VARCHAR(20) DEFAULT 'inherit';
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS selfie_required BOOLEAN DEFAULT TRUE;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS freelancer_enabled BOOLEAN DEFAULT FALSE;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS freelancer_start_date DATE;

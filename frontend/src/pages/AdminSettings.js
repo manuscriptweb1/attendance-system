@@ -45,7 +45,7 @@ const AdminSettings = () => {
     companyAddress:'', companyPhone:'',
     latitude:'', longitude:'', allowedRadius:'', gpsAccuracyThreshold:100, 
     lateAfterTime:'', officeStartTime:'09:00', officeEndTime:'18:00', autoCheckoutTime:'18:32', halfDayThreshold:4, 
-    checkInEnabled:true, checkOutEnabled:true, 
+    checkInEnabled:true, checkOutEnabled:true, selfieEnabled:true, 
     officePublicIP:'', allowedIPs:'', 
     attendanceValidationMode:'location_or_network', attendanceRateLimit:5, trustedDeviceValidationEnabled:false,
     electronDesktopEnabled:true, electronDesktopValidationMode:'trusted_device_and_network',
@@ -137,6 +137,7 @@ const AdminSettings = () => {
           halfDayThreshold:s.workingHours.halfDayThreshold||4, 
           checkInEnabled:s.workingHours.checkInEnabled!==undefined?s.workingHours.checkInEnabled:true, 
           checkOutEnabled:s.workingHours.checkOutEnabled!==undefined?s.workingHours.checkOutEnabled:true, 
+          selfieEnabled:s.workingHours.selfieEnabled!==undefined?s.workingHours.selfieEnabled:true, 
           officePublicIP:s.network?.officePublicIP||'', 
           allowedIPs:s.network?.allowedIPs||'', 
           attendanceValidationMode:s.validation?.attendanceValidationMode||'location_or_network', 
@@ -305,6 +306,7 @@ const AdminSettings = () => {
                 {[
                   { field:'checkInEnabled', label:'Enable Global Check-In', desc:'Allow employees to check in to the system' }, 
                   { field:'checkOutEnabled', label:'Enable Global Check-Out', desc:'Allow employees to check out of the system' }, 
+                  { field:'selfieEnabled', label:'Enable Global Selfie Verification', desc:'Require selfie capture during Check-In and Check-Out for all employees (unless overridden per employee)' },
                   { field:'trustedDeviceValidationEnabled', label:'Strict Trusted Device Validation', desc:'Skip GPS/IP checks but only allow approved devices to mark attendance' }
                 ].map(({ field, label, desc }) => (
                   <div key={field} className="flex items-center justify-between p-4 hover:bg-admin-elevated/[0.02] transition-colors rounded-xl">

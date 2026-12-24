@@ -1144,6 +1144,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Full Legal Name"
+              placeholder="e.g., Mohamed Mushraf"
               value={formData.name}
               onChangeText={(v) => setFormData((p) => ({ ...p, name: v }))}
             />
@@ -1198,6 +1199,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Personal Email"
+              placeholder="e.g., john.doe@gmail.com"
               value={formData.personal_email}
               onChangeText={(v) => setFormData((p) => ({ ...p, personal_email: v }))}
               keyboardType="email-address"
@@ -1205,6 +1207,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Primary Mobile Number"
+              placeholder="e.g., 9876543210"
               value={formData.mobile}
               onChangeText={(v) => setFormData((p) => ({ ...p, mobile: v }))}
               keyboardType="phone-pad"
@@ -1212,6 +1215,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Alternate Phone Number"
+              placeholder="e.g., 9123456780 (or NULL)"
               value={formData.alternate_phone_number}
               onChangeText={(v) => setFormData((p) => ({ ...p, alternate_phone_number: v }))}
               keyboardType="phone-pad"
@@ -1225,6 +1229,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Emergency Contact Name"
+              placeholder="e.g., Abdul Rahman"
               value={formData.emergency_contact_name}
               onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_name: v }))}
             />
@@ -1233,11 +1238,12 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               label="Relationship"
               value={formData.emergency_contact_relation}
               onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_relation: v }))}
-              placeholder="e.g. Father, Mother, Spouse"
+              placeholder="e.g., Father, Mother, Spouse"
             />
             <Input
               compact
               label="Emergency Contact Phone"
+              placeholder="e.g., 9876501234"
               value={formData.emergency_contact_phone}
               onChangeText={(v) => setFormData((p) => ({ ...p, emergency_contact_phone: v }))}
               keyboardType="phone-pad"
@@ -1280,6 +1286,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           <Input
             compact
             label="Job Role / Designation"
+            placeholder="e.g., Software Developer, Editorial Assistant"
             value={formData.job_role}
             onChangeText={(v) => setFormData((p) => ({ ...p, job_role: v }))}
           />
@@ -1363,18 +1370,21 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="Bank Name"
+              placeholder="e.g., State Bank of India, HDFC Bank"
               value={formData.bank_name}
               onChangeText={(v) => setFormData((p) => ({ ...p, bank_name: v }))}
             />
             <Input
               compact
               label="Account Holder Name"
+              placeholder="e.g., Mohamed Mushraf"
               value={formData.account_holder_name}
               onChangeText={(v) => setFormData((p) => ({ ...p, account_holder_name: v }))}
             />
             <Input
               compact
               label="Account Number"
+              placeholder="e.g., 123456789012"
               value={formData.account_number}
               onChangeText={(v) => {
                 setFormData((p) => ({ ...p, account_number: v }));
@@ -1390,6 +1400,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               <Input
                 compact
                 label="Confirm Account Number"
+                placeholder="Re-enter account number"
                 value={formData.confirm_account_number}
                 onChangeText={(v) => {
                   setFormData((p) => ({ ...p, confirm_account_number: v }));
@@ -1411,6 +1422,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             <Input
               compact
               label="UPI ID (Optional)"
+              placeholder="e.g., name@okaxis (or leave blank)"
               value={formData.upi_id}
               onChangeText={(v) => setFormData((p) => ({ ...p, upi_id: v }))}
             />
@@ -1746,6 +1758,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="Building / Flat No."
+            placeholder="e.g., 12/B, Sunrise Apt"
             value={addr.building_number}
             onChangeText={(v) => setAddr((p) => ({ ...p, building_number: v }))}
           />
@@ -1754,6 +1767,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="Street Name"
+            placeholder="e.g., MG Road"
             value={addr.street_name}
             onChangeText={(v) => setAddr((p) => ({ ...p, street_name: v }))}
           />
@@ -1764,6 +1778,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="Landmark"
+            placeholder="e.g., Near City Bus Stand"
             value={addr.landmark}
             onChangeText={(v) => setAddr((p) => ({ ...p, landmark: v }))}
           />
@@ -1772,6 +1787,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="City / Place"
+            placeholder="e.g., Chennai"
             value={addr.place_name}
             onChangeText={(v) => setAddr((p) => ({ ...p, place_name: v }))}
           />
@@ -1782,6 +1798,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="District"
+            placeholder="e.g., Chennai"
             value={addr.district_name}
             onChangeText={(v) => setAddr((p) => ({ ...p, district_name: v }))}
           />
@@ -1790,6 +1807,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="PIN Code"
+            placeholder="e.g., 600001"
             value={addr.pin_code}
             onChangeText={(v) => setAddr((p) => ({ ...p, pin_code: v }))}
             keyboardType="number-pad"
@@ -1801,6 +1819,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
           <Input
             compact
             label="State"
+            placeholder="e.g., Tamil Nadu"
             value={addr.state_name}
             onChangeText={(v) => setAddr((p) => ({ ...p, state_name: v }))}
           />
@@ -1810,6 +1829,7 @@ function AddressFieldsForm({ addr, setAddr, hideCountry = false }) {
             <Input
               compact
               label="Country"
+              placeholder="e.g., India"
               value={addr.country_name}
               onChangeText={(v) => setAddr((p) => ({ ...p, country_name: v }))}
             />

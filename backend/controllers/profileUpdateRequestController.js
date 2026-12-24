@@ -441,7 +441,7 @@ const createUpdateRequest = async (req, res) => {
         'name', 'date_of_birth', 'gender', 'marital_status', 'blood_group',
         'personal_email', 'mobile', 'alternate_phone_number',
         'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_phone',
-        'current_address', 'permanent_address', 'job_role',
+        'current_address', 'permanent_address',
         'qualification', 'experience_years', 'previous_company',
         'pan_card_number', 'aadhar_card_number',
         'bank_name', 'account_holder_name', 'account_number', 'ifsc_code', 'upi_id', 'bank_address',

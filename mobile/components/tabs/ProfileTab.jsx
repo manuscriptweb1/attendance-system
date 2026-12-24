@@ -39,11 +39,10 @@ const CARD_OPTIONS = [
   { id: 'card_2', label: '2. Contact Info', category: 'Contact Information' },
   { id: 'card_3', label: '3. Emergency Contact', category: 'Emergency Contact' },
   { id: 'card_4', label: '4. Address', category: 'Residential & Permanent Address' },
-  { id: 'card_5', label: '5. Employment', category: 'Employment Information' },
-  { id: 'card_6', label: '6. Experience', category: 'Professional Background' },
-  { id: 'card_7', label: '7. Govt Identity', category: 'Government Identity' },
-  { id: 'card_8', label: '8. Bank Details', category: 'Bank Account Details' },
-  { id: 'card_9', label: '9. Profile Photo', category: 'Profile Photo Update' },
+  { id: 'card_6', label: '5. Experience', category: 'Professional Background' },
+  { id: 'card_7', label: '6. Govt Identity', category: 'Government Identity' },
+  { id: 'card_8', label: '7. Bank Details', category: 'Bank Account Details' },
+  { id: 'card_9', label: '8. Profile Photo', category: 'Profile Photo Update' },
 ];
 
 const EMPTY_ADDR = {
@@ -78,6 +77,25 @@ function formatAddressString(fields) {
   if (fields.pin_code) parts.push(fields.pin_code.trim());
   if (fields.country_name) parts.push(fields.country_name.trim());
   return parts.filter(Boolean).join(', ');
+}
+
+function parseAddressString(raw, isBankBranch = false) {
+  const base = isBankBranch ? { ...EMPTY_BANK_BRANCH } : { ...EMPTY_ADDR };
+  if (!raw || typeof raw !== 'string') return base;
+  const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const p of parts) {
+    if (/^No:/i.test(p)) base.building_number = p.replace(/^No:\s*/i, '');
+    else if (/^Near\s+/i.test(p)) base.landmark = p.replace(/^Near\s+/i, '');
+    else if (/^PIN:\s*/i.test(p)) base.pin_code = p.replace(/^PIN:\s*/i, '');
+    else if (/^\d{6}$/.test(p)) base.pin_code = p;
+    else if (/District$/i.test(p)) base.district_name = p.replace(/\s*District$/i, '');
+    else if (!base.building_number && !isBankBranch) base.building_number = p;
+    else if (!base.street_name) base.street_name = p;
+    else if (!base.place_name) base.place_name = p;
+    else if (!base.state_name) base.state_name = p;
+    else if (!isBankBranch && !base.country_name) base.country_name = p;
+  }
+  return base;
 }
 
 function formatBankBranchString(fields) {
@@ -243,10 +261,12 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     setAadharFrontFile(null);
     setAadharBackFile(null);
     setUpdateErrors({});
-    setSameAsCurrentAddress(true);
-    setCurrentAddr({ ...EMPTY_ADDR });
-    setPermAddr({ ...EMPTY_ADDR });
-    setBankBranch({ ...EMPTY_BANK_BRANCH });
+    setSameAsCurrentAddress(
+      !profile.permanent_address || profile.permanent_address === profile.current_address
+    );
+    setCurrentAddr(parseAddressString(profile.current_address, false));
+    setPermAddr(parseAddressString(profile.permanent_address || profile.current_address, false));
+    setBankBranch(parseAddressString(profile.bank_address, true));
     setFormData({
       name: profile.name || '',
       date_of_birth: profile.date_of_birth ? String(profile.date_of_birth).split('T')[0] : '',
@@ -666,16 +686,41 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         if (formattedBranch) requestedChanges.bank_address = formattedBranch;
       }
     } else if (selectedCard === 'card_9') {
-      if (!proofFile) {
+      const hasExistingPhoto = Boolean(profile?.photo_url || profile?.profile_photo);
+      if (!proofFile && (hasUsedManualEdit || !hasExistingPhoto)) {
         nextErrors.general = 'Please select a new profile photo before submitting.';
         firstScrollKey = firstScrollKey || 'cardSection';
-      } else {
+      } else if (proofFile) {
         requestedChanges.photo_update = true;
       }
     }
 
+    const curIdxCheck = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
+    const hasNoPendingPayload =
+      Object.keys(requestedChanges).length === 0 &&
+      !proofFile &&
+      !panFile &&
+      !aadharPdfFile &&
+      !aadharFrontFile &&
+      !aadharBackFile;
+
+    // In first-time pending profile wizard, if this category already has saved values and user didn't modify it, allow Next ->
+    if (
+      !hasUsedManualEdit &&
+      hasNoPendingPayload &&
+      Object.keys(nextErrors).length === 0 &&
+      curIdxCheck >= 0 &&
+      curIdxCheck < CARD_OPTIONS.length - 1
+    ) {
+      setSelectedCard(CARD_OPTIONS[curIdxCheck + 1].id);
+      setUpdateErrors({});
+      scrollToUpdateField('category');
+      return;
+    }
+
     if (
       selectedCard !== 'card_7' &&
+      selectedCard !== 'card_9' &&
       !nextErrors.address &&
       !nextErrors.pan &&
       !nextErrors.aadhaar &&
@@ -687,7 +732,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       firstScrollKey = firstScrollKey || 'cardSection';
     }
 
-    if (selectedCard === 'card_8' && !proofFile) {
+    if (selectedCard === 'card_8' && !proofFile && !profile?.bank_passbook_url) {
       nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
       firstScrollKey = firstScrollKey || 'proof';
     }
@@ -745,6 +790,9 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
 
       const res = await createProfileUpdateRequest(payload);
       if (res.data?.success) {
+        if (res.data?.directApplied || !hasUsedManualEdit) {
+          setProfile((prev) => ({ ...prev, ...requestedChanges }));
+        }
         fetchProfileData({ silent: true, force: true });
         if (res.data?.directApplied || !hasUsedManualEdit) {
           const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);

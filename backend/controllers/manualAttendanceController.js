@@ -176,7 +176,7 @@ const createManualAttendance = async (req, res) => {
       }
 
       if (logout_time) {
-        const outStatusObj = calculateCheckOutStatus(logout_time, officeTimes.endTime);
+        const outStatusObj = calculateCheckOutStatus(logout_time, officeTimes.allowCheckOutFrom);
         checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
         earlyMinutes = outStatusObj.early_minutes;
       }
@@ -266,6 +266,15 @@ const createManualAttendance = async (req, res) => {
     }
 
     await client.query('COMMIT');
+
+    for (const rec of createdRecords) {
+      void notifyAttendanceStatusChange({
+        employeeId: rec.employee_id,
+        attendanceDate: rec.attendance_date,
+        status: rec.attendance_status,
+        reason: rec.absent_reason || reason,
+      });
+    }
     
     // Log Admin Activity
     await logAdminActivity({
@@ -390,7 +399,7 @@ const updateManualAttendance = async (req, res) => {
     }
 
     if (finalLogoutTime) {
-      const outStatusObj = calculateCheckOutStatus(finalLogoutTime, officeTimes.endTime);
+      const outStatusObj = calculateCheckOutStatus(finalLogoutTime, officeTimes.allowCheckOutFrom);
       checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
       earlyMinutes = outStatusObj.early_minutes;
     }
@@ -480,7 +489,17 @@ const updateManualAttendance = async (req, res) => {
       userAgent: req.headers['user-agent']
     });
 
-    res.json({ success: true, message: 'Attendance record updated successfully', attendance: updateResult.rows[0] });
+    const updatedRec = updateResult.rows[0];
+    if (updatedRec) {
+      void notifyAttendanceStatusChange({
+        employeeId: updatedRec.employee_id,
+        attendanceDate: updatedRec.attendance_date,
+        status: updatedRec.attendance_status,
+        reason,
+      });
+    }
+
+    res.json({ success: true, message: 'Attendance record updated successfully', attendance: updatedRec });
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Update manual attendance error:', error);
@@ -532,15 +551,6 @@ const deleteManualAttendance = async (req, res) => {
     await client.query('DELETE FROM attendance WHERE id = $1', [id]);
 
     await client.query('COMMIT');
-
-    for (const rec of createdRecords) {
-      void notifyAttendanceStatusChange({
-        employeeId: rec.employee_id,
-        attendanceDate: rec.attendance_date,
-        status: rec.attendance_status,
-        reason: rec.absent_reason || rec.remarks || reason,
-      });
-    }
 
     // Log Admin Activity
     await logAdminActivity({
@@ -673,15 +683,6 @@ const clearManualAttendanceRange = async (req, res) => {
     );
 
     await client.query('COMMIT');
-
-    for (const rec of createdRecords) {
-      void notifyAttendanceStatusChange({
-        employeeId: rec.employee_id,
-        attendanceDate: rec.attendance_date,
-        status: rec.attendance_status,
-        reason: rec.absent_reason || rec.remarks || reason,
-      });
-    }
 
     // Log the action
     await logAdminActivity({

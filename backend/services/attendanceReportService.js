@@ -258,6 +258,7 @@ async function buildMonthlyAttendanceMatrixAndSummary(month, year, targetEmploye
       let dailyMinutes = 0;
       let dayRawLateMins = 0;
       let dayCountedLateMins = 0;
+      let dayEarlyMinutes = 0;
 
       if (!dateRecords || dateRecords.length === 0) {
         finalCode = getFinalAttendanceCode(null, isSun, isGovH, isOffH);
@@ -313,25 +314,40 @@ async function buildMonthlyAttendanceMatrixAndSummary(month, year, targetEmploye
                 if (trueShiftLate > 0) {
                   dayCountedLateMins = Math.max(dayCountedLateMins, trueShiftLate);
                 }
+                const recEarly = Number(att.early_minutes || 0);
+                if (recEarly > 0 && !att.has_early_checkout_permission) {
+                  dayEarlyMinutes = Math.max(dayEarlyMinutes, recEarly);
+                }
               }
            }
         }
       }
 
-            // When final code is Half Day (HD), completely zero out late minutes for this day
-      if (finalCode === 'HD') {
+            // When final code is Half Day (HD), completely zero out late/early minutes for this day
+      if (finalCode === 'HD' || finalCode === 'A') {
         dayRawLateMins = 0;
         dayCountedLateMins = 0;
+        dayEarlyMinutes = 0;
       }
 
       totalLateMinutes += dayRawLateMins;
 
-      // Apply Permission Offset to Late Arrival on this day:
+      // Apply Permission Offset to Late Arrival first, then any remaining permission offsets Early Check-Out:
+      let remainingDayPerm = dayPermissionMinutes;
       let netDayCountedLate = dayCountedLateMins;
-      if (dayPermissionMinutes > 0 && dayCountedLateMins > 0) {
-        netDayCountedLate = Math.max(0, dayCountedLateMins - dayPermissionMinutes);
+      if (remainingDayPerm > 0 && dayCountedLateMins > 0) {
+        const usedForLate = Math.min(remainingDayPerm, dayCountedLateMins);
+        netDayCountedLate = dayCountedLateMins - usedForLate;
+        remainingDayPerm -= usedForLate;
       }
-      totalCountedLateMinutes += netDayCountedLate;
+      let netDayEarlyMins = dayEarlyMinutes;
+      if (remainingDayPerm > 0 && dayEarlyMinutes > 0) {
+        const usedForEarly = Math.min(remainingDayPerm, dayEarlyMinutes);
+        netDayEarlyMins = dayEarlyMinutes - usedForEarly;
+        remainingDayPerm -= usedForEarly;
+      }
+      // Uncompensated early check-out minutes also reduce the employee's remaining permission allowance
+      totalCountedLateMinutes += netDayCountedLate + netDayEarlyMins;
 
       // If late was fully covered by permission on this day, convert status to Present (P)
       if (finalCode === 'L' && dayPermissionMinutes >= dayCountedLateMins && dayCountedLateMins > 0) {

@@ -9,6 +9,7 @@ const {
   calculateWorkedMinutes 
 } = require('../utils/timeUtils');
 const { logAdminActivity } = require('./adminActivityService');
+const { createMobileNotification } = require('../controllers/mobileNotificationController');
 
 /**
  * Checks if attendance/absent/checkout action is blocked due to Sunday or Holiday
@@ -166,6 +167,18 @@ const quickCheckInEmployee = async ({
 
     await client.query('COMMIT');
 
+    try {
+      await createMobileNotification({
+        employeeId: realEmpCode,
+        title: 'Manual Check-In Recorded',
+        body: `Your check-in for ${targetDate} was marked (${attendanceStatus}).`,
+        type: 'attendance',
+        data: { attendanceDate: targetDate, status: attendanceStatus, loginTime },
+      });
+    } catch (notifErr) {
+      console.warn('quickCheckInEmployee notification warning:', notifErr.message);
+    }
+
     return {
       success: true,
       employeeCode: realEmpCode,
@@ -239,16 +252,46 @@ const quickCheckOutEmployee = async ({
   const settings = await getSettingsFromDB();
   const officeTimes = getOfficeTimes(settings);
 
-  const outStatusObj = calculateCheckOutStatus(logoutTime, officeTimes.endTime);
-  const checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
-  const earlyMinutes = outStatusObj.early_minutes;
+  const outStatusObj = calculateCheckOutStatus(logoutTime, officeTimes.allowCheckOutFrom);
+  let checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
+  let earlyMinutes = outStatusObj.early_minutes;
 
   const totalMinutes = calculateWorkedMinutes(record.login_time, logoutTime, officeTimes.startTime);
   const totalHours = parseFloat((totalMinutes / 60).toFixed(2));
   const workingHours = totalHours;
 
   let attendanceStatus = record.attendance_status;
-  if (attendanceStatus !== 'Absent' && attendanceStatus !== 'Half Day') {
+
+  // Compensate early check-out with approved permission on the same date (or explicit early checkout flag)
+  let approvedPermMinutes = 0;
+  try {
+    const permRes = await pool.query(
+      `SELECT COALESCE(SUM(duration_minutes), 0)::int AS perm_minutes
+       FROM employee_permissions
+       WHERE UPPER(employee_id) = UPPER($1)
+         AND permission_date = $2
+         AND (status IS NULL OR LOWER(status) = 'approved')`,
+      [realEmpCode, targetDate]
+    );
+    approvedPermMinutes = Number(permRes.rows[0]?.perm_minutes || 0);
+  } catch (permErr) {
+    console.warn('quickCheckOutEmployee permission check warning:', permErr.message);
+  }
+
+  if (record.has_early_checkout_permission || approvedPermMinutes > 0) {
+    if (record.has_early_checkout_permission) {
+      earlyMinutes = 0;
+      checkoutStatus = 'on_time';
+    } else if (earlyMinutes > 0) {
+      earlyMinutes = Math.max(0, earlyMinutes - approvedPermMinutes);
+      if (earlyMinutes === 0) {
+        checkoutStatus = 'on_time';
+      }
+    }
+    if (attendanceStatus === 'Half Day') {
+      attendanceStatus = 'Present';
+    }
+  } else if (attendanceStatus !== 'Absent' && attendanceStatus !== 'Half Day') {
     if (totalHours <= officeTimes.halfDayThreshold) {
       attendanceStatus = 'Half Day';
     }
@@ -296,6 +339,29 @@ const quickCheckOutEmployee = async ({
     }
 
     await client.query('COMMIT');
+
+    try {
+      const timeStr = String(logoutTime).includes('T')
+        ? String(logoutTime).split('T')[1].slice(0, 5)
+        : '';
+      let formattedTime = timeStr;
+      if (timeStr) {
+        const [hh, mm] = timeStr.split(':').map(Number);
+        const period = hh >= 12 ? 'PM' : 'AM';
+        const h12 = hh % 12 || 12;
+        formattedTime = `${String(h12).padStart(2, '0')}:${String(mm).padStart(2, '0')} ${period}`;
+      }
+      await createMobileNotification({
+        employeeId: realEmpCode,
+        title: 'Manual Check-Out Recorded',
+        body: `Your check-out for ${targetDate}${formattedTime ? ` at ${formattedTime}` : ''} was marked • Worked ${totalHours} hrs (${attendanceStatus}).`,
+        type: 'attendance',
+        data: { attendanceDate: targetDate, status: attendanceStatus, logoutTime, totalHours },
+      });
+    } catch (notifErr) {
+      console.warn('quickCheckOutEmployee notification warning:', notifErr.message);
+    }
+
     return {
       success: true,
       employeeCode: realEmpCode,

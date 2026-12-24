@@ -70,6 +70,12 @@ export default function TabsLayout() {
   const [openProfileFormTrigger, setOpenProfileFormTrigger] = useState(0);
   const isProfileIncompleteRef = useRef(false);
   const hasPromptedIncompleteRef = useRef(false);
+  const currentUserKey = user?.employee_id || user?.id || null;
+
+  useEffect(() => {
+    hasPromptedIncompleteRef.current = false;
+    isProfileIncompleteRef.current = false;
+  }, [currentUserKey]);
 
   const ensureTabMounted = useCallback((idx) => {
     setMountedTabs((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }));

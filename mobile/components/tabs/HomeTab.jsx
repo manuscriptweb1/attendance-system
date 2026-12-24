@@ -73,6 +73,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
   const animateFromZeroNextRef = useRef(false);
   const isAnimatingRingRef = useRef(false);
   const latestProfileIncompleteRef = useRef(null);
+  const [profileIncompleteState, setProfileIncompleteState] = useState(null);
   const AnimatedCircle = useMemo(() => Animated.createAnimatedComponent(Circle), []);
 
   const applyDashboardPayload = (d, isActiveCheck = () => true) => {
@@ -91,14 +92,16 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     setCheckOutEnabled(d.check_out_enabled !== false);
     setSelfieRequired(d.selfie_required !== false);
     setWfhEnabled(d.wfh_enabled === true);
-    latestProfileIncompleteRef.current = Boolean(d.is_profile_incomplete ?? d.user?.is_profile_incomplete);
+    const isInc = Boolean(d.is_profile_incomplete ?? d.user?.is_profile_incomplete);
+    latestProfileIncompleteRef.current = isInc;
+    setProfileIncompleteState(isInc);
   };
 
   useEffect(() => {
-    if (!initialLoading && isAppUnlocked && latestProfileIncompleteRef.current !== null && typeof onProfileStatus === 'function') {
-      onProfileStatus(latestProfileIncompleteRef.current);
+    if (!initialLoading && isAppUnlocked && profileIncompleteState !== null && typeof onProfileStatus === 'function') {
+      onProfileStatus(profileIncompleteState);
     }
-  }, [initialLoading, isAppUnlocked]);
+  }, [initialLoading, isAppUnlocked, profileIncompleteState, user?.employee_id]);
 
   // Auto-scroll announcements when there are more than 2 active announcements
   useEffect(() => {
@@ -112,6 +115,8 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
   useEffect(() => {
     if (!isAppUnlocked) return;
+    latestProfileIncompleteRef.current = null;
+    setProfileIncompleteState(null);
     let active = true;
     (async () => {
       const cached = await getCachedData(user, 'dashboard').catch(() => null);
@@ -125,7 +130,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     return () => {
       active = false;
     };
-  }, [isAppUnlocked]);
+  }, [isAppUnlocked, user?.employee_id]);
 
   const loadDashboardData = async ({
     notifyRequests = false,

@@ -6,9 +6,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Linking,
+  Platform,
+  Share,
   ActivityIndicator,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -105,13 +107,51 @@ export default function PayslipScreen() {
         showAlert({ type: 'error', title: 'Download Failed', message: 'Could not generate download link.' });
         return;
       }
+      const empCode = emp?.employee_code || 'employee';
+      const fileName = `payslip_${empCode}_${MONTH_NAMES[month - 1]}_${year}_signed.pdf`;
       const url = `${API_URL}/mobile/payslip/download?token=${encodeURIComponent(token)}`;
-      await Linking.openURL(url);
+      const localUri = `${FileSystem.documentDirectory}${fileName}`;
+
+      const downloadRes = await FileSystem.downloadAsync(url, localUri);
+      if (downloadRes.status !== 200) {
+        showAlert({ type: 'error', title: 'Download Failed', message: 'Server returned an error while downloading PDF.' });
+        return;
+      }
+
+      if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (perm.granted) {
+          const base64Data = await FileSystem.readAsStringAsync(downloadRes.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+            perm.directoryUri,
+            fileName,
+            'application/pdf'
+          );
+          await FileSystem.writeAsStringAsync(destUri, base64Data, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          showAlert({
+            type: 'success',
+            title: 'Payslip Saved',
+            message: `${fileName} has been saved to your selected folder.`,
+          });
+          return;
+        }
+      }
+
+      // iOS or Android fallback if folder picker cancelled: native in-app share/save sheet
+      await Share.share({
+        url: downloadRes.uri,
+        title: fileName,
+        message: `${MONTH_NAMES[month - 1]} ${year} Signed Payslip`,
+      });
     } catch (err) {
       showAlert({
         type: 'error',
         title: 'Download Failed',
-        message: err.response?.data?.message || 'Unable to download payslip PDF.',
+        message: err.response?.data?.message || err.message || 'Unable to download payslip PDF.',
       });
     } finally {
       setDownloading(false);

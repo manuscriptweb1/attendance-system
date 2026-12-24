@@ -5,6 +5,7 @@ const pool = require('../config/database');
 const { isHrRole } = require('../middleware/auth');
 const { createMobileNotification } = require('./mobileNotificationController');
 const { uploadEmployeeFile } = require('../services/s3StorageService');
+const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 
 const PROOF_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'profile-requests');
 if (!fs.existsSync(PROOF_UPLOAD_DIR)) {
@@ -270,11 +271,15 @@ const createUpdateRequest = async (req, res) => {
     }
     const emp = empRes.rows[0];
 
-    const countRes = await pool.query(
-      `SELECT COUNT(*)::int AS cnt FROM profile_update_requests WHERE employee_id = $1`,
+    const faceRes = await pool.query(
+      `SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`,
       [employeeId]
-    );
-    const hasUsedManualEdit = (countRes.rows[0]?.cnt || 0) > 0;
+    ).catch(() => ({ rows: [] }));
+    const face = faceRes.rows[0] || {};
+    const completeness = checkEmployeeProfileCompleteness(emp, {
+      hasFacePhoto: Boolean(face.card_photo || face.photo_data)
+    });
+    const isProfileIncomplete = !completeness.isComplete;
 
     let requestedChanges = req.body?.requested_changes || req.body?.changes || {};
     if (typeof requestedChanges === 'string') {
@@ -291,11 +296,11 @@ const createUpdateRequest = async (req, res) => {
     const reason = String(req.body?.reason || '').trim();
     const isLinkRequestOnly = Boolean(requestedChanges?.link_request_only);
 
-    if (hasUsedManualEdit) {
+    if (!isProfileIncomplete) {
       if (!isLinkRequestOnly) {
         return res.status(403).json({
           success: false,
-          message: 'Manual profile editing on mobile is allowed only once. Please submit a category and reason request to HR.',
+          message: 'Your profile is already complete and locked. Please submit a category and reason request to HR.',
         });
       }
       if (!reason) {
@@ -430,6 +435,44 @@ const createUpdateRequest = async (req, res) => {
       requestedChanges.aadhar_back_url = uploadedAadharBack.url;
     }
 
+    // If employee has Pending Profile badge (incomplete profile), apply direct edit straight to employees table!
+    if (isProfileIncomplete && !isLinkRequestOnly) {
+      const DIRECT_ALLOWED_FIELDS = [
+        'name', 'date_of_birth', 'gender', 'marital_status', 'blood_group',
+        'personal_email', 'mobile', 'alternate_phone_number',
+        'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_phone',
+        'current_address', 'permanent_address', 'job_role',
+        'qualification', 'experience_years', 'previous_company',
+        'pan_card_number', 'aadhar_card_number',
+        'bank_name', 'account_holder_name', 'account_number', 'ifsc_code', 'upi_id', 'bank_address',
+        'photo_url', 'pan_card_url', 'aadhar_card_url', 'aadhar_front_url', 'aadhar_back_url'
+      ];
+      const setClauses = [];
+      const setValues = [];
+      Object.entries(requestedChanges || {}).forEach(([k, v]) => {
+        if (DIRECT_ALLOWED_FIELDS.includes(k) && v !== undefined) {
+          setValues.push(v === '' ? null : v);
+          setClauses.push(`${k} = $${setValues.length}`);
+        }
+      });
+      if (proofUrl && cardType === 'card_8') {
+        setValues.push(proofUrl);
+        setClauses.push(`bank_passbook_url = $${setValues.length}`);
+      }
+      if (setClauses.length > 0) {
+        setValues.push(emp.employee_id);
+        await pool.query(
+          `UPDATE employees SET ${setClauses.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE employee_id = $${setValues.length}`,
+          setValues
+        );
+      }
+      return res.status(200).json({
+        success: true,
+        directApplied: true,
+        message: 'Profile details updated successfully!',
+      });
+    }
+
     const previousValues = {};
     Object.keys(requestedChanges || {}).forEach((k) => {
       if (Object.prototype.hasOwnProperty.call(emp, k)) {
@@ -494,14 +537,24 @@ const createUpdateRequest = async (req, res) => {
 const getMyUpdateRequests = async (req, res) => {
   try {
     const employeeId = req.user?.employee_id;
-    const r = await pool.query(
-      `SELECT * FROM profile_update_requests WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 50`,
-      [employeeId]
-    );
+    const [r, empRes, faceRes] = await Promise.all([
+      pool.query(
+        `SELECT * FROM profile_update_requests WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 50`,
+        [employeeId]
+      ),
+      pool.query(`SELECT * FROM employees WHERE employee_id = $1 LIMIT 1`, [employeeId]),
+      pool.query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [employeeId]).catch(() => ({ rows: [] }))
+    ]);
+    const empRow = empRes.rows[0];
+    const faceRow = faceRes.rows[0] || {};
+    const comp = checkEmployeeProfileCompleteness(empRow, {
+      hasFacePhoto: Boolean(faceRow.card_photo || faceRow.photo_data)
+    });
     return res.json({
       success: true,
       requests: r.rows,
-      hasUsedManualEdit: (r.rows?.length || 0) > 0,
+      isProfileIncomplete: !comp.isComplete,
+      hasUsedManualEdit: comp.isComplete,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load your requests.' });

@@ -41,6 +41,17 @@ const getMyProfile = async (req, res) => {
     delete emp.password;
     emp.department = emp.department_name || emp.department || null;
 
+    const faceRes = await pool.query(
+      `SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`,
+      [employeeId]
+    ).catch(() => ({ rows: [] }));
+    const face = faceRes.rows[0] || {};
+    const completeness = checkEmployeeProfileCompleteness(emp, {
+      hasFacePhoto: Boolean(face.card_photo || face.photo_data)
+    });
+    emp.is_profile_incomplete = !completeness.isComplete;
+    emp.missing_fields = completeness.missingFields || [];
+
     return res.json({
       success: true,
       employee: emp,

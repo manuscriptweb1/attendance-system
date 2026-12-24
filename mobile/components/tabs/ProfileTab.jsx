@@ -199,12 +199,15 @@ export default function ProfileScreen({ isActive = false }) {
         const emp = profileRes.data.employee;
         setProfile(emp);
         setUser(emp);
+        if (typeof emp.is_profile_incomplete === 'boolean') {
+          setHasUsedManualEdit(!emp.is_profile_incomplete);
+        }
       }
       if (reqRes.data?.success && reqRes.data?.requests) {
         setPendingRequests(reqRes.data.requests);
-        setHasUsedManualEdit(
-          Boolean(reqRes.data.hasUsedManualEdit) || reqRes.data.requests.length > 0
-        );
+        if (typeof reqRes.data.isProfileIncomplete === 'boolean') {
+          setHasUsedManualEdit(!reqRes.data.isProfileIncomplete);
+        }
       }
       if (limitRes.data?.success && limitRes.data?.limits) {
         setStorageLimits(limitRes.data.limits);
@@ -1008,8 +1011,8 @@ export default function ProfileScreen({ isActive = false }) {
           <Feather name="info" size={14} color="#334155" style={{ marginRight: 6 }} />
           <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: '#334155', lineHeight: 16 }}>
             {hasUsedManualEdit
-              ? 'You have already used your one-time manual edit. Select a category and enter a reason so HR/Admin can share a secure form link with you.'
-              : 'You can change your details manually only once on the mobile app. After that, any future changes must be requested through the Administrator/HR.'}
+              ? 'Your profile is complete and locked. Select a category and enter a reason so HR/Admin can share a secure form link with you.'
+              : 'Your profile has pending details. You can directly update and complete your details here. Once completed, your profile will lock and future changes must be requested via HR.'}
           </Text>
         </View>
 

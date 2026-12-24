@@ -8,7 +8,7 @@ import {
   FiSmartphone,
 } from 'react-icons/fi';
 
-const APK_URL = 'https://github.com/manuscriptweb1/attendance-system/releases/download/mobile-apk-v1.0.0/mtm-attendance.apk';
+const APK_URL = 'https://expo.dev/artifacts/eas/QwqO5lUkaVDw3iEPZ5qHKD99WjvQZHj5_0ImBwQbXU0.apk';
 const INFO_PATH = '/downloads/app-info.json';
 
 const MobileAppDownload = () => {

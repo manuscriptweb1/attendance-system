@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderBottomWidth: 1,
   },
-  companyName: { fontSize: 16, fontWeight: '800' },
+  companyName: { fontSize: 16, fontWeight: '800', flexShrink: 1 },
   paidBadge: {
     marginTop: 6,
     backgroundColor: '#DCFCE7',

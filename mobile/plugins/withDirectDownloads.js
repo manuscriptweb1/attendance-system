@@ -6,6 +6,7 @@ const MODULE_JAVA = `package __PACKAGE__;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -80,6 +81,22 @@ public class DirectDownloadsModule extends ReactContextBaseJavaModule {
       }
     } catch (Exception e) {
       promise.reject("SAVE_DOWNLOAD_ERROR", e.getMessage(), e);
+    }
+  }
+
+  @ReactMethod
+  public void openContentUri(String uriString, String mimeType, Promise promise) {
+    try {
+      ReactApplicationContext ctx = getReactApplicationContext();
+      Uri uri = Uri.parse(uriString);
+      Intent intent = new Intent(Intent.ACTION_VIEW);
+      intent.setDataAndType(uri, mimeType != null ? mimeType : "application/pdf");
+      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      ctx.startActivity(intent);
+      promise.resolve(true);
+    } catch (Exception e) {
+      promise.reject("OPEN_FILE_ERROR", e.getMessage(), e);
     }
   }
 }

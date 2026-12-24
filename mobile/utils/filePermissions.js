@@ -101,6 +101,19 @@ export async function writeBase64PdfToSavedDir(dirUri, fileName, base64Data) {
   return destUri;
 }
 
+export async function openSavedPdfUri(uri) {
+  if (!uri) return false;
+  try {
+    if (Platform.OS === 'android' && DirectDownloadsModule?.openContentUri) {
+      await DirectDownloadsModule.openContentUri(uri, 'application/pdf');
+      return true;
+    }
+  } catch {
+    // ignore and return false
+  }
+  return false;
+}
+
 export async function savePdfToDownloads(fileName, base64Data) {
   if (hasNativeDirectDownloads()) {
     if (Number(Platform.Version) < 29) {

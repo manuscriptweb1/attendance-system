@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { savePdfToDownloads } from '../utils/filePermissions';
+import { openSavedPdfUri, savePdfToDownloads } from '../utils/filePermissions';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -126,11 +126,14 @@ export default function PayslipScreen() {
 
         const saveResult = await savePdfToDownloads(fileName, base64Data);
         if (saveResult.saved) {
-          showAlert({
-            type: 'success',
-            title: 'Payslip Saved',
-            message: `${fileName} saved to your Downloads folder.`,
-          });
+          const opened = saveResult.method === 'mediastore' ? await openSavedPdfUri(saveResult.uri) : false;
+          if (!opened) {
+            showAlert({
+              type: 'success',
+              title: 'Payslip Saved',
+              message: `${fileName} saved to your Downloads folder.`,
+            });
+          }
           return;
         }
       }

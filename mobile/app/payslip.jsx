@@ -119,14 +119,14 @@ export default function PayslipScreen() {
         return;
       }
 
-      if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+      if (Platform.OS === 'android') {
         const base64Data = await FileSystem.readAsStringAsync(downloadRes.uri, {
           encoding: FileSystem.EncodingType.Base64,
         });
 
         const saveResult = await savePdfToDownloads(fileName, base64Data);
         if (saveResult.saved) {
-          const opened = saveResult.method === 'mediastore' ? await openSavedPdfUri(saveResult.uri) : false;
+          const opened = await openSavedPdfUri(saveResult.uri);
           if (!opened) {
             showAlert({
               type: 'success',
@@ -136,9 +136,17 @@ export default function PayslipScreen() {
           }
           return;
         }
+        if (saveResult.needsNativeUpdate) {
+          showAlert({
+            type: 'info',
+            title: 'App Update Required',
+            message: 'Please install the latest app APK from /mobile/app to save and open payslips directly in Downloads.',
+          });
+        }
+        return;
       }
 
-      // iOS or Android fallback if folder picker cancelled: native in-app share/save sheet
+      // iOS: native in-app share/save sheet
       await Share.share({
         url: downloadRes.uri,
         title: fileName,

@@ -234,7 +234,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
   };
 
   const openUpdateModal = () => {
-    setSelectedCard('');
+    setSelectedCard(!hasUsedManualEdit ? 'card_1' : '');
     setRequestReason('');
     setProofFile(null);
     setPanFile(null);

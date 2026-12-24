@@ -103,11 +103,23 @@ export async function writeBase64PdfToSavedDir(dirUri, fileName, base64Data) {
 
 export async function savePdfToDownloads(fileName, base64Data) {
   if (hasNativeDirectDownloads()) {
-    const allowed = await hasFilesPermission();
-    if (!allowed) {
-      const perm = await requestFilesPermission();
-      if (!perm.granted) {
-        return { saved: false, cancelled: true };
+    if (Number(Platform.Version) < 29) {
+      const granted = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+      );
+      if (!granted) {
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+          {
+            title: 'Allow Downloads Access',
+            message: 'Allow MTM Attendance to save monthly payslips to your Downloads folder.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Cancel',
+          }
+        );
+        if (res !== PermissionsAndroid.RESULTS.GRANTED) {
+          return { saved: false, cancelled: true };
+        }
       }
     }
     const savedUri = await DirectDownloadsModule.saveBase64ToDownloads(

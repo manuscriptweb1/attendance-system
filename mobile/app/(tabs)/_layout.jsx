@@ -12,7 +12,13 @@ import {
 import { Slot, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../context/AuthContext';
+import {
+  FILES_PERMISSION_ASKED_KEY,
+  hasFilesPermission,
+  requestFilesPermission,
+} from '../../utils/filePermissions';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useNetwork } from '../../context/NetworkContext';
@@ -43,7 +49,7 @@ const PILL_WIDTH = 48;
 const PILL_HEIGHT = 30;
 
 export default function TabsLayout() {
-  const { user, pendingCount, unreadNotificationCount } = useAuth();
+  const { user, pendingCount, unreadNotificationCount, suppressNextBackgroundLock } = useAuth();
   const { colors } = useTheme();
   const { showConfirm } = useDialog();
   const { isOffline, reconnectCount, checkConnectivity } = useNetwork();
@@ -89,6 +95,31 @@ export default function TabsLayout() {
 
   useEffect(() => clearTapTargetLock, [clearTapTargetLock]);
 
+  const maybePromptFilesPermission = useCallback(async () => {
+    if (Platform.OS !== 'android') return;
+    try {
+      const alreadyAllowed = await hasFilesPermission();
+      if (alreadyAllowed) return;
+      const alreadyAsked = await AsyncStorage.getItem(FILES_PERMISSION_ASKED_KEY);
+      if (alreadyAsked === 'true') return;
+      await AsyncStorage.setItem(FILES_PERMISSION_ASKED_KEY, 'true');
+      showConfirm({
+        type: 'info',
+        title: 'Allow Downloads Folder Access',
+        message:
+          'Allow access to your Downloads folder so monthly payslips save directly to your phone?',
+        cancelText: 'Later',
+        confirmText: 'Allow',
+        onConfirm: () => {
+          suppressNextBackgroundLock();
+          void requestFilesPermission();
+        },
+      });
+    } catch {
+      // ignore
+    }
+  }, [showConfirm, suppressNextBackgroundLock]);
+
   useEffect(() => {
     registerTabNavigator((idx) => {
       scrollToTab(idx, false);
@@ -107,10 +138,15 @@ export default function TabsLayout() {
             scrollToTab(3, true);
             setTimeout(() => setOpenProfileFormTrigger((n) => n + 1), 350);
           },
+          onCancel: () => {
+            void maybePromptFilesPermission();
+          },
         });
+      } else {
+        void maybePromptFilesPermission();
       }
     });
-  }, [registerTabNavigator, registerOnTutorialFinish, scrollToTab, showConfirm]);
+  }, [registerTabNavigator, registerOnTutorialFinish, scrollToTab, showConfirm, maybePromptFilesPermission]);
 
   const scrollToTab = useCallback(
     (index, animated = true) => {
@@ -409,7 +445,12 @@ export default function TabsLayout() {
                       scrollToTab(3, true);
                       setTimeout(() => setOpenProfileFormTrigger((n) => n + 1), 350);
                     },
+                    onCancel: () => {
+                      void maybePromptFilesPermission();
+                    },
                   });
+                } else {
+                  void maybePromptFilesPermission();
                 }
               });
             }}

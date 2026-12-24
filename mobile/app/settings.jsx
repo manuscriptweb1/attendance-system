@@ -21,6 +21,11 @@ import { useDialog } from '../context/DialogContext';
 import { useTutorial } from '../context/TutorialContext';
 import useResponsive from '../utils/responsive';
 import { registerDeviceForPushNotificationsDetailed } from '../utils/pushNotifications';
+import {
+  hasFilesPermission,
+  requestFilesPermission,
+  revokeFilesPermission,
+} from '../utils/filePermissions';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -69,6 +74,7 @@ export default function SettingsScreen() {
   const [locationStatus, setLocationStatus] = useState('unknown');
   const [cameraStatus, setCameraStatus] = useState('unknown');
   const [notifStatus, setNotifStatus] = useState('unknown');
+  const [filesAllowed, setFilesAllowed] = useState(false);
 
   // PIN verification modal state when disabling PIN or App Lock
   const [pinVerifyModal, setPinVerifyModal] = useState({ visible: false, action: null });
@@ -105,6 +111,12 @@ export default function SettingsScreen() {
       setNotifStatus(notif.status);
     } catch {
       setNotifStatus('undetermined');
+    }
+    try {
+      const filesOk = await hasFilesPermission();
+      setFilesAllowed(filesOk);
+    } catch {
+      setFilesAllowed(false);
     }
   };
 
@@ -189,6 +201,38 @@ export default function SettingsScreen() {
       }
     } catch (e) {
       showAlert({ type: 'error', title: 'Error', message: 'Could not request notification permission.' });
+    }
+  };
+
+  const handleFilesPermissionPress = async () => {
+    if (filesAllowed) {
+      showConfirm({
+        type: 'warning',
+        title: 'Remove Files Permission',
+        message:
+          'File Manager / Downloads access is currently allowed for saving payslips directly. Do you want to remove this permission?',
+        cancelText: 'Cancel',
+        confirmText: 'Remove',
+        onConfirm: async () => {
+          await revokeFilesPermission();
+          setFilesAllowed(false);
+        },
+      });
+      return;
+    }
+    try {
+      suppressNextBackgroundLock();
+      const res = await requestFilesPermission();
+      setFilesAllowed(Boolean(res?.granted));
+      if (res?.granted) {
+        showAlert({
+          type: 'success',
+          title: 'Files Access Allowed',
+          message: 'Payslips will now save directly to your selected Downloads folder.',
+        });
+      }
+    } catch {
+      showAlert({ type: 'error', title: 'Error', message: 'Could not request Downloads folder permission.' });
     }
   };
 
@@ -679,7 +723,7 @@ export default function SettingsScreen() {
           <TouchableOpacity
             onPress={handleRequestNotifications}
             activeOpacity={0.7}
-            style={[styles.permRow, { borderBottomColor: 'transparent' }]}
+            style={[styles.permRow, { borderBottomColor: colors.borderSubtle }]}
           >
             <View style={[styles.permIcon, { backgroundColor: colors.purpleBg }]}>
               <Feather name="bell" size={16} color={colors.purple} />
@@ -697,6 +741,35 @@ export default function SettingsScreen() {
             ) : (
               <TouchableOpacity
                 onPress={handleRequestNotifications}
+                activeOpacity={0.75}
+                style={[styles.allowBtn, { backgroundColor: colors.primary }]}
+              >
+                <Text style={styles.allowBtnText}>Allow</Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleFilesPermissionPress}
+            activeOpacity={0.7}
+            style={[styles.permRow, { borderBottomColor: 'transparent' }]}
+          >
+            <View style={[styles.permIcon, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
+              <Feather name="folder" size={16} color="#16A34A" />
+            </View>
+            <View style={{ flex: 1, flexShrink: 1, paddingRight: 10 }}>
+              <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Files &amp; Downloads</Text>
+              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                Required to save monthly payslips to Downloads
+              </Text>
+            </View>
+            {filesAllowed ? (
+              <TouchableOpacity onPress={handleFilesPermissionPress} activeOpacity={0.75}>
+                <StatusBadge status="Allowed" size="sm" />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={handleFilesPermissionPress}
                 activeOpacity={0.75}
                 style={[styles.allowBtn, { backgroundColor: colors.primary }]}
               >

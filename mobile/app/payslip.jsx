@@ -11,9 +11,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const PAYSLIP_DIR_URI_KEY = 'payslip_download_dir_uri_v1';
+import {
+  getSavedDownloadsDirUri,
+  requestFilesPermission,
+  revokeFilesPermission,
+  writeBase64PdfToSavedDir,
+} from '../utils/filePermissions';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -126,21 +129,10 @@ export default function PayslipScreen() {
           encoding: FileSystem.EncodingType.Base64,
         });
 
-        const writeToDir = async (dirUri) => {
-          const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
-            dirUri,
-            fileName,
-            'application/pdf'
-          );
-          await FileSystem.writeAsStringAsync(destUri, base64Data, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-        };
-
-        let savedDirUri = await AsyncStorage.getItem(PAYSLIP_DIR_URI_KEY);
+        let savedDirUri = await getSavedDownloadsDirUri();
         if (savedDirUri) {
           try {
-            await writeToDir(savedDirUri);
+            await writeBase64PdfToSavedDir(savedDirUri, fileName, base64Data);
             showAlert({
               type: 'success',
               title: 'Payslip Saved',
@@ -148,16 +140,14 @@ export default function PayslipScreen() {
             });
             return;
           } catch {
-            await AsyncStorage.removeItem(PAYSLIP_DIR_URI_KEY).catch(() => {});
+            await revokeFilesPermission();
             savedDirUri = null;
           }
         }
 
-        const defaultDownloadsUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
-        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(defaultDownloadsUri);
+        const perm = await requestFilesPermission();
         if (perm.granted && perm.directoryUri) {
-          await AsyncStorage.setItem(PAYSLIP_DIR_URI_KEY, perm.directoryUri);
-          await writeToDir(perm.directoryUri);
+          await writeBase64PdfToSavedDir(perm.directoryUri, fileName, base64Data);
           showAlert({
             type: 'success',
             title: 'Payslip Saved',
@@ -259,6 +249,11 @@ export default function PayslipScreen() {
             {/* Payslip Preview Card (with Signature) */}
             <Card style={{ marginBottom: 14 }}>
               <View style={[styles.companyHeader, { borderBottomColor: colors.border }]}>
+                <Image
+                  source={company?.logo_url ? { uri: company.logo_url } : require('../assets/brand-logo.png')}
+                  style={styles.companyLogo}
+                  resizeMode="contain"
+                />
                 <Text style={[styles.companyName, { color: colors.text }]}>
                   {company?.name || 'Manuscript Technomedia LLP'}
                 </Text>
@@ -401,6 +396,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   topTitle: { fontSize: 17, fontWeight: '800' },
+  companyLogo: {
+    width: 48,
+    height: 48,
+    marginBottom: 8,
+    borderRadius: 10,
+  },
   scrollContent: { padding: 16, paddingBottom: 40 },
   monthSwitcher: {
     flexDirection: 'row',

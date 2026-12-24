@@ -164,6 +164,11 @@ function RootNavigation() {
         router.push('/holidays');
       } else if (notifType === 'profile') {
         router.push('/(tabs)/profile');
+      } else if (notifType === 'payroll') {
+        router.push({
+          pathname: '/payslip',
+          params: data.month && data.year ? { month: String(data.month), year: String(data.year) } : {},
+        });
       } else {
         router.push('/notifications');
       }

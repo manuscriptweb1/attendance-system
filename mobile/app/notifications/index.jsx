@@ -180,6 +180,8 @@ export default function NotificationsInboxScreen() {
         reference_id: item.reference_id || '',
         created_at: item.created_at || '',
         is_read: String(Boolean(item.is_read)),
+        month: item.data?.month ? String(item.data.month) : '',
+        year: item.data?.year ? String(item.data.year) : '',
       },
     });
   };

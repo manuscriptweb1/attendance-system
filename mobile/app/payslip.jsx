@@ -13,7 +13,7 @@ import {
 import * as FileSystem from 'expo-file-system/legacy';
 import { openSavedPdfUri, savePdfToDownloads } from '../utils/filePermissions';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { API_URL, getMyPayslip, getMyPayslipDownloadToken } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
@@ -33,6 +33,7 @@ function formatINR(val) {
 }
 
 export default function PayslipScreen() {
+  const params = useLocalSearchParams();
   const router = useRouter();
   const { colors } = useTheme();
   const { showAlert } = useDialog();
@@ -41,8 +42,20 @@ export default function PayslipScreen() {
   const currentMonth = currentNow.getMonth() + 1;
   const currentYear = currentNow.getFullYear();
 
-  // Default to last month
+  const paramMonth = Number(params.month);
+  const paramYear = Number(params.year);
+  const hasValidParams =
+    Number.isInteger(paramMonth) &&
+    paramMonth >= 1 &&
+    paramMonth <= 12 &&
+    Number.isInteger(paramYear) &&
+    paramYear >= 2000;
+
+  // Default to passed month/year or last month
   const initialMY = useMemo(() => {
+    if (hasValidParams) {
+      return { month: paramMonth, year: paramYear };
+    }
     let m = currentMonth - 1;
     let y = currentYear;
     if (m === 0) {
@@ -50,10 +63,17 @@ export default function PayslipScreen() {
       y -= 1;
     }
     return { month: m, year: y };
-  }, [currentMonth, currentYear]);
+  }, [currentMonth, currentYear, hasValidParams, paramMonth, paramYear]);
 
   const [month, setMonth] = useState(initialMY.month);
   const [year, setYear] = useState(initialMY.year);
+
+  useEffect(() => {
+    if (hasValidParams) {
+      setMonth(paramMonth);
+      setYear(paramYear);
+    }
+  }, [hasValidParams, paramMonth, paramYear]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [payslipRes, setPayslipRes] = useState(null);

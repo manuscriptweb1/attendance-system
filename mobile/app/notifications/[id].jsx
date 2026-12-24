@@ -26,7 +26,7 @@ const CATEGORY_MAP = {
   holiday: { label: 'Company Holiday', icon: 'calendar', route: '/holidays', cta: 'View Holiday Calendar' },
   request: { label: 'Request Update', icon: 'file-text', route: '/(tabs)/requests', cta: 'Open Requests Hub' },
   attendance: { label: 'Attendance Alert', icon: 'clock', route: '/(tabs)/attendance', cta: 'View Attendance' },
-  payroll: { label: 'Payroll Notice', icon: 'credit-card', route: null, cta: null },
+  payroll: { label: 'Payroll Notice', icon: 'credit-card', route: '/payslip', cta: 'Open Payslip' },
   profile: { label: 'Profile Update', icon: 'user', route: '/(tabs)/profile', cta: 'View Profile' },
   general: { label: 'Company Notice', icon: 'bell', route: null, cta: null },
 };
@@ -83,6 +83,10 @@ export default function NotificationDetailScreen() {
           reference_id: params.reference_id ? String(params.reference_id) : null,
           created_at: params.created_at ? String(params.created_at) : '',
           is_read: params.is_read === 'true',
+          data: {
+            month: params.month ? Number(params.month) : undefined,
+            year: params.year ? Number(params.year) : undefined,
+          },
         }
       : null
   );
@@ -229,7 +233,18 @@ export default function NotificationDetailScreen() {
             {meta.route && (
               <Button
                 title={meta.cta}
-                onPress={() => router.push(meta.route)}
+                onPress={() => {
+                  if (meta.route === '/payslip') {
+                    const m = item?.data?.month || (params.month ? Number(params.month) : null);
+                    const y = item?.data?.year || (params.year ? Number(params.year) : null);
+                    router.push({
+                      pathname: '/payslip',
+                      params: m && y ? { month: String(m), year: String(y) } : {},
+                    });
+                    return;
+                  }
+                  router.push(meta.route);
+                }}
                 style={{ marginTop: 18, backgroundColor: '#334155', borderColor: '#334155' }}
                 textStyle={{ color: '#FFFFFF' }}
               />

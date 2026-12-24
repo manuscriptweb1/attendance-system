@@ -49,7 +49,6 @@
       "./plugins/withNoAutoBackup",
       "./plugins/withDeveloperOptionsGuard",
       "./plugins/withDirectDownloads",
-      "./plugins/withPatchedGradle",
       "expo-router",
       "expo-secure-store",
       [

@@ -38,9 +38,9 @@ async function notifyPayslipsPaid(records) {
       await createMobileNotification({
         employeeId: empCode,
         title: 'Payslip Marked as Paid',
-        message: `Your payslip for ${monthName}${yearStr} has been marked as Paid and is ready to view and download.`,
+        body: `Your payslip for ${monthName}${yearStr} has been marked as Paid and is ready to view and download.`,
         type: 'payroll',
-        metadata: { payrollId: r.id, month: r.payroll_month, year: r.payroll_year },
+        data: { payrollId: r.id, month: r.payroll_month, year: r.payroll_year },
       }).catch(() => {});
     }
   } catch (err) {

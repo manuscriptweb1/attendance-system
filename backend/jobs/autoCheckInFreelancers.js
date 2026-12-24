@@ -128,7 +128,7 @@ async function autoCheckInFreelancers({ now = new Date(), force = false } = {}) 
       await createMobileNotification({
         employeeId: emp.employee_id,
         title: 'Auto Check-In Recorded',
-        message: `You have been automatically checked in for today at ${formatTime12Hour(hhmm)} (Freelancer mode).`,
+        body: `You have been automatically checked in for today at ${formatTime12Hour(hhmm)} (Freelancer mode).`,
         type: 'attendance',
       }).catch(() => {});
     }

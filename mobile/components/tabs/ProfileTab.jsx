@@ -580,61 +580,12 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     });
   };
 
-  const handleSubmitUpdateRequest = async () => {
+  const validateCardFields = (cardId) => {
     const nextErrors = {};
+    const requestedChanges = {};
     let firstScrollKey = null;
 
-    if (!selectedCard) {
-      nextErrors.category = 'Please choose a detail category first.';
-      firstScrollKey = 'category';
-      setUpdateErrors(nextErrors);
-      scrollToUpdateField(firstScrollKey);
-      return;
-    }
-
-    // 2nd+ time: Reason-only request so HR shares the secure web form link
-    if (hasUsedManualEdit) {
-      if (!requestReason.trim()) {
-        nextErrors.reason = 'Please enter a reason for requesting this profile change.';
-        setUpdateErrors(nextErrors);
-        scrollToUpdateField('reason');
-        return;
-      }
-      setUpdateErrors({});
-      try {
-        setSubmittingUpdate(true);
-        const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
-        const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
-        const res = await createProfileUpdateRequest({
-          card_type: selectedCard,
-          card_label: categoryLabel,
-          category: categoryLabel,
-          changeCategory: categoryLabel,
-          reason: requestReason.trim(),
-          requested_changes: { link_request_only: true },
-        });
-        if (res.data?.success) {
-          setShowUpdateModal(false);
-          fetchProfileData({ silent: true, force: true });
-          showAlert({
-            type: 'success',
-            title: 'Request Sent to HR',
-            message: 'Your request has been sent to Admin/HR. They will share the secure form link with you.',
-          });
-        } else {
-          showAlert({ type: 'error', title: 'Submission Failed', message: res.data?.message || 'Could not submit request.' });
-        }
-      } catch (err) {
-        showAlert({ type: 'error', title: 'Request Error', message: err.response?.data?.message || err.message || 'Server error.' });
-      } finally {
-        setSubmittingUpdate(false);
-      }
-      return;
-    }
-
-    const requestedChanges = {};
-
-    if (selectedCard === 'card_1') {
+    if (cardId === 'card_1') {
       if (!String(formData.name || '').trim()) {
         nextErrors.name = 'Full legal name is required.';
         firstScrollKey = firstScrollKey || 'cardSection';
@@ -655,7 +606,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         requestedChanges.marital_status = formData.marital_status;
       if (formData.blood_group !== (profile?.blood_group || ''))
         requestedChanges.blood_group = formData.blood_group;
-    } else if (selectedCard === 'card_2') {
+    } else if (cardId === 'card_2') {
       const emailVal = String(formData.personal_email || '').trim();
       if (!emailVal) {
         nextErrors.personalEmail = 'Personal email is required.';
@@ -684,7 +635,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       } else if (altDigits !== String(profile?.alternate_phone_number || '').replace(/\D/g, '')) {
         requestedChanges.alternate_phone_number = altDigits;
       }
-    } else if (selectedCard === 'card_3') {
+    } else if (cardId === 'card_3') {
       const emName = String(formData.emergency_contact_name || '').trim();
       const emRel = String(formData.emergency_contact_relation || '').trim();
       const emPhone = String(formData.emergency_contact_phone || '').replace(/\D/g, '');
@@ -709,7 +660,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         requestedChanges.emergency_contact_relation = emRel;
       if (!nextErrors.emPhone && emPhone !== String(profile?.emergency_contact_phone || '').replace(/\D/g, ''))
         requestedChanges.emergency_contact_phone = emPhone;
-    } else if (selectedCard === 'card_4') {
+    } else if (cardId === 'card_4') {
       const currentFormatted = formatAddressString(currentAddr);
       const permFormatted = sameAsCurrentAddress ? currentFormatted : formatAddressString(permAddr);
       if (!String(currentAddr.address_line1 || '').trim() || !String(currentAddr.city || '').trim() || !String(currentAddr.state || '').trim()) {
@@ -731,10 +682,10 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         requestedChanges.current_address = currentFormatted;
         requestedChanges.permanent_address = permFormatted;
       }
-    } else if (selectedCard === 'card_5') {
+    } else if (cardId === 'card_5') {
       if (formData.job_role !== (profile?.job_role || profile?.designation || ''))
         requestedChanges.job_role = formData.job_role;
-    } else if (selectedCard === 'card_6') {
+    } else if (cardId === 'card_6') {
       const qualVal = String(formData.qualification || '').trim();
       const expVal = String(formData.experience_years ?? '').trim();
       if (!qualVal) {
@@ -755,7 +706,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       const prevCompVal = String(formData.previous_company || '').trim() || 'NULL';
       if (prevCompVal !== (profile?.previous_company || ''))
         requestedChanges.previous_company = prevCompVal;
-    } else if (selectedCard === 'card_7') {
+    } else if (cardId === 'card_7') {
       const panVal = String(formData.pan_card_number || '').trim().toUpperCase();
       if (!panVal) {
         nextErrors.pan = 'PAN Card number is required.';
@@ -792,7 +743,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrors.aadharDoc = 'Please attach BOTH Front and Back images of your Aadhaar Card.';
         firstScrollKey = firstScrollKey || 'proof';
       }
-    } else if (selectedCard === 'card_8') {
+    } else if (cardId === 'card_8') {
       const bankNameVal = String(formData.bank_name || '').trim();
       const holderVal = String(formData.account_holder_name || '').trim();
       const acctVal = String(formData.account_number || '').trim();
@@ -844,6 +795,10 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrors.bankAddress = 'Bank branch PIN code must be 6 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
       }
+      if (!proofFile && !draftData.bank_proof_base64 && !profile?.bank_passbook_url) {
+        nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
+        firstScrollKey = firstScrollKey || 'proof';
+      }
 
       if (
         !nextErrors.bankName && !nextErrors.accountHolder && !nextErrors.accountNumber &&
@@ -856,7 +811,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         if (upiVal !== (profile?.upi_id || '')) requestedChanges.upi_id = upiVal;
         if (formattedBranch) requestedChanges.bank_address = formattedBranch;
       }
-    } else if (selectedCard === 'card_9') {
+    } else if (cardId === 'card_9') {
       const hasExistingPhoto = Boolean(profile?.photo_url || profile?.profile_photo);
       if (!proofFile && (hasUsedManualEdit || !hasExistingPhoto)) {
         nextErrors.general = 'Please select a new profile photo before submitting.';
@@ -865,6 +820,118 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         requestedChanges.photo_update = true;
       }
     }
+
+    return { nextErrors, requestedChanges, firstScrollKey };
+  };
+
+  const handleSelectCategoryPill = (targetCardId) => {
+    if (hasUsedManualEdit) {
+      setSelectedCard(targetCardId);
+      setUpdateErrors({});
+      return;
+    }
+    const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
+    const targetIdx = CARD_OPTIONS.findIndex((c) => c.id === targetCardId);
+    if (targetIdx === curIdx || targetIdx < 0) return;
+
+    // Always allow going back to any previous category
+    if (targetIdx < curIdx) {
+      setSelectedCard(targetCardId);
+      setUpdateErrors({});
+      scrollToUpdateField('category');
+      return;
+    }
+
+    // Block moving forward unless current category is completely filled & valid
+    const { nextErrors, firstScrollKey } = validateCardFields(selectedCard);
+    const curLabel = CARD_OPTIONS[curIdx]?.category || 'the current category';
+    if (Object.keys(nextErrors).length > 0) {
+      setUpdateErrors({
+        ...nextErrors,
+        category: `Please complete all required details in ${curLabel} before moving to the next category.`,
+      });
+      showAlert({
+        type: 'warning',
+        title: 'Complete Current Category',
+        message: `Please complete all required details in ${curLabel} before moving to the next category.`,
+      });
+      if (Array.isArray(firstScrollKey)) {
+        scrollToUpdateField(firstScrollKey[0], firstScrollKey[1]);
+      } else {
+        scrollToUpdateField(firstScrollKey || 'cardSection');
+      }
+      return;
+    }
+
+    if (targetIdx > curIdx + 1) {
+      const uncompletedAhead = CARD_OPTIONS.slice(curIdx + 1, targetIdx).find(
+        (c) => !completedDraftCards.includes(c.id)
+      );
+      if (uncompletedAhead) {
+        setUpdateErrors({
+          category: `Please complete ${uncompletedAhead.label} first before jumping ahead.`,
+        });
+        showAlert({
+          type: 'warning',
+          title: 'Complete Steps in Order',
+          message: `Please complete ${uncompletedAhead.label} before moving to ${CARD_OPTIONS[targetIdx].label}.`,
+        });
+        return;
+      }
+    }
+
+    // Moving to the immediate next category (targetIdx === curIdx + 1) -> save draft & advance
+    handleSubmitUpdateRequest();
+  };
+
+  const handleSubmitUpdateRequest = async () => {
+    if (!selectedCard) {
+      setUpdateErrors({ category: 'Please choose a detail category first.' });
+      scrollToUpdateField('category');
+      return;
+    }
+
+    // 2nd+ time: Reason-only request so HR shares the secure web form link
+    if (hasUsedManualEdit) {
+      if (!requestReason.trim()) {
+        setUpdateErrors({ reason: 'Please enter a reason for requesting this profile change.' });
+        scrollToUpdateField('reason');
+        return;
+      }
+      setUpdateErrors({});
+      try {
+        setSubmittingUpdate(true);
+        const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
+        const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
+        const res = await createProfileUpdateRequest({
+          card_type: selectedCard,
+          card_label: categoryLabel,
+          category: categoryLabel,
+          changeCategory: categoryLabel,
+          reason: requestReason.trim(),
+          requested_changes: { link_request_only: true },
+        });
+        if (res.data?.success) {
+          setShowUpdateModal(false);
+          fetchProfileData({ silent: true, force: true });
+          showAlert({
+            type: 'success',
+            title: 'Request Sent to HR',
+            message: 'Your request has been sent to Admin/HR. They will share the secure form link with you.',
+          });
+        } else {
+          showAlert({ type: 'error', title: 'Submission Failed', message: res.data?.message || 'Could not submit request.' });
+        }
+      } catch (err) {
+        showAlert({ type: 'error', title: 'Request Error', message: err.response?.data?.message || err.message || 'Server error.' });
+      } finally {
+        setSubmittingUpdate(false);
+      }
+      return;
+    }
+
+    const { nextErrors, requestedChanges, firstScrollKey: validatedScrollKey } = validateCardFields(selectedCard);
+    let firstScrollKey = validatedScrollKey;
 
     const curIdxCheck = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
     const hasNoPendingPayload =
@@ -1407,10 +1474,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               return (
                 <TouchableOpacity
                   key={c.id}
-                  onPress={() => {
-                    setSelectedCard(c.id);
-                    setUpdateErrors({});
-                  }}
+                  onPress={() => handleSelectCategoryPill(c.id)}
                   style={[
                     styles.fieldPill,
                     {
@@ -2160,12 +2224,28 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         ) : null}
 
         <View style={styles.modalActions}>
-          <Button
-            title="Cancel"
-            variant="outline"
-            onPress={() => setShowUpdateModal(false)}
-            style={{ flex: 1, marginRight: 8 }}
-          />
+          {!hasUsedManualEdit && CARD_OPTIONS.findIndex((c) => c.id === selectedCard) > 0 ? (
+            <Button
+              title="Back"
+              variant="outline"
+              onPress={() => {
+                const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
+                if (curIdx > 0) {
+                  setSelectedCard(CARD_OPTIONS[curIdx - 1].id);
+                  setUpdateErrors({});
+                  scrollToUpdateField('category');
+                }
+              }}
+              style={{ flex: 1, marginRight: 8 }}
+            />
+          ) : (
+            <Button
+              title="Cancel"
+              variant="outline"
+              onPress={() => setShowUpdateModal(false)}
+              style={{ flex: 1, marginRight: 8 }}
+            />
+          )}
           <Button
             title={
               !hasUsedManualEdit && selectedCard && selectedCard !== 'card_9'

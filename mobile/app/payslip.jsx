@@ -11,6 +11,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const PAYSLIP_DIR_URI_KEY = 'payslip_download_dir_uri_v1';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -119,23 +122,46 @@ export default function PayslipScreen() {
       }
 
       if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
-        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-        if (perm.granted) {
-          const base64Data = await FileSystem.readAsStringAsync(downloadRes.uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
+        const base64Data = await FileSystem.readAsStringAsync(downloadRes.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+
+        const writeToDir = async (dirUri) => {
           const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
-            perm.directoryUri,
+            dirUri,
             fileName,
             'application/pdf'
           );
           await FileSystem.writeAsStringAsync(destUri, base64Data, {
             encoding: FileSystem.EncodingType.Base64,
           });
+        };
+
+        let savedDirUri = await AsyncStorage.getItem(PAYSLIP_DIR_URI_KEY);
+        if (savedDirUri) {
+          try {
+            await writeToDir(savedDirUri);
+            showAlert({
+              type: 'success',
+              title: 'Payslip Saved',
+              message: `${fileName} saved to your Downloads folder.`,
+            });
+            return;
+          } catch {
+            await AsyncStorage.removeItem(PAYSLIP_DIR_URI_KEY).catch(() => {});
+            savedDirUri = null;
+          }
+        }
+
+        const defaultDownloadsUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
+        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(defaultDownloadsUri);
+        if (perm.granted && perm.directoryUri) {
+          await AsyncStorage.setItem(PAYSLIP_DIR_URI_KEY, perm.directoryUri);
+          await writeToDir(perm.directoryUri);
           showAlert({
             type: 'success',
             title: 'Payslip Saved',
-            message: `${fileName} has been saved to your selected folder.`,
+            message: `${fileName} saved to your Downloads folder.`,
           });
           return;
         }

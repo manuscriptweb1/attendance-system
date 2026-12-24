@@ -37,11 +37,12 @@ export default function DatePickerField({
   minDate,
   maxDate,
   placeholder = 'DD-MM-YYYY',
+  stepByStep = false,
   style,
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const [pickingYearMonth, setPickingYearMonth] = useState(false);
+  const [pickerMode, setPickerMode] = useState('date'); // 'date' | 'year' | 'month' | 'ym'
 
   const todayYmd = toYMD(new Date());
   const parsedVal = parseYMDParts(value) || parseYMDParts(todayYmd);
@@ -54,9 +55,9 @@ export default function DatePickerField({
       const p = parseYMDParts(value) || parseYMDParts(todayYmd);
       setViewYear(p.year);
       setViewMonth(p.month);
-      setPickingYearMonth(false);
+      setPickerMode(stepByStep ? 'year' : 'date');
     }
-  }, [open, value, todayYmd]);
+  }, [open, value, todayYmd, stepByStep]);
 
   const cells = useMemo(() => {
     const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
@@ -168,14 +169,18 @@ export default function DatePickerField({
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => setPickingYearMonth((v) => !v)}
+                    onPress={() => setPickerMode((m) => (m === 'date' ? (stepByStep ? 'year' : 'ym') : 'date'))}
                     style={[styles.monthYearBtn, { backgroundColor: colors.primaryBlueLight, borderColor: colors.primaryBlueBorder }]}
                   >
                     <Text style={[styles.monthYearText, { color: colors.primaryBlue }]}>
-                      {MONTHS_FULL[viewMonth]} {viewYear}
+                      {pickerMode === 'year'
+                        ? 'Select Year'
+                        : pickerMode === 'month'
+                        ? `Select Month (${viewYear})`
+                        : `${MONTHS_FULL[viewMonth]} ${viewYear}`}
                     </Text>
                     <Feather
-                      name={pickingYearMonth ? 'chevron-up' : 'chevron-down'}
+                      name={pickerMode !== 'date' ? 'chevron-up' : 'chevron-down'}
                       size={14}
                       color={colors.primaryBlue}
                     />
@@ -189,7 +194,71 @@ export default function DatePickerField({
                   </TouchableOpacity>
                 </View>
 
-                {pickingYearMonth ? (
+                {pickerMode === 'year' ? (
+                  <View style={styles.ymPickerWrap}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginBottom: 8, textAlign: 'center' }}>
+                      Step 1: Choose Year
+                    </Text>
+                    <ScrollView style={{ maxHeight: 220 }} showsVerticalScrollIndicator={false}>
+                      <View style={styles.monthGrid}>
+                        {[...yearsList].reverse().map((yr) => {
+                          const active = yr === viewYear;
+                          return (
+                            <TouchableOpacity
+                              key={yr}
+                              onPress={() => {
+                                setViewYear(yr);
+                                setPickerMode('month');
+                              }}
+                              style={[
+                                styles.ymCell,
+                                {
+                                  backgroundColor: active ? '#E0F2FE' : colors.cardElevated,
+                                  borderColor: active ? '#7DD3FC' : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '600', color: active ? '#0369A1' : colors.textPrimary }}>
+                                {yr}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
+                  </View>
+                ) : pickerMode === 'month' ? (
+                  <View style={styles.ymPickerWrap}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginBottom: 8, textAlign: 'center' }}>
+                      Step 2: Choose Month ({viewYear})
+                    </Text>
+                    <View style={styles.monthGrid}>
+                      {MONTHS_SHORT.map((mName, idx) => {
+                        const active = idx === viewMonth;
+                        return (
+                          <TouchableOpacity
+                            key={mName}
+                            onPress={() => {
+                              setViewMonth(idx);
+                              setPickerMode('date');
+                            }}
+                            style={[
+                              styles.ymCell,
+                              {
+                                backgroundColor: active ? '#E0F2FE' : colors.cardElevated,
+                                borderColor: active ? '#7DD3FC' : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '600', color: active ? '#0369A1' : colors.textPrimary }}>
+                              {mName}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : pickerMode === 'ym' ? (
                   <View style={styles.ymPickerWrap}>
                     <View style={styles.monthGrid}>
                       {MONTHS_SHORT.map((mName, idx) => {
@@ -199,7 +268,7 @@ export default function DatePickerField({
                             key={mName}
                             onPress={() => {
                               setViewMonth(idx);
-                              setPickingYearMonth(false);
+                              setPickerMode('date');
                             }}
                             style={[
                               styles.ymCell,
@@ -225,7 +294,7 @@ export default function DatePickerField({
                               key={yr}
                               onPress={() => {
                                 setViewYear(yr);
-                                setPickingYearMonth(false);
+                                setPickerMode('date');
                               }}
                               style={[
                                 styles.ymCell,

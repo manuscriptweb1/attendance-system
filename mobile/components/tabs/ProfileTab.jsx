@@ -745,9 +745,18 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
 
       const res = await createProfileUpdateRequest(payload);
       if (res.data?.success) {
-        setShowUpdateModal(false);
         fetchProfileData({ silent: true, force: true });
         if (res.data?.directApplied || !hasUsedManualEdit) {
+          const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
+          const isLastStep = curIdx === CARD_OPTIONS.length - 1;
+          if (!isLastStep && curIdx >= 0) {
+            const nextCard = CARD_OPTIONS[curIdx + 1].id;
+            setSelectedCard(nextCard);
+            setUpdateErrors({});
+            scrollToUpdateField('category');
+            return;
+          }
+          setShowUpdateModal(false);
           showConfirm({
             type: 'success',
             title: 'Profile Submitted',
@@ -757,6 +766,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             onConfirm: () => router.push('/id-card?side=front'),
           });
         } else {
+          setShowUpdateModal(false);
           showAlert({
             type: 'success',
             title: 'Request Submitted',
@@ -1061,15 +1071,15 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                   style={[
                     styles.fieldPill,
                     {
-                      backgroundColor: active ? colors.primary : colors.cardElevated,
-                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? '#E0F2FE' : colors.cardElevated,
+                      borderColor: active ? '#7DD3FC' : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.fieldPillText,
-                      { color: active ? '#FFFFFF' : colors.textPrimary },
+                      { color: active ? '#0369A1' : colors.textPrimary },
                     ]}
                   >
                     {c.label}
@@ -1143,6 +1153,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               onChange={(v) => setFormData((p) => ({ ...p, date_of_birth: v }))}
               maxDate={toYMD(new Date())}
               placeholder="DD-MM-YYYY"
+              stepByStep
             />
             <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>Gender</Text>
             <View style={styles.fieldSelector}>
@@ -1153,12 +1164,12 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                   style={[
                     styles.fieldPill,
                     {
-                      backgroundColor: formData.gender === g ? colors.primary : colors.cardElevated,
-                      borderColor: colors.border,
+                      backgroundColor: formData.gender === g ? '#E0F2FE' : colors.cardElevated,
+                      borderColor: formData.gender === g ? '#7DD3FC' : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: formData.gender === g ? '#FFFFFF' : colors.textPrimary }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: formData.gender === g ? '#0369A1' : colors.textPrimary }}>
                     {g}
                   </Text>
                 </TouchableOpacity>
@@ -1707,10 +1718,19 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
             style={{ flex: 1, marginRight: 8 }}
           />
           <Button
-            title="Submit to HR"
+            title={
+              !hasUsedManualEdit && selectedCard && selectedCard !== 'card_9'
+                ? 'Next'
+                : 'Submit to HR'
+            }
+            loadingText={
+              !hasUsedManualEdit && selectedCard && selectedCard !== 'card_9'
+                ? 'Saving...'
+                : 'Submitting...'
+            }
             onPress={handleSubmitUpdateRequest}
             loading={submittingUpdate}
-            style={{ flex: 1.3, marginLeft: 8 }}
+            style={{ flex: 1.3, marginLeft: 8, backgroundColor: '#16A34A', borderColor: '#16A34A' }}
           />
         </View>
       </KeyboardAwareModal>

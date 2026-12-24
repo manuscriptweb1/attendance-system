@@ -18,6 +18,7 @@ import { Camera } from 'expo-camera';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
+import { useTutorial } from '../context/TutorialContext';
 import useResponsive from '../utils/responsive';
 import { registerDeviceForPushNotificationsDetailed } from '../utils/pushNotifications';
 import Card from '../components/ui/Card';
@@ -60,6 +61,7 @@ export default function SettingsScreen() {
   } = useAuth();
   const { themeMode, setThemeMode, colors } = useTheme();
   const { showAlert, showConfirm } = useDialog();
+  const { replayTutorial } = useTutorial();
   const router = useRouter();
   const { horizontalPadding, containerStyle } = useResponsive();
 
@@ -709,6 +711,17 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 10 }]}>
             Account Actions
           </Text>
+
+          <Button
+            title="Replay App Tutorial"
+            variant="outline"
+            onPress={() => {
+              router.back();
+              setTimeout(() => replayTutorial(), 260);
+            }}
+            icon={<Feather name="help-circle" size={15} color={colors.textPrimary} />}
+            style={{ marginBottom: 10 }}
+          />
 
           <Button
             title="Change Account Password"

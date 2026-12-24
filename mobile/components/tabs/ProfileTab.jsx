@@ -9,11 +9,13 @@ import {
   Switch,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { SpotlightTarget } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import {
   getMyProfile,
@@ -90,13 +92,22 @@ function formatBankBranchString(fields) {
   return parts.filter(Boolean).join(', ');
 }
 
-export default function ProfileScreen({ isActive = false }) {
+export default function ProfileScreen({ isActive = false, openFormTrigger = 0 }) {
   const { user, setUser, suppressNextBackgroundLock } = useAuth();
   const { colors } = useTheme();
-  const { showAlert } = useDialog();
+  const { showAlert, showConfirm } = useDialog();
+  const router = useRouter();
   const { horizontalPadding, containerStyle } = useResponsive();
   const fetchInFlightRef = useRef(false);
   const lastFetchedAtRef = useRef(0);
+  const lastHandledFormTriggerRef = useRef(0);
+
+  useEffect(() => {
+    if (openFormTrigger > 0 && openFormTrigger !== lastHandledFormTriggerRef.current) {
+      lastHandledFormTriggerRef.current = openFormTrigger;
+      openUpdateModal();
+    }
+  }, [openFormTrigger]);
 
   const [profile, setProfile] = useState(user || {});
   const [loading, setLoading] = useState(!user?.name);
@@ -736,11 +747,22 @@ export default function ProfileScreen({ isActive = false }) {
       if (res.data?.success) {
         setShowUpdateModal(false);
         fetchProfileData({ silent: true, force: true });
-        showAlert({
-          type: 'success',
-          title: 'Request Submitted',
-          message: 'Profile update request submitted successfully for administrative review!',
-        });
+        if (res.data?.directApplied || !hasUsedManualEdit) {
+          showConfirm({
+            type: 'success',
+            title: 'Profile Submitted',
+            message: 'Your employee profile has been submitted and ID card has been Generated',
+            cancelText: 'Cancel',
+            confirmText: 'Open ID',
+            onConfirm: () => router.push('/id-card?side=front'),
+          });
+        } else {
+          showAlert({
+            type: 'success',
+            title: 'Request Submitted',
+            message: 'Profile update request submitted successfully for administrative review!',
+          });
+        }
       } else {
         showAlert({
           type: 'error',
@@ -907,13 +929,15 @@ export default function ProfileScreen({ isActive = false }) {
       <Card>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Personal Information</Text>
-          <TouchableOpacity
-            onPress={openUpdateModal}
-            style={[styles.editBtn, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}
-          >
-            <Feather name="edit-2" size={12} color={colors.textPrimary} style={{ marginRight: 4 }} />
-            <Text style={[styles.editBtnText, { color: colors.textPrimary }]}>Request Edit</Text>
-          </TouchableOpacity>
+          <SpotlightTarget id="profile_request_edit">
+            <TouchableOpacity
+              onPress={openUpdateModal}
+              style={[styles.editBtn, { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border }]}
+            >
+              <Feather name="edit-2" size={12} color={colors.textPrimary} style={{ marginRight: 4 }} />
+              <Text style={[styles.editBtnText, { color: colors.textPrimary }]}>Request Edit</Text>
+            </TouchableOpacity>
+          </SpotlightTarget>
         </View>
 
         <InfoRow icon="mail" label="Work Email" value={profile.email} colors={colors} />

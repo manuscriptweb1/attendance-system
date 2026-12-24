@@ -14,7 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { useNetwork } from '../../context/NetworkContext';
+import { useTutorial } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import AppLogo from '../../components/common/AppLogo';
 import EmployeeAvatar from '../../components/common/EmployeeAvatar';
@@ -43,7 +45,9 @@ const PILL_HEIGHT = 30;
 export default function TabsLayout() {
   const { user, pendingCount, unreadNotificationCount } = useAuth();
   const { colors } = useTheme();
+  const { showConfirm } = useDialog();
   const { isOffline, reconnectCount, checkConnectivity } = useNetwork();
+  const { registerTabNavigator, registerOnTutorialFinish, maybeStartFirstTimeTutorial } = useTutorial();
   const router = useRouter();
   const segments = useSegments();
   const params = useGlobalSearchParams();
@@ -63,6 +67,9 @@ export default function TabsLayout() {
   const [mountedTabs, setMountedTabs] = useState({ 0: true });
   const [attendanceSyncEvent, setAttendanceSyncEvent] = useState(null);
   const [tabBarWidth, setTabBarWidth] = useState(screenWidth);
+  const [openProfileFormTrigger, setOpenProfileFormTrigger] = useState(0);
+  const isProfileIncompleteRef = useRef(false);
+  const hasPromptedIncompleteRef = useRef(false);
 
   const ensureTabMounted = useCallback((idx) => {
     setMountedTabs((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }));
@@ -81,6 +88,29 @@ export default function TabsLayout() {
   }, []);
 
   useEffect(() => clearTapTargetLock, [clearTapTargetLock]);
+
+  useEffect(() => {
+    registerTabNavigator((idx) => {
+      scrollToTab(idx, true);
+    });
+    registerOnTutorialFinish(() => {
+      if (!hasPromptedIncompleteRef.current && isProfileIncompleteRef.current) {
+        hasPromptedIncompleteRef.current = true;
+        showConfirm({
+          type: 'warning',
+          title: 'Profile Incomplete',
+          message:
+            'Your employee profile request is pending. Please complete your profile details to generate your ID card.',
+          cancelText: 'Later',
+          confirmText: 'Open Form',
+          onConfirm: () => {
+            scrollToTab(3, true);
+            setTimeout(() => setOpenProfileFormTrigger((n) => n + 1), 350);
+          },
+        });
+      }
+    });
+  }, [registerTabNavigator, registerOnTutorialFinish, scrollToTab, showConfirm]);
 
   const scrollToTab = useCallback(
     (index, animated = true) => {
@@ -363,6 +393,26 @@ export default function TabsLayout() {
             onNavigateTab={(tabIdx) => {
               scrollToTab(tabIdx, true);
             }}
+            onProfileStatus={(isIncomplete) => {
+              isProfileIncompleteRef.current = Boolean(isIncomplete);
+              maybeStartFirstTimeTutorial(() => {
+                if (!hasPromptedIncompleteRef.current && isProfileIncompleteRef.current) {
+                  hasPromptedIncompleteRef.current = true;
+                  showConfirm({
+                    type: 'warning',
+                    title: 'Profile Incomplete',
+                    message:
+                      'Your employee profile request is pending. Please complete your profile details to generate your ID card.',
+                    cancelText: 'Later',
+                    confirmText: 'Open Form',
+                    onConfirm: () => {
+                      scrollToTab(3, true);
+                      setTimeout(() => setOpenProfileFormTrigger((n) => n + 1), 350);
+                    },
+                  });
+                }
+              });
+            }}
             onDashboardRefresh={(todayAttendance) => {
               if (todayAttendance) {
                 setAttendanceSyncEvent({ record: todayAttendance, version: Date.now() });
@@ -385,7 +435,9 @@ export default function TabsLayout() {
           {mountedTabs[2] ? <RequestsTab isActive={activeTabIndex === 2} /> : null}
         </View>
         <View style={{ width: screenWidth, flex: 1 }}>
-          {mountedTabs[3] ? <ProfileTab isActive={activeTabIndex === 3} /> : null}
+          {mountedTabs[3] ? (
+            <ProfileTab isActive={activeTabIndex === 3} openFormTrigger={openProfileFormTrigger} />
+          ) : null}
         </View>
       </Animated.ScrollView>
 

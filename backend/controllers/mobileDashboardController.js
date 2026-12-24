@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const { getSettingsFromDB } = require('../utils/settingsHelper');
 const { computeEffectiveAttendanceAccess, computeEffectiveSelfieRequired } = require('../utils/attendanceAccessHelper');
 const { getOfficeTimes, computeDayAttendanceCredit } = require('../utils/timeUtils');
+const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 
 function formatYMD(date) {
   const d = new Date(date);
@@ -38,7 +39,8 @@ const getMobileDashboard = async (req, res) => {
       monthAttRes,
       pinLockRes,
       unreadNotifRes,
-      announcementsRes
+      announcementsRes,
+      faceRes
     ] = await Promise.all([
       getSettingsFromDB().catch(() => ({})),
       pool.query(
@@ -109,6 +111,9 @@ const getMobileDashboard = async (req, res) => {
            ORDER BY created_at DESC
            LIMIT 20`
         )
+        .catch(() => ({ rows: [] })),
+      pool
+        .query(`SELECT card_photo, photo_data FROM employee_face_profiles WHERE employee_id = $1 LIMIT 1`, [employeeId])
         .catch(() => ({ rows: [] }))
     ]);
 
@@ -184,10 +189,17 @@ const getMobileDashboard = async (req, res) => {
     const checkInEnabled = access.canCheckIn;
     const checkOutEnabled = access.canCheckOut;
 
+    const faceRow = faceRes?.rows?.[0] || {};
+    const completeness = checkEmployeeProfileCompleteness(emp, {
+      hasFacePhoto: Boolean(faceRow.card_photo || faceRow.photo_data),
+    });
+    emp.is_profile_incomplete = !completeness.isComplete;
+
     const payload = {
       serverToday: today,
       company_timezone: 'Asia/Kolkata',
       user: emp,
+      is_profile_incomplete: !completeness.isComplete,
       today_attendance: todayAttRes.rows[0] || null,
       wfh_enabled: Boolean(wfhRes.rows[0]?.is_enabled),
       check_in_enabled: checkInEnabled,

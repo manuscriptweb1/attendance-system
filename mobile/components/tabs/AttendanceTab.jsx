@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getMonthlyAttendance } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { SpotlightTarget } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import { getCachedData, setCachedData } from '../../utils/cache';
 import Card from '../../components/ui/Card';
@@ -689,7 +690,8 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
       </View>
 
       {/* Interactive Attendance Matrix Calendar */}
-      <Card style={styles.calendarCard}>
+      <SpotlightTarget id="attendance_calendar">
+        <Card style={styles.calendarCard}>
         <View style={styles.calendarTopRow}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Attendance Calendar</Text>
           <Text style={[styles.tapHint, { color: colors.textMuted }]}>Tap any date for full details</Text>
@@ -790,6 +792,7 @@ export default function AttendanceScreen({ isActive = false, attendanceSyncEvent
           ))}
         </View>
       </Card>
+      </SpotlightTarget>
 
       {/* Date Details Modal (Same as Report Attendance Matrix Popover) */}
       <Modal

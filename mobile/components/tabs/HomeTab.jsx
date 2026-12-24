@@ -18,6 +18,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useTutorial, SpotlightTarget } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import SelfieCameraModal from '../common/SelfieCameraModal';
 import {
@@ -41,10 +42,12 @@ import Skeleton, { SkeletonCard } from '../../components/ui/Skeleton';
 import { formatDate, toYMD } from '../../utils/dateUtils';
 import { format24To12Hour, formatDecimalHoursToHrMin } from '../../utils/formatTime';
 
-export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttendanceMarked }) {
+export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttendanceMarked, onProfileStatus }) {
   const { user, isAppUnlocked, suppressNextBackgroundLock, syncCompanyTimezone, syncFromDashboard } = useAuth();
   const { colors } = useTheme();
   const { showAlert, showConfirm } = useDialog();
+  const { trackScrollOffset } = useTutorial();
+  const scrollViewRef = useRef(null);
   const router = useRouter();
   const { horizontalPadding, containerStyle, isSmallPhone } = useResponsive();
 
@@ -87,6 +90,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
     setCheckOutEnabled(d.check_out_enabled !== false);
     setSelfieRequired(d.selfie_required !== false);
     setWfhEnabled(d.wfh_enabled === true);
+    if (typeof onProfileStatus === 'function') {
+      onProfileStatus(Boolean(d.is_profile_incomplete ?? d.user?.is_profile_incomplete));
+    }
   };
 
   // Auto-scroll announcements when there are more than 2 active announcements
@@ -668,6 +674,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
 
   return (
         <ScrollView
+      ref={scrollViewRef}
+      scrollEventThrottle={16}
+      onScroll={(e) => trackScrollOffset('tab_0', e.nativeEvent?.contentOffset?.y || 0)}
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.content,
@@ -785,6 +794,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       </Card>
 
       {/* Attendance Progress Ring + Monthly Mini Stats (Small/Medium Card) */}
+      <SpotlightTarget id="home_attendance_rate" scrollViewRef={scrollViewRef}>
       <Card style={styles.compactCard}>
         <View style={styles.ringCardRow}>
           {/* Circular Percentage Ring */}
@@ -859,6 +869,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           </View>
         </View>
       </Card>
+      </SpotlightTarget>
 
       {/* Compact Quick Action 2x2 Grid */}
       <View style={styles.quickGrid}>
@@ -879,6 +890,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
             </View>
           </TouchableOpacity>
 
+          <SpotlightTarget id="home_qr_pass" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/id-card?side=back')}
@@ -892,9 +904,11 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Attendance QR &amp; ID</Text>
             </View>
           </TouchableOpacity>
+          </SpotlightTarget>
         </View>
 
         <View style={styles.quickRow}>
+          <SpotlightTarget id="home_holidays_tile" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/holidays')}
@@ -908,7 +922,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Company schedule</Text>
             </View>
           </TouchableOpacity>
+          </SpotlightTarget>
 
+          <SpotlightTarget id="home_settings_tile" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/settings')}
@@ -922,10 +938,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               <Text style={[styles.tileDesc, { color: colors.textSecondary }]}>Theme & security</Text>
             </View>
           </TouchableOpacity>
+          </SpotlightTarget>
         </View>
 
         {/* ID Card & Payslip 2x2 Row */}
         <View style={styles.quickRow}>
+          <SpotlightTarget id="home_id_card" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/id-card?side=front')}
@@ -941,7 +959,9 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               </Text>
             </View>
           </TouchableOpacity>
+          </SpotlightTarget>
 
+          <SpotlightTarget id="home_payslip" scrollViewRef={scrollViewRef} style={{ flex: 1 }}>
           <TouchableOpacity
             style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/payslip')}
@@ -957,10 +977,12 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
               </Text>
             </View>
           </TouchableOpacity>
+          </SpotlightTarget>
         </View>
       </View>
 
       {/* Announcements Widget (2 visible at once, auto-scrolls if > 2) */}
+      <SpotlightTarget id="home_announcements" scrollViewRef={scrollViewRef}>
       <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/announcements')}>
         <Card style={styles.compactCard}>
           <View style={styles.sectionHeader}>
@@ -1041,8 +1063,10 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           )}
         </Card>
       </TouchableOpacity>
+      </SpotlightTarget>
 
       {/* Upcoming Holidays Widget */}
+      <SpotlightTarget id="home_upcoming_holidays" scrollViewRef={scrollViewRef}>
       <Card style={styles.compactCard}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Upcoming Holidays</Text>
@@ -1095,6 +1119,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           })
         )}
       </Card>
+      </SpotlightTarget>
 
       <SelfieCameraModal
         visible={selfieModal.visible}

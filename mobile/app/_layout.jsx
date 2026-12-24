@@ -9,6 +9,8 @@ import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { DialogProvider, useDialog } from '../context/DialogContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { NetworkProvider, useNetwork } from '../context/NetworkContext';
+import { TutorialProvider } from '../context/TutorialContext';
+import TutorialOverlay from '../components/common/TutorialOverlay';
 import { checkDeviceSecurity } from '../utils/security';
 import { setOnNetworkError, wakeUpBackend } from '../services/api';
 import {
@@ -319,7 +321,10 @@ export default function RootLayout() {
         <DialogProvider>
           <NetworkProvider>
             <AuthProvider>
-              <RootNavigation />
+              <TutorialProvider>
+                <RootNavigation />
+                <TutorialOverlay />
+              </TutorialProvider>
             </AuthProvider>
           </NetworkProvider>
         </DialogProvider>

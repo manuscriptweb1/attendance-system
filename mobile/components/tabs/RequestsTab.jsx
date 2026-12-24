@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { SpotlightTarget } from '../../context/TutorialContext';
 import useResponsive from '../../utils/responsive';
 import { getCachedData, setCachedData } from '../../utils/cache';
 import { computeUnseenRequestCount, markRequestsSeen } from '../../utils/requestSeen';
@@ -922,17 +923,19 @@ export default function RequestsTab({ isActive = false }) {
                 Apply for Absent, Half-Day, or Permission
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => {
-                resetForm();
-                setShowApplyModal(true);
-              }}
-              style={[styles.applyBtn, { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }]}
-              activeOpacity={0.85}
-            >
-              <Feather name="plus" size={16} color="#0F172A" />
-              <Text style={[styles.applyBtnText, { color: '#0F172A' }]}>Apply</Text>
-            </TouchableOpacity>
+            <SpotlightTarget id="requests_apply">
+              <TouchableOpacity
+                onPress={() => {
+                  resetForm();
+                  setShowApplyModal(true);
+                }}
+                style={[styles.applyBtn, { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }]}
+                activeOpacity={0.85}
+              >
+                <Feather name="plus" size={16} color="#0F172A" />
+                <Text style={[styles.applyBtnText, { color: '#0F172A' }]}>Apply</Text>
+              </TouchableOpacity>
+            </SpotlightTarget>
           </View>
         </Card>
 

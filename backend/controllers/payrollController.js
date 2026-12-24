@@ -12,6 +12,41 @@ const {
   generateSinglePayslipBuffer
 } = require('../utils/payslipGenerator');
 const { getBrandingSettings } = require('../utils/brandingSettingsHelper');
+const { createMobileNotification } = require('./mobileNotificationController');
+
+const PAYSLIP_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+async function notifyPayslipsPaid(records) {
+  if (!Array.isArray(records) || records.length === 0) return;
+  try {
+    for (const r of records) {
+      let empCode = r.employee_code || null;
+      if (!empCode && r.employee_id) {
+        const empRes = await pool.query(
+          `SELECT employee_id FROM employees WHERE id::text = $1 OR employee_id::text = $1 LIMIT 1`,
+          [String(r.employee_id)]
+        );
+        empCode = empRes.rows[0]?.employee_id || null;
+      }
+      if (!empCode) continue;
+      const mIdx = Number(r.payroll_month) - 1;
+      const monthName = PAYSLIP_MONTH_NAMES[mIdx] || String(r.payroll_month || '');
+      const yearStr = r.payroll_year ? ` ${r.payroll_year}` : '';
+      await createMobileNotification({
+        employeeId: empCode,
+        title: 'Payslip Marked as Paid',
+        message: `Your payslip for ${monthName}${yearStr} has been marked as Paid and is ready to view and download.`,
+        type: 'payroll',
+        metadata: { payrollId: r.id, month: r.payroll_month, year: r.payroll_year },
+      }).catch(() => {});
+    }
+  } catch (err) {
+    console.error('notifyPayslipsPaid error:', err.message);
+  }
+}
 
 const mapRecordToCamelCase = (r) => ({
   id: r.id,
@@ -191,6 +226,10 @@ const updatePayrollStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Record not found' });
     }
 
+    if (status === 'paid') {
+      void notifyPayslipsPaid(result.rows);
+    }
+
     res.json({ success: true, record: mapRecordToCamelCase(result.rows[0]) });
   } catch (error) {
     console.error('Update payroll status error:', error);
@@ -262,6 +301,10 @@ const updateBulkPayrollStatus = async (req, res) => {
         description: `Bulk updated status to ${formattedStatus} for ${result.rows.length} employee(s)${monthName ? ` (${monthName} ${year})` : ''}.`,
         ipAddress: req.ip
       });
+
+      if (status === 'paid') {
+        void notifyPayslipsPaid(result.rows);
+      }
 
       const updatedIds = result.rows.map(r => r.id);
       const joinedResult = await pool.query(
@@ -457,6 +500,9 @@ const updatePayrollRecord = async (req, res) => {
       const oldStatus = currentRecord.status ? currentRecord.status.charAt(0).toUpperCase() + currentRecord.status.slice(1) : 'Pending';
       const newStatus = newData.status ? newData.status.charAt(0).toUpperCase() + newData.status.slice(1) : 'Pending';
       changes.push(`Status changed from ${oldStatus} to ${newStatus}`);
+      if (status === 'paid') {
+        void notifyPayslipsPaid([newData]);
+      }
     }
 
     if (changes.length > 0) {

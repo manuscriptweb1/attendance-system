@@ -8,7 +8,7 @@ import {
   FiSmartphone,
 } from 'react-icons/fi';
 
-const APK_PATH = '/downloads/mtm-attendance.apk';
+const APK_URL = 'https://github.com/manuscriptweb1/attendance-system/releases/download/mobile-apk-v1.0.0/mtm-attendance.apk';
 const INFO_PATH = '/downloads/app-info.json';
 
 const MobileAppDownload = () => {
@@ -16,13 +16,7 @@ const MobileAppDownload = () => {
   const [appInfo, setAppInfo] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const downloadUrl = useMemo(() => {
-    const origin =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : 'https://hr.mstm.app';
-    return `${origin}${APK_PATH}`;
-  }, []);
+  const downloadUrl = useMemo(() => APK_URL, []);
 
   useEffect(() => {
     let active = true;
@@ -124,7 +118,7 @@ const MobileAppDownload = () => {
 
           <div className="w-full mt-5 flex gap-2">
             <a
-              href={APK_PATH}
+              href={APK_URL}
               download="MTM-Attendance.apk"
               className="flex-1 inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-3 px-4 rounded-xl transition shadow-sm"
             >

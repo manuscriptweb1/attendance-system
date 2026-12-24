@@ -17,7 +17,9 @@ const {
   verifyPublicShareOtp,
   submitPublicProfileEdit,
   validatePublicShareSession,
-  savePublicProfileDraft
+  savePublicProfileDraft,
+  getProfileDraft,
+  saveProfileDraft
 } = require('../controllers/profileUpdateRequestController');
 
 const upload = multer({
@@ -41,6 +43,8 @@ router.post('/public/:token/submit', submitPublicProfileEdit);
 router.use(verifyToken);
 
 // Employee routes
+router.get('/draft', isEmployee, getProfileDraft);
+router.put('/draft', isEmployee, saveProfileDraft);
 router.post('/', isEmployee, upload.single('document_proof'), createUpdateRequest);
 router.get('/my-requests', isEmployee, getMyUpdateRequests);
 

@@ -2406,3 +2406,17 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS selfie_mode VARCHAR(20) DEFAULT '
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS selfie_required BOOLEAN DEFAULT TRUE;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS freelancer_enabled BOOLEAN DEFAULT FALSE;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS freelancer_start_date DATE;
+
+-- ============================================================
+-- Employee Profile Completion Drafts (Mobile Pending Profile)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS employee_profile_drafts (
+  id SERIAL PRIMARY KEY,
+  employee_id VARCHAR(50) NOT NULL UNIQUE REFERENCES employees(employee_id) ON DELETE CASCADE,
+  application_number VARCHAR(40) UNIQUE NOT NULL,
+  draft_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  completed_categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_emp_profile_drafts_app_no ON employee_profile_drafts(application_number);

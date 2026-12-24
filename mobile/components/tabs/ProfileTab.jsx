@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +23,8 @@ import {
   createProfileUpdateRequest,
   getMyProfileUpdateRequests,
   getPublicStorageLimits,
+  getMyProfileDraft,
+  saveMyProfileDraft,
 } from '../../services/api';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -168,6 +171,14 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
   const [currentAddr, setCurrentAddr] = useState({ ...EMPTY_ADDR });
   const [permAddr, setPermAddr] = useState({ ...EMPTY_ADDR });
   const [bankBranch, setBankBranch] = useState({ ...EMPTY_BANK_BRANCH });
+  const [draftAppNumber, setDraftAppNumber] = useState(null);
+  const [completedDraftCards, setCompletedDraftCards] = useState([]);
+  const [draftData, setDraftData] = useState({});
+
+  const getDraftStorageKey = () => {
+    const empId = profile?.employee_id || user?.employee_id || 'emp';
+    return `profile_draft_${empId}`;
+  };
 
   const [formData, setFormData] = useState({
     name: '',
@@ -251,28 +262,68 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     }
   };
 
-  const openUpdateModal = () => {
+  const applyDraftToForm = (mergedSource, completedList = []) => {
     let firstPendingCard = 'card_1';
     if (!hasUsedManualEdit) {
-      if (!(profile.name && profile.date_of_birth && profile.gender && profile.marital_status && profile.blood_group)) {
+      const done = new Set(completedList);
+      if (!done.has('card_1') && !(mergedSource.name && mergedSource.date_of_birth && mergedSource.gender && mergedSource.marital_status && mergedSource.blood_group)) {
         firstPendingCard = 'card_1';
-      } else if (!(profile.personal_email && profile.mobile)) {
+      } else if (!done.has('card_2') && !(mergedSource.personal_email && mergedSource.mobile)) {
         firstPendingCard = 'card_2';
-      } else if (!(profile.emergency_contact_name && profile.emergency_contact_relation && profile.emergency_contact_phone)) {
+      } else if (!done.has('card_3') && !(mergedSource.emergency_contact_name && mergedSource.emergency_contact_relation && mergedSource.emergency_contact_phone)) {
         firstPendingCard = 'card_3';
-      } else if (!profile.current_address) {
+      } else if (!done.has('card_4') && !mergedSource.current_address) {
         firstPendingCard = 'card_4';
-      } else if (!profile.qualification) {
+      } else if (!done.has('card_6') && !mergedSource.qualification) {
         firstPendingCard = 'card_6';
-      } else if (!(profile.pan_card_number && profile.aadhar_card_number)) {
+      } else if (!done.has('card_7') && !(mergedSource.pan_card_number && mergedSource.aadhar_card_number)) {
         firstPendingCard = 'card_7';
-      } else if (!(profile.bank_name && profile.account_number && profile.ifsc_code)) {
+      } else if (!done.has('card_8') && !(mergedSource.bank_name && mergedSource.account_number && mergedSource.ifsc_code)) {
         firstPendingCard = 'card_8';
+      } else if (!done.has('card_9')) {
+        firstPendingCard = 'card_9';
       } else {
         firstPendingCard = 'card_9';
       }
     }
     setSelectedCard(!hasUsedManualEdit ? firstPendingCard : '');
+    setSameAsCurrentAddress(
+      !mergedSource.permanent_address || mergedSource.permanent_address === mergedSource.current_address
+    );
+    setCurrentAddr(parseAddressString(mergedSource.current_address, false));
+    setPermAddr(parseAddressString(mergedSource.permanent_address || mergedSource.current_address, false));
+    setBankBranch(parseAddressString(mergedSource.bank_address, true));
+    setFormData({
+      name: mergedSource.name || '',
+      date_of_birth: mergedSource.date_of_birth ? String(mergedSource.date_of_birth).split('T')[0] : '',
+      gender: mergedSource.gender || 'Male',
+      marital_status: mergedSource.marital_status || 'Single',
+      blood_group: mergedSource.blood_group || 'O+',
+      mobile: mergedSource.mobile || mergedSource.phone || '',
+      alternate_phone_number: mergedSource.alternate_phone_number || '',
+      personal_email: mergedSource.personal_email || mergedSource.email || '',
+      emergency_contact_name: mergedSource.emergency_contact_name || '',
+      emergency_contact_relation: mergedSource.emergency_contact_relation || '',
+      emergency_contact_phone: mergedSource.emergency_contact_phone || '',
+      job_role: mergedSource.job_role || mergedSource.designation || '',
+      qualification: mergedSource.qualification || '',
+      experience_years:
+        mergedSource.experience_years !== undefined && mergedSource.experience_years !== null
+          ? String(mergedSource.experience_years)
+          : '',
+      previous_company: mergedSource.previous_company || '',
+      pan_card_number: mergedSource.pan_card_number || '',
+      aadhar_card_number: mergedSource.aadhar_card_number || '',
+      bank_name: mergedSource.bank_name || '',
+      account_holder_name: mergedSource.account_holder_name || mergedSource.name || '',
+      account_number: mergedSource.account_number || '',
+      confirm_account_number: mergedSource.account_number || '',
+      ifsc_code: mergedSource.ifsc_code || '',
+      upi_id: mergedSource.upi_id || '',
+    });
+  };
+
+  const openUpdateModal = async () => {
     setRequestReason('');
     setProofFile(null);
     setPanFile(null);
@@ -281,41 +332,54 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     setAadharFrontFile(null);
     setAadharBackFile(null);
     setUpdateErrors({});
-    setSameAsCurrentAddress(
-      !profile.permanent_address || profile.permanent_address === profile.current_address
-    );
-    setCurrentAddr(parseAddressString(profile.current_address, false));
-    setPermAddr(parseAddressString(profile.permanent_address || profile.current_address, false));
-    setBankBranch(parseAddressString(profile.bank_address, true));
-    setFormData({
-      name: profile.name || '',
-      date_of_birth: profile.date_of_birth ? String(profile.date_of_birth).split('T')[0] : '',
-      gender: profile.gender || 'Male',
-      marital_status: profile.marital_status || 'Single',
-      blood_group: profile.blood_group || 'O+',
-      mobile: profile.mobile || profile.phone || '',
-      alternate_phone_number: profile.alternate_phone_number || '',
-      personal_email: profile.personal_email || profile.email || '',
-      emergency_contact_name: profile.emergency_contact_name || '',
-      emergency_contact_relation: profile.emergency_contact_relation || '',
-      emergency_contact_phone: profile.emergency_contact_phone || '',
-      job_role: profile.job_role || profile.designation || '',
-      qualification: profile.qualification || '',
-      experience_years:
-        profile.experience_years !== undefined && profile.experience_years !== null
-          ? String(profile.experience_years)
-          : '',
-      previous_company: profile.previous_company || '',
-      pan_card_number: profile.pan_card_number || '',
-      aadhar_card_number: profile.aadhar_card_number || '',
-      bank_name: profile.bank_name || '',
-      account_holder_name: profile.account_holder_name || profile.name || '',
-      account_number: profile.account_number || '',
-      confirm_account_number: profile.account_number || '',
-      ifsc_code: profile.ifsc_code || '',
-      upi_id: profile.upi_id || '',
-    });
+
+    let localDraft = {};
+    let localCompleted = [];
+    let appNo = draftAppNumber;
+    if (!hasUsedManualEdit) {
+      try {
+        const raw = await AsyncStorage.getItem(getDraftStorageKey());
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.draftData && typeof parsed.draftData === 'object') localDraft = parsed.draftData;
+          if (Array.isArray(parsed?.completedCategories)) localCompleted = parsed.completedCategories;
+          if (parsed?.applicationNumber) appNo = parsed.applicationNumber;
+        }
+      } catch (_e) {}
+    }
+
+    setDraftData(localDraft);
+    setCompletedDraftCards(localCompleted);
+    setDraftAppNumber(appNo);
+    applyDraftToForm({ ...profile, ...localDraft }, localCompleted);
     setShowUpdateModal(true);
+
+    // Sync with server draft in background so opening is instant and any cross-device draft is restored
+    if (!hasUsedManualEdit) {
+      getMyProfileDraft()
+        .then((res) => {
+          const srv = res.data?.draft;
+          if (!srv) return;
+          const mergedDraft = { ...(srv.draft_data || {}), ...localDraft };
+          const mergedCompleted = Array.from(
+            new Set([...(Array.isArray(srv.completed_categories) ? srv.completed_categories : []), ...localCompleted])
+          );
+          const resolvedAppNo = srv.application_number || appNo || null;
+          setDraftAppNumber(resolvedAppNo);
+          setDraftData(mergedDraft);
+          setCompletedDraftCards(mergedCompleted);
+          applyDraftToForm({ ...profile, ...mergedDraft }, mergedCompleted);
+          AsyncStorage.setItem(
+            getDraftStorageKey(),
+            JSON.stringify({
+              applicationNumber: resolvedAppNo,
+              draftData: mergedDraft,
+              completedCategories: mergedCompleted,
+            })
+          ).catch(() => {});
+        })
+        .catch(() => {});
+    }
   };
 
   const validateFileForTarget = (file, targetSetter, errorKey = 'proof') => {
@@ -547,7 +611,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           category: categoryLabel,
           changeCategory: categoryLabel,
           reason: requestReason.trim(),
-          requestedChanges: { link_request_only: true },
+          requested_changes: { link_request_only: true },
         });
         if (res.data?.success) {
           setShowUpdateModal(false);
@@ -672,11 +736,19 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrors.panDoc = 'Please attach PAN Card (PDF or Image).';
         firstScrollKey = firstScrollKey || 'proof';
       }
-      if (aadharMode === 'pdf' && !aadharPdfFile) {
+      if (!panFile && !draftData.pan_proof_base64 && !profile?.pan_card_url) {
+        nextErrors.panDoc = 'Please attach PAN Card proof (PDF or Image).';
+        firstScrollKey = firstScrollKey || 'proof';
+      }
+      if (aadharMode === 'pdf' && !aadharPdfFile && !draftData.aadhar_proof_base64 && !profile?.aadhar_card_url) {
         nextErrors.aadharDoc = 'Please attach Aadhaar Card PDF.';
         firstScrollKey = firstScrollKey || 'proof';
       }
-      if (aadharMode === 'image' && (!aadharFrontFile || !aadharBackFile)) {
+      if (
+        aadharMode === 'image' &&
+        (!aadharFrontFile && !draftData.aadhar_front_base64 && !profile?.aadhar_front_url ||
+         !aadharBackFile && !draftData.aadhar_back_base64 && !profile?.aadhar_back_url)
+      ) {
         nextErrors.aadharDoc = 'Please attach BOTH Front and Back images of your Aadhaar Card.';
         firstScrollKey = firstScrollKey || 'proof';
       }
@@ -752,7 +824,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       firstScrollKey = firstScrollKey || 'cardSection';
     }
 
-    if (selectedCard === 'card_8' && !proofFile && !profile?.bank_passbook_url) {
+    if (selectedCard === 'card_8' && !proofFile && !draftData.bank_proof_base64 && !profile?.bank_passbook_url) {
       nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
       firstScrollKey = firstScrollKey || 'proof';
     }
@@ -768,17 +840,146 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     }
     setUpdateErrors({});
 
+    // In first-time pending profile wizard, Next button (categories 1..7) saves to draft non-blocking and advances immediately
+    const curIdxWizard = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
+    const isWizardNext = !hasUsedManualEdit && curIdxWizard >= 0 && curIdxWizard < CARD_OPTIONS.length - 1;
+    if (isWizardNext) {
+      const nextCard = CARD_OPTIONS[curIdxWizard + 1].id;
+      const nextCompleted = Array.from(new Set([...completedDraftCards, selectedCard]));
+      const stepData = { ...draftData, ...requestedChanges };
+
+      // Capture file selections before resetting state for the next category
+      const curProof = proofFile;
+      const curPan = panFile;
+      const curAadharPdf = aadharPdfFile;
+      const curAadharFront = aadharFrontFile;
+      const curAadharBack = aadharBackFile;
+      const curCard = selectedCard;
+      const curAadharMode = aadharMode;
+
+      // Advance UI immediately (0ms wait)
+      setCompletedDraftCards(nextCompleted);
+      setDraftData(stepData);
+      setProofFile(null);
+      setPanFile(null);
+      setAadharPdfFile(null);
+      setAadharFrontFile(null);
+      setAadharBackFile(null);
+      setSelectedCard(nextCard);
+      scrollToUpdateField('category');
+
+      // Persist to AsyncStorage + server draft table asynchronously
+      (async () => {
+        try {
+          if (curCard === 'card_8' && curProof) {
+            stepData.bank_proof_base64 = await fileToBase64DataUrl(curProof);
+            stepData.bank_proof_name = curProof.name;
+            stepData.bank_proof_mime = curProof.mimeType || 'application/pdf';
+          }
+          if (curCard === 'card_7') {
+            if (curPan) {
+              stepData.pan_proof_base64 = await fileToBase64DataUrl(curPan);
+              stepData.pan_proof_name = curPan.name;
+              stepData.pan_proof_mime = curPan.mimeType || 'image/jpeg';
+            }
+            if (curAadharMode === 'pdf' && curAadharPdf) {
+              stepData.aadhar_proof_base64 = await fileToBase64DataUrl(curAadharPdf);
+              stepData.aadhar_proof_name = curAadharPdf.name;
+              stepData.aadhar_proof_mime = curAadharPdf.mimeType || 'application/pdf';
+            } else if (curAadharMode === 'image') {
+              if (curAadharFront) {
+                stepData.aadhar_front_base64 = await fileToBase64DataUrl(curAadharFront);
+                stepData.aadhar_front_name = curAadharFront.name;
+                stepData.aadhar_front_mime = curAadharFront.mimeType || 'image/jpeg';
+              }
+              if (curAadharBack) {
+                stepData.aadhar_back_base64 = await fileToBase64DataUrl(curAadharBack);
+                stepData.aadhar_back_name = curAadharBack.name;
+                stepData.aadhar_back_mime = curAadharBack.mimeType || 'image/jpeg';
+              }
+            }
+          }
+          setDraftData({ ...stepData });
+          await AsyncStorage.setItem(
+            getDraftStorageKey(),
+            JSON.stringify({
+              applicationNumber: draftAppNumber,
+              draftData: stepData,
+              completedCategories: nextCompleted,
+            })
+          );
+          const draftRes = await saveMyProfileDraft({
+            application_number: draftAppNumber,
+            draft_data: stepData,
+            completed_categories: nextCompleted,
+          });
+          if (draftRes.data?.draft?.application_number) {
+            const appNo = draftRes.data.draft.application_number;
+            setDraftAppNumber(appNo);
+            await AsyncStorage.setItem(
+              getDraftStorageKey(),
+              JSON.stringify({
+                applicationNumber: appNo,
+                draftData: stepData,
+                completedCategories: nextCompleted,
+              })
+            );
+          }
+        } catch (_err) {
+          // Local AsyncStorage already holds draft fallback
+        }
+      })();
+      return;
+    }
+
     try {
       setSubmittingUpdate(true);
       const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
       const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
+      const mergedChanges = !hasUsedManualEdit ? { ...draftData, ...requestedChanges } : requestedChanges;
+      const cleanRequestedChanges = { ...mergedChanges };
+      [
+        'pan_proof_base64', 'pan_proof_name', 'pan_proof_mime',
+        'aadhar_proof_base64', 'aadhar_proof_name', 'aadhar_proof_mime',
+        'aadhar_front_base64', 'aadhar_front_name', 'aadhar_front_mime',
+        'aadhar_back_base64', 'aadhar_back_name', 'aadhar_back_mime',
+        'bank_proof_base64', 'bank_proof_name', 'bank_proof_mime',
+      ].forEach((k) => delete cleanRequestedChanges[k]);
+
       const payload = {
         card_type: selectedCard,
         card_label: categoryLabel,
         category: categoryLabel,
         changeCategory: categoryLabel,
-        requestedChanges,
+        requested_changes: cleanRequestedChanges,
       };
+      if (!hasUsedManualEdit) {
+        if (mergedChanges.pan_proof_base64) {
+          payload.pan_proof_base64 = mergedChanges.pan_proof_base64;
+          payload.pan_proof_name = mergedChanges.pan_proof_name;
+          payload.pan_proof_mime = mergedChanges.pan_proof_mime;
+        }
+        if (mergedChanges.aadhar_proof_base64) {
+          payload.aadhar_proof_base64 = mergedChanges.aadhar_proof_base64;
+          payload.aadhar_proof_name = mergedChanges.aadhar_proof_name;
+          payload.aadhar_proof_mime = mergedChanges.aadhar_proof_mime;
+        }
+        if (mergedChanges.aadhar_front_base64) {
+          payload.aadhar_front_base64 = mergedChanges.aadhar_front_base64;
+          payload.aadhar_front_name = mergedChanges.aadhar_front_name;
+          payload.aadhar_front_mime = mergedChanges.aadhar_front_mime;
+        }
+        if (mergedChanges.aadhar_back_base64) {
+          payload.aadhar_back_base64 = mergedChanges.aadhar_back_base64;
+          payload.aadhar_back_name = mergedChanges.aadhar_back_name;
+          payload.aadhar_back_mime = mergedChanges.aadhar_back_mime;
+        }
+        if (mergedChanges.bank_proof_base64) {
+          payload.bank_proof_base64 = mergedChanges.bank_proof_base64;
+          payload.bank_proof_name = mergedChanges.bank_proof_name;
+          payload.bank_proof_mime = mergedChanges.bank_proof_mime;
+        }
+      }
       if (proofFile) {
         payload.document_proof_base64 = await fileToBase64DataUrl(proofFile);
         payload.document_proof_name = proofFile.name;
@@ -811,19 +1012,14 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       const res = await createProfileUpdateRequest(payload);
       if (res.data?.success) {
         if (res.data?.directApplied || !hasUsedManualEdit) {
-          setProfile((prev) => ({ ...prev, ...requestedChanges }));
+          setProfile((prev) => ({ ...prev, ...cleanRequestedChanges }));
+          setDraftAppNumber(null);
+          setCompletedDraftCards([]);
+          setDraftData({});
+          AsyncStorage.removeItem(getDraftStorageKey()).catch(() => {});
         }
         fetchProfileData({ silent: true, force: true });
         if (res.data?.directApplied || !hasUsedManualEdit) {
-          const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
-          const isLastStep = curIdx === CARD_OPTIONS.length - 1;
-          if (!isLastStep && curIdx >= 0) {
-            const nextCard = CARD_OPTIONS[curIdx + 1].id;
-            setSelectedCard(nextCard);
-            setUpdateErrors({});
-            scrollToUpdateField('category');
-            return;
-          }
           setShowUpdateModal(false);
           showConfirm({
             type: 'success',

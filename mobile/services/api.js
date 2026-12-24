@@ -549,6 +549,12 @@ export const createProfileUpdateRequest = (payload) => {
 export const getMyProfileUpdateRequests = () =>
   api.get('/profile-update-requests/my-requests');
 
+export const getMyProfileDraft = () =>
+  api.get('/profile-update-requests/draft');
+
+export const saveMyProfileDraft = (payload) =>
+  api.put('/profile-update-requests/draft', payload);
+
 /* -------------------------------------------------------------
    Mobile Dashboard API (Aggregated)
 ------------------------------------------------------------- */

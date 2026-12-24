@@ -281,7 +281,7 @@ const createUpdateRequest = async (req, res) => {
     });
     const isProfileIncomplete = !completeness.isComplete;
 
-    let requestedChanges = req.body?.requested_changes || req.body?.changes || {};
+    let requestedChanges = req.body?.requested_changes || req.body?.requestedChanges || req.body?.changes || {};
     if (typeof requestedChanges === 'string') {
       try {
         requestedChanges = JSON.parse(requestedChanges);
@@ -339,30 +339,51 @@ const createUpdateRequest = async (req, res) => {
       );
     }
 
+    // If profile is incomplete, also check employee_profile_drafts for any earlier-step base64 proofs
+    let existingDraftData = {};
+    if (isProfileIncomplete && !isLinkRequestOnly) {
+      try {
+        const draftRow = await pool.query(
+          `SELECT draft_data FROM employee_profile_drafts WHERE employee_id = $1 LIMIT 1`,
+          [emp.employee_id]
+        );
+        if (draftRow.rows[0]?.draft_data && typeof draftRow.rows[0].draft_data === 'object') {
+          existingDraftData = draftRow.rows[0].draft_data;
+        }
+      } catch (_e) {
+        // Safe to ignore if table does not exist yet
+      }
+    }
+
     const panFilePayload = decodeBase64File(
-      req.body?.pan_proof_base64,
-      req.body?.pan_proof_name || 'pan_card.jpg',
-      req.body?.pan_proof_mime
+      req.body?.pan_proof_base64 || existingDraftData.pan_proof_base64,
+      req.body?.pan_proof_name || existingDraftData.pan_proof_name || 'pan_card.jpg',
+      req.body?.pan_proof_mime || existingDraftData.pan_proof_mime
     );
     const aadharPdfPayload = decodeBase64File(
-      req.body?.aadhar_proof_base64,
-      req.body?.aadhar_proof_name || 'aadhar_card.pdf',
-      req.body?.aadhar_proof_mime
+      req.body?.aadhar_proof_base64 || existingDraftData.aadhar_proof_base64,
+      req.body?.aadhar_proof_name || existingDraftData.aadhar_proof_name || 'aadhar_card.pdf',
+      req.body?.aadhar_proof_mime || existingDraftData.aadhar_proof_mime
     );
     const aadharFrontPayload = decodeBase64File(
-      req.body?.aadhar_front_base64,
-      req.body?.aadhar_front_name || 'aadhar_front.jpg',
-      req.body?.aadhar_front_mime
+      req.body?.aadhar_front_base64 || existingDraftData.aadhar_front_base64,
+      req.body?.aadhar_front_name || existingDraftData.aadhar_front_name || 'aadhar_front.jpg',
+      req.body?.aadhar_front_mime || existingDraftData.aadhar_front_mime
     );
     const aadharBackPayload = decodeBase64File(
-      req.body?.aadhar_back_base64,
-      req.body?.aadhar_back_name || 'aadhar_back.jpg',
-      req.body?.aadhar_back_mime
+      req.body?.aadhar_back_base64 || existingDraftData.aadhar_back_base64,
+      req.body?.aadhar_back_name || existingDraftData.aadhar_back_name || 'aadhar_back.jpg',
+      req.body?.aadhar_back_mime || existingDraftData.aadhar_back_mime
+    );
+    const bankPassbookPayload = decodeBase64File(
+      req.body?.bank_proof_base64 || existingDraftData.bank_proof_base64,
+      req.body?.bank_proof_name || existingDraftData.bank_proof_name || 'bank_passbook.jpg',
+      req.body?.bank_proof_mime || existingDraftData.bank_proof_mime
     );
 
     let proofUrl = null;
     let proofName = null;
-    const [uploadedProof, uploadedPan, uploadedAadharPdf, uploadedAadharFront, uploadedAadharBack, hasHr] = await Promise.all([
+    const [uploadedProof, uploadedPan, uploadedAadharPdf, uploadedAadharFront, uploadedAadharBack, uploadedBankPassbook, hasHr] = await Promise.all([
       filePayload
         ? uploadEmployeeFile({
             employeeId: emp.employee_id,
@@ -408,8 +429,21 @@ const createUpdateRequest = async (req, res) => {
             contentType: aadharBackPayload.contentType
           })
         : Promise.resolve(null),
+      bankPassbookPayload
+        ? uploadEmployeeFile({
+            employeeId: emp.employee_id,
+            subFolder: 'proof',
+            filename: bankPassbookPayload.filename,
+            buffer: bankPassbookPayload.buffer,
+            contentType: bankPassbookPayload.contentType
+          })
+        : Promise.resolve(null),
       hasActiveHrAccount()
     ]);
+
+    if (uploadedBankPassbook) {
+      requestedChanges.bank_passbook_url = uploadedBankPassbook.url;
+    }
 
     if (uploadedProof) {
       proofUrl = uploadedProof.url;
@@ -462,9 +496,23 @@ const createUpdateRequest = async (req, res) => {
       );
       const existingCols = new Set(colRes.rows.map((c) => c.column_name));
 
+      // Merge any saved draft fields from employee_profile_drafts so multi-step progress is applied together
+      let mergedChanges = { ...(requestedChanges || {}) };
+      try {
+        const draftRes = await pool.query(
+          `SELECT draft_data FROM employee_profile_drafts WHERE employee_id = $1 LIMIT 1`,
+          [emp.employee_id]
+        );
+        if (draftRes.rows.length > 0 && draftRes.rows[0].draft_data && typeof draftRes.rows[0].draft_data === 'object') {
+          mergedChanges = { ...draftRes.rows[0].draft_data, ...mergedChanges };
+        }
+      } catch (_draftErr) {
+        // Table may not exist yet; safe to ignore
+      }
+
       const setClauses = [];
       const setValues = [];
-      Object.entries(requestedChanges || {}).forEach(([k, v]) => {
+      Object.entries(mergedChanges).forEach(([k, v]) => {
         if (DIRECT_ALLOWED_FIELDS.includes(k) && existingCols.has(k) && v !== undefined) {
           setValues.push(v === '' ? null : v);
           setClauses.push(`${k} = $${setValues.length}`);
@@ -481,6 +529,10 @@ const createUpdateRequest = async (req, res) => {
           setValues
         );
       }
+
+      // Remove temporary draft application row once final profile is saved to employees table
+      await pool.query(`DELETE FROM employee_profile_drafts WHERE employee_id = $1`, [emp.employee_id]).catch(() => {});
+
       return res.status(200).json({
         success: true,
         directApplied: true,
@@ -1380,6 +1432,105 @@ const savePublicProfileDraft = async (req, res) => {
   }
 };
 
+async function ensureProfileDraftTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS employee_profile_drafts (
+      id SERIAL PRIMARY KEY,
+      employee_id VARCHAR(50) NOT NULL UNIQUE REFERENCES employees(employee_id) ON DELETE CASCADE,
+      application_number VARCHAR(40) UNIQUE NOT NULL,
+      draft_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      completed_categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+/**
+ * GET /api/profile-update-requests/draft (Employee)
+ */
+const getProfileDraft = async (req, res) => {
+  try {
+    const employeeId = req.user?.employee_id;
+    if (!employeeId) {
+      return res.status(403).json({ success: false, message: 'Employee context missing.' });
+    }
+    await ensureProfileDraftTable();
+    const result = await pool.query(
+      `SELECT application_number, draft_data, completed_categories, updated_at
+       FROM employee_profile_drafts
+       WHERE employee_id = $1
+       LIMIT 1`,
+      [employeeId]
+    );
+    if (result.rows.length === 0) {
+      return res.json({ success: true, draft: null });
+    }
+    return res.json({ success: true, draft: result.rows[0] });
+  } catch (err) {
+    console.error('getProfileDraft error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to fetch profile draft.' });
+  }
+};
+
+/**
+ * PUT /api/profile-update-requests/draft (Employee)
+ */
+const saveProfileDraft = async (req, res) => {
+  try {
+    const employeeId = req.user?.employee_id;
+    if (!employeeId) {
+      return res.status(403).json({ success: false, message: 'Employee context missing.' });
+    }
+    await ensureProfileDraftTable();
+
+    const incomingData = req.body?.draft_data && typeof req.body.draft_data === 'object' ? req.body.draft_data : {};
+    const incomingCompleted = Array.isArray(req.body?.completed_categories) ? req.body.completed_categories : [];
+
+    const existing = await pool.query(
+      `SELECT application_number, draft_data, completed_categories
+       FROM employee_profile_drafts
+       WHERE employee_id = $1
+       LIMIT 1`,
+      [employeeId]
+    );
+
+    const year = new Date().getFullYear();
+    const appNumber =
+      existing.rows[0]?.application_number ||
+      (typeof req.body?.application_number === 'string' && req.body.application_number.trim()
+        ? req.body.application_number.trim()
+        : `APP-PROF-${year}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`);
+
+    const mergedData = {
+      ...(existing.rows[0]?.draft_data || {}),
+      ...incomingData
+    };
+    const mergedCompleted = Array.from(
+      new Set([...(Array.isArray(existing.rows[0]?.completed_categories) ? existing.rows[0].completed_categories : []), ...incomingCompleted])
+    );
+
+    const upsertRes = await pool.query(
+      `INSERT INTO employee_profile_drafts (employee_id, application_number, draft_data, completed_categories)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb)
+       ON CONFLICT (employee_id) DO UPDATE SET
+         draft_data = EXCLUDED.draft_data,
+         completed_categories = EXCLUDED.completed_categories,
+         updated_at = CURRENT_TIMESTAMP
+       RETURNING application_number, draft_data, completed_categories, updated_at`,
+      [employeeId, appNumber, JSON.stringify(mergedData), JSON.stringify(mergedCompleted)]
+    );
+
+    return res.json({
+      success: true,
+      draft: upsertRes.rows[0]
+    });
+  } catch (err) {
+    console.error('saveProfileDraft error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to save profile draft.' });
+  }
+};
+
 module.exports = {
   createUpdateRequest,
   getMyUpdateRequests,
@@ -1395,5 +1546,7 @@ module.exports = {
   verifyPublicShareOtp,
   submitPublicProfileEdit,
   validatePublicShareSession,
-  savePublicProfileDraft
+  savePublicProfileDraft,
+  getProfileDraft,
+  saveProfileDraft
 };

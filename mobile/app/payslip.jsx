@@ -124,6 +124,15 @@ export default function PayslipScreen() {
           encoding: FileSystem.EncodingType.Base64,
         });
 
+        if (!base64Data || !base64Data.startsWith('JVBERi0')) {
+          showAlert({
+            type: 'error',
+            title: 'Invalid PDF File',
+            message: 'The server did not return a valid PDF document. Please try again.',
+          });
+          return;
+        }
+
         const saveResult = await savePdfToDownloads(fileName, base64Data);
         if (saveResult.saved) {
           const opened = await openSavedPdfUri(saveResult.uri);

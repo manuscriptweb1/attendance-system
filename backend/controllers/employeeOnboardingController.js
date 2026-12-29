@@ -3,6 +3,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const pool = require('../config/database');
+const { sendEmail } = require('../services/emailService');
 const { getNextEmployeeId } = require('../utils/employeeIdGenerator');
 const {
   validateFileSize,
@@ -27,30 +28,18 @@ function formatDobForPassword(dob) {
   return ymd.replace(/\D/g, '') || '01012000';
 }
 
-async function sendOnboardingEmail({ toEmail, subject, html }) {
+async function sendOnboardingEmail({ toEmail, subject, html, text }) {
   try {
-    const nodemailer = require('nodemailer');
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.SMTP_PORT || '587', 10),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD
-      }
-    });
-    const fromName = process.env.MAIL_FROM_NAME || 'MTM Attendance';
-    const fromEmail = process.env.SMTP_USER || process.env.MAIL_FROM_EMAIL;
-    await transporter.sendMail({
-      from: `"${fromName}" <${fromEmail}>`,
+    await sendEmail({
       to: toEmail,
       subject,
-      html
+      html,
+      text
     });
-    return true;
+    return { sent: true, error: null };
   } catch (err) {
     console.warn('sendOnboardingEmail warning:', err.message);
-    return false;
+    return { sent: false, error: err.message || 'Email delivery failed' };
   }
 }
 
@@ -101,9 +90,10 @@ const sendOnboardingInvite = async (req, res) => {
     const frontendBase = (process.env.FRONTEND_URL || 'https://hr.mstm.app').replace(/\/$/, '');
     const onboardingUrl = `${frontendBase}/onboarding/${inviteToken}`;
 
-    const emailSent = await sendOnboardingEmail({
+    const emailResult = await sendOnboardingEmail({
       toEmail: cleanEmail,
       subject: `Complete Your Employee Onboarding — ${dept.name} (${cleanRole})`,
+      text: `Welcome to MTM Attendance!\n\nYou have been invited to complete your employee onboarding profile.\nDepartment (Locked): ${dept.name}\nJob Role (Locked): ${cleanRole}\n\nOpen this link to fill your onboarding form:\n${onboardingUrl}\n\nNote: This link expires in 7 days.`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
           <h2 style="color: #0f172a; margin-top: 0;">Welcome to MTM Attendance</h2>
@@ -115,17 +105,20 @@ const sendOnboardingInvite = async (req, res) => {
           <p style="text-align: center; margin: 24px 0;">
             <a href="${onboardingUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Fill Onboarding Form</a>
           </p>
+          <p style="font-size: 12px; color: #64748b;">Or copy &amp; paste this link: <a href="${onboardingUrl}">${onboardingUrl}</a></p>
         </div>
       `
     });
+    const emailSent = emailResult.sent;
 
     return res.status(201).json({
       success: true,
       message: emailSent
         ? `Onboarding invite sent to ${cleanEmail}`
-        : 'Onboarding link created (email failed; copy link manually).',
+        : `Onboarding link created (email failed: ${emailResult.error || 'SMTP error'}; copy link manually).`,
       onboardingUrl,
       emailSent,
+      emailError: emailResult.error,
       application: ins.rows[0]
     });
   } catch (error) {
@@ -491,9 +484,10 @@ const activateOnboardingEmployee = async (req, res) => {
 
     await client.query('COMMIT');
 
-    const emailSent = await sendOnboardingEmail({
+    const activationEmailRes = await sendOnboardingEmail({
       toEmail: cleanOfficeEmail,
       subject: `Your MTM Attendance Account Is Active — ${employeeId}`,
+      text: `Hello ${app.name},\n\nYour onboarding has been approved and your employee account is now active.\nEmployee ID: ${employeeId}\nOffice Email: ${cleanOfficeEmail}\nInitial Password: ${rawPassword}\n(Format: EmployeeID@DDMMYYYY)\n\nPlease change your password after your first login.`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
           <h2 style="color: #0f172a; margin-top: 0;">Account Activated</h2>
@@ -509,6 +503,7 @@ const activateOnboardingEmployee = async (req, res) => {
         </div>
       `
     });
+    const emailSent = activationEmailRes.sent;
 
     return res.json({
       success: true,

@@ -8,7 +8,7 @@ import {
   FiSmartphone,
 } from 'react-icons/fi';
 
-const APK_URL = 'https://expo.dev/artifacts/eas/YGU1CbHYG09seOekhHN0vcueHOaMYaKg_Hng7j_e24M.apk';
+const APK_URL = 'https://expo.dev/artifacts/eas/f1Po1_2FcVK-A7E4gfT_9LUszOXe7Sje_hf6yZcX5T8.apk';
 const INFO_PATH = '/downloads/app-info.json';
 
 const MobileAppDownload = () => {

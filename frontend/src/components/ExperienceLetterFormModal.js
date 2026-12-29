@@ -66,9 +66,21 @@ export default function ExperienceLetterFormModal({
 
   const [formData, setFormData] = useState(defaultState);
 
+  const getDefaultParagraphs = (salutation, companyName) => {
+    const pronouns = getPronouns(salutation || 'Mr.');
+    const company = companyName || 'Manuscript TechnoMedia LLP';
+    return {
+      p3: `During ${pronouns.possession} work tenure, ${pronouns.subject} ably handled all the major responsibilities and was found to be hard working and very productive. We have also found ${pronouns.object} highly motivated, duty bound, and highly committed team member with strong conceptual knowledge.`,
+      p4: `We wish ${pronouns.object} all the best for ${pronouns.possession} future endeavors.`,
+      p5: `This letter is been issued based on the request made by ${pronouns.object} without any liability to ${company}.`
+    };
+  };
+
   // Initialize data on open
   useEffect(() => {
+    const company = settings?.company_name || 'Manuscript TechnoMedia LLP';
     if (initialData) {
+      const defaults = getDefaultParagraphs(initialData.salutation || 'Mr.', company);
       setFormData({
         ...defaultState,
         ...initialData,
@@ -86,16 +98,20 @@ export default function ExperienceLetterFormModal({
         salary_in_words: initialData.salary_in_words || (initialData.monthly_salary ? numberToWordsINR(initialData.monthly_salary) : ''),
         paragraph_1: initialData.paragraph_1_snapshot || initialData.paragraph_1 || '',
         paragraph_2: initialData.paragraph_2_snapshot || initialData.paragraph_2 || '',
-        paragraph_3: initialData.paragraph_3_snapshot || initialData.paragraph_3 || '',
-        paragraph_4: initialData.paragraph_4_snapshot || initialData.paragraph_4 || '',
-        paragraph_5: initialData.paragraph_5_snapshot || initialData.paragraph_5 || '',
+        paragraph_3: initialData.paragraph_3_snapshot || initialData.paragraph_3 || defaults.p3,
+        paragraph_4: initialData.paragraph_4_snapshot || initialData.paragraph_4 || defaults.p4,
+        paragraph_5: initialData.paragraph_5_snapshot || initialData.paragraph_5 || defaults.p5,
         signatory_name: initialData.signatory_name || settings?.signatory_name || 'Dr. Mueen Ahmed KK',
         signatory_designation: initialData.signatory_designation || settings?.signatory_designation || 'Authorized Signatory',
         signatory_email: initialData.signatory_email || settings?.signatory_email || 'connect@mstechnomedia.com'
       });
     } else {
+      const defaults = getDefaultParagraphs(defaultState.salutation, company);
       setFormData({
         ...defaultState,
+        paragraph_3: defaults.p3,
+        paragraph_4: defaults.p4,
+        paragraph_5: defaults.p5,
         signatory_name: settings?.signatory_name || 'Dr. Mueen Ahmed KK',
         signatory_designation: settings?.signatory_designation || 'Authorized Signatory',
         signatory_email: settings?.signatory_email || 'connect@mstechnomedia.com'
@@ -178,6 +194,8 @@ export default function ExperienceLetterFormModal({
     const p2Text = tmpl?.experience_work_summary || 
       `During ${pronouns.possession} tenure of work, ${pronouns.subject} participated in executing projects for ${company} and executed many publishing projects successfully.`;
 
+    const defaults = getDefaultParagraphs(formData.salutation || 'Mr.', company);
+
     setFormData((prev) => ({
       ...prev,
       employee_id: selectedEmp.employee_id,
@@ -191,28 +209,41 @@ export default function ExperienceLetterFormModal({
       relieving_date: relievingDt,
       monthly_salary: salVal ? String(salVal) : prev.monthly_salary,
       salary_in_words: computedSalaryWords || prev.salary_in_words,
-      paragraph_2: p2Text
+      paragraph_2: p2Text,
+      paragraph_3: prev.paragraph_3 || defaults.p3,
+      paragraph_4: prev.paragraph_4 || defaults.p4,
+      paragraph_5: prev.paragraph_5 || defaults.p5
     }));
 
     setErrorMsg('');
   };
 
-  // Handle Salutation change (auto update pronouns in Paragraph 2 if default)
+  // Handle Salutation change (auto update pronouns in Paragraphs 2, 3, 4, 5 if default)
   const handleSalutationChange = (newSal) => {
     const pronouns = getPronouns(newSal);
     const company = settings?.company_name || 'Manuscript TechnoMedia LLP';
 
     setFormData((prev) => {
+      const prevDefaults = getDefaultParagraphs(prev.salutation, company);
+      const newDefaults = getDefaultParagraphs(newSal, company);
+
       let updatedP2 = prev.paragraph_2;
       // If p2 is empty or matches standard pattern, auto update with new pronouns
       if (!updatedP2 || updatedP2.includes('tenure of work')) {
         updatedP2 = `During ${pronouns.possession} tenure of work, ${pronouns.subject} participated in executing projects for ${company} and executed many publishing projects successfully.`;
       }
 
+      const updatedP3 = !prev.paragraph_3 || prev.paragraph_3 === prevDefaults.p3 ? newDefaults.p3 : prev.paragraph_3;
+      const updatedP4 = !prev.paragraph_4 || prev.paragraph_4 === prevDefaults.p4 ? newDefaults.p4 : prev.paragraph_4;
+      const updatedP5 = !prev.paragraph_5 || prev.paragraph_5 === prevDefaults.p5 ? newDefaults.p5 : prev.paragraph_5;
+
       return {
         ...prev,
         salutation: newSal,
-        paragraph_2: updatedP2
+        paragraph_2: updatedP2,
+        paragraph_3: updatedP3,
+        paragraph_4: updatedP4,
+        paragraph_5: updatedP5
       };
     });
   };
@@ -744,45 +775,45 @@ export default function ExperienceLetterFormModal({
                     </p>
                   </div>
 
-                  {/* Collapsible / Optional Customizations for Paragraph 3, 4, 5 */}
+                  {/* Editable Paragraphs 3, 4, 5 */}
                   <div className="space-y-3 pt-2">
                     <div>
-                      <label className="block text-xs font-bold text-admin-secondary mb-1">
-                        Paragraph 3: Conduct & Performance Appraisal Clause (Optional override)
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-admin-secondary mb-1">
+                        <FiEdit3 size={12} /> Paragraph 3: Conduct & Performance Appraisal Clause
                       </label>
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={formData.paragraph_3}
                         onChange={(e) => setFormData({ ...formData, paragraph_3: e.target.value })}
                         placeholder="During his work tenure, he ably handled all the major responsibilities and was found to be hard working and very productive..."
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent resize-none text-[11px]"
+                        className="w-full px-3.5 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent leading-relaxed resize-y"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold text-admin-secondary mb-1">
-                          Paragraph 4: Well-Wishing Clause
+                        <label className="flex items-center gap-1.5 text-xs font-bold text-admin-secondary mb-1">
+                          <FiEdit3 size={12} /> Paragraph 4: Well-Wishing Clause
                         </label>
-                        <input
-                          type="text"
+                        <textarea
+                          rows={2}
                           value={formData.paragraph_4}
                           onChange={(e) => setFormData({ ...formData, paragraph_4: e.target.value })}
                           placeholder="We wish him all the best for his future endeavors."
-                          className="w-full px-3 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent text-[11px]"
+                          className="w-full px-3.5 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent leading-relaxed resize-y"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-admin-secondary mb-1">
-                          Paragraph 5: Liability Disclaimer
+                        <label className="flex items-center gap-1.5 text-xs font-bold text-admin-secondary mb-1">
+                          <FiEdit3 size={12} /> Paragraph 5: Liability Disclaimer
                         </label>
-                        <input
-                          type="text"
+                        <textarea
+                          rows={2}
                           value={formData.paragraph_5}
                           onChange={(e) => setFormData({ ...formData, paragraph_5: e.target.value })}
                           placeholder="This letter is been issued based on the request made by him without any liability..."
-                          className="w-full px-3 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent text-[11px]"
+                          className="w-full px-3.5 py-2 text-xs rounded-xl bg-admin-bg border border-admin-border text-admin-text focus:outline-none focus:border-admin-accent leading-relaxed resize-y"
                         />
                       </div>
                     </div>

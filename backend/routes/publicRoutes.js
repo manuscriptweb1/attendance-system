@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const router = express.Router();
 const sharp = require('sharp');
 const { 
@@ -30,6 +31,7 @@ router.get('/storage/file', async (req, res) => {
     const key = String(req.query.key || '').trim();
     const allowedPrefix =
       key.startsWith('employees/') ||
+      key.startsWith('employee-requests/') ||
       key.startsWith('onboarding/') ||
       key.startsWith('attendance-selfies/') ||
       key.startsWith('temp-drafts/');

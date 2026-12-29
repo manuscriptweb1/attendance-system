@@ -19,7 +19,8 @@ const {
   validatePublicShareSession,
   savePublicProfileDraft,
   getProfileDraft,
-  saveProfileDraft
+  saveProfileDraft,
+  deleteUpdateRequestsBulk
 } = require('../controllers/profileUpdateRequestController');
 
 const upload = multer({
@@ -52,6 +53,7 @@ router.get('/my-requests', isEmployee, getMyUpdateRequests);
 router.get('/sidebar-badge', isAdminOrHr, getSidebarBadge);
 router.get('/logs/all', isAdminOrHr, getAllRequestLogs);
 router.get('/', isAdminOrHr, getAllUpdateRequests);
+router.post('/bulk-delete', isAdminOrHr, deleteUpdateRequestsBulk);
 router.get('/:requestId/logs', isAdminOrHr, getRequestLogsById);
 router.post('/:requestId/share', isAdminOrHr, shareProfileEditLink);
 router.post('/:requestId/approve', isAdminOrHr, approveUpdateRequest);

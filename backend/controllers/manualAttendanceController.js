@@ -177,7 +177,7 @@ const createManualAttendance = async (req, res) => {
 
       if (logout_time) {
         const outStatusObj = calculateCheckOutStatus(logout_time, officeTimes.allowCheckOutFrom);
-        checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
+        checkoutStatus = outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time';
         earlyMinutes = outStatusObj.early_minutes;
       }
 
@@ -400,7 +400,7 @@ const updateManualAttendance = async (req, res) => {
 
     if (finalLogoutTime) {
       const outStatusObj = calculateCheckOutStatus(finalLogoutTime, officeTimes.allowCheckOutFrom);
-      checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' ? 'late' : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');
+      checkoutStatus = outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time';
       earlyMinutes = outStatusObj.early_minutes;
     }
 

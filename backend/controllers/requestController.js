@@ -897,6 +897,30 @@ const reviewRequest = async (req, res) => {
   }
 };
 
+// POST /api/requests/bulk-delete (Admin & HR)
+const deleteRequestsBulk = async (req, res) => {
+  try {
+    await ensureEmployeeRequestsTable();
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = rawIds.map((id) => parseInt(id, 10)).filter((n) => Number.isInteger(n) && n > 0);
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid request IDs provided.' });
+    }
+    const delRes = await pool.query(
+      `DELETE FROM employee_requests WHERE id = ANY($1::int[]) RETURNING id`,
+      [ids]
+    );
+    return res.json({
+      success: true,
+      deletedCount: delRes.rowCount,
+      message: `${delRes.rowCount} request record(s) deleted.`,
+    });
+  } catch (err) {
+    console.error('deleteRequestsBulk error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete selected requests.' });
+  }
+};
+
 module.exports = {
   submitRequest,
   getMyRequests,
@@ -905,4 +929,5 @@ module.exports = {
   getPermissionQuota,
   getAllRequests,
   reviewRequest,
+  deleteRequestsBulk,
 };

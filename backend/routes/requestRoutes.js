@@ -9,6 +9,7 @@ const {
   getPermissionQuota,
   getAllRequests,
   reviewRequest,
+  deleteRequestsBulk,
 } = require('../controllers/requestController');
 
 router.use(verifyToken);
@@ -22,6 +23,7 @@ router.post('/:id/request-cancel', isEmployee, requestCancelApproved);
 
 // Admin & HR routes (any valid Admin or HR login in admins table)
 router.get('/admin', isAdminOrHr, getAllRequests);
+router.post('/bulk-delete', isAdminOrHr, deleteRequestsBulk);
 router.put('/:id/review', isAdminOrHr, reviewRequest);
 
 module.exports = router;

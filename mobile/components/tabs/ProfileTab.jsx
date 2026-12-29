@@ -414,6 +414,9 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     setAadharFrontFile(null);
     setAadharBackFile(null);
     setUpdateErrors({});
+    if (hasUsedManualEdit) {
+      resetSingleFieldRequestState();
+    }
 
     let localDraft = {};
     let localCompleted = [];
@@ -2228,8 +2231,8 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                         Upload New PAN Card Proof (Required) *
                       </Text>
                       <View style={styles.proofBtnsRow}>
-                        <Button title="Attach PDF" variant="outline" size="sm" onPress={() => handlePickDocFor(setPanFile, 'panDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
-                        <Button title="Pick Image" variant="outline" size="sm" onPress={() => handlePickImgFor(setPanFile, 'panDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                        <Button title="Attach PDF" variant="outline" size="sm" onPress={() => pickDocumentForTarget(setPanFile, 'panDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={() => pickImageForTarget(setPanFile, 'panDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
                       </View>
                       {panFile && (
                         <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
@@ -2260,7 +2263,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                       </View>
                       {aadharMode === 'pdf' ? (
                         <View>
-                          <Button title="Attach Aadhaar PDF" variant="outline" size="sm" onPress={() => handlePickDocFor(setAadharPdfFile, 'aadharDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} />
+                          <Button title="Attach Aadhaar PDF" variant="outline" size="sm" onPress={() => pickDocumentForTarget(setAadharPdfFile, 'aadharDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} />
                           {aadharPdfFile && (
                             <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
                               <Feather name="paperclip" size={14} color="#334155" />
@@ -2271,8 +2274,8 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                         </View>
                       ) : (
                         <View style={{ gap: 8 }}>
-                          <Button title={aadharFrontFile ? `Front: ${aadharFrontFile.name}` : 'Pick Front Image'} variant="outline" size="sm" onPress={() => handlePickImgFor(setAadharFrontFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
-                          <Button title={aadharBackFile ? `Back: ${aadharBackFile.name}` : 'Pick Back Image'} variant="outline" size="sm" onPress={() => handlePickImgFor(setAadharBackFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
+                          <Button title={aadharFrontFile ? `Front: ${aadharFrontFile.name}` : 'Pick Front Image'} variant="outline" size="sm" onPress={() => pickImageForTarget(setAadharFrontFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
+                          <Button title={aadharBackFile ? `Back: ${aadharBackFile.name}` : 'Pick Back Image'} variant="outline" size="sm" onPress={() => pickImageForTarget(setAadharBackFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
                         </View>
                       )}
                       {updateErrors.aadharDoc ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.aadharDoc}</Text> : null}
@@ -2286,7 +2289,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                       </Text>
                       <View style={styles.proofBtnsRow}>
                         <Button title="Attach PDF" variant="outline" size="sm" onPress={handlePickDocument} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
-                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickProofImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
                       </View>
                       {proofFile && (
                         <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
@@ -2304,7 +2307,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                       <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
                         Select New Profile Photo (Required) *
                       </Text>
-                      <Button title={proofFile ? `Selected: ${proofFile.name}` : 'Choose Profile Photo'} variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="camera" size={14} color={colors.textPrimary} />} />
+                      <Button title={proofFile ? `Selected: ${proofFile.name}` : 'Choose Profile Photo'} variant="outline" size="sm" onPress={handlePickProofImage} icon={<Feather name="camera" size={14} color={colors.textPrimary} />} />
                       {updateErrors.proof ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.proof}</Text> : null}
                     </View>
                   )}
@@ -2316,7 +2319,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                       </Text>
                       <View style={styles.proofBtnsRow}>
                         <Button title="Attach PDF" variant="outline" size="sm" onPress={handlePickDocument} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
-                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickProofImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
                       </View>
                       {proofFile && (
                         <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>

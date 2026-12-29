@@ -4,7 +4,7 @@ import api from '../services/api';
 import {
   FiSearch, FiShare2, FiXCircle, FiClock,
   FiRefreshCw, FiCopy, FiExternalLink, FiShield, FiArrowLeft, FiFileText, FiEye, FiX,
-  FiCheckCircle, FiCalendar
+  FiCheckCircle, FiCalendar, FiTrash2
 } from 'react-icons/fi';
 
 const format24To12Hour = (time24) => {
@@ -57,6 +57,8 @@ export default function AdminEmployeeRequests() {
   const [busyId, setBusyId] = useState(null);
   const [toast, setToast] = useState(null);
   const [shareModal, setShareModal] = useState(null);
+  const [approveModal, setApproveModal] = useState(null);
+  const [approveReason, setApproveReason] = useState('');
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [viewSubmissionModal, setViewSubmissionModal] = useState(null);
@@ -83,6 +85,16 @@ export default function AdminEmployeeRequests() {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
+
+  // Selection & Pagination state for both tables (default 20 records)
+  const [selectedLeaveIds, setSelectedLeaveIds] = useState([]);
+  const [leavePage, setLeavePage] = useState(1);
+  const [leavePageSize, setLeavePageSize] = useState(20);
+  const [selectedProfileIds, setSelectedProfileIds] = useState([]);
+  const [profilePage, setProfilePage] = useState(1);
+  const [profilePageSize, setProfilePageSize] = useState(20);
+  const [bulkDeleteModal, setBulkDeleteModal] = useState(null); // { type: 'leave' | 'profile', ids: number[] }
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -119,6 +131,42 @@ export default function AdminEmployeeRequests() {
     loadRequests();
   }, [loadRequests]);
 
+  useEffect(() => {
+    setLeavePage(1);
+    setSelectedLeaveIds([]);
+  }, [leaveTypeFilter, leaveStatusFilter, search, leavePageSize]);
+
+  useEffect(() => {
+    setProfilePage(1);
+    setSelectedProfileIds([]);
+  }, [statusFilter, search, profilePageSize]);
+
+  const handleBulkDeleteConfirm = async () => {
+    if (!bulkDeleteModal?.ids?.length) return;
+    try {
+      setBulkDeleting(true);
+      const endpoint =
+        bulkDeleteModal.type === 'leave'
+          ? '/requests/bulk-delete'
+          : '/profile-update-requests/bulk-delete';
+      const res = await api.post(endpoint, { ids: bulkDeleteModal.ids });
+      if (res.data?.success) {
+        showToast('success', res.data.message || `${bulkDeleteModal.ids.length} record(s) deleted.`);
+        if (bulkDeleteModal.type === 'leave') setSelectedLeaveIds([]);
+        else setSelectedProfileIds([]);
+        setBulkDeleteModal(null);
+        loadRequests();
+        window.dispatchEvent(new Event('employee-requests-updated'));
+      } else {
+        showToast('error', res.data?.message || 'Failed to delete selected records.');
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to delete selected records.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const openAuditLog = async (reqItem) => {
     setSelectedRequest(reqItem);
     try {
@@ -137,8 +185,8 @@ export default function AdminEmployeeRequests() {
   const handleReviewLeaveRequest = async () => {
     if (!reviewModal?.item) return;
     const { item, action } = reviewModal;
-    if (action === 'reject' && !reviewComments.trim()) {
-      showToast('error', 'Please enter a reason for rejecting this request.');
+    if (!reviewComments.trim()) {
+      showToast('error', `Please enter a reason for ${action === 'approve' ? 'approving' : 'rejecting'} this request.`);
       return;
     }
     try {
@@ -185,16 +233,24 @@ export default function AdminEmployeeRequests() {
     }
   };
 
-  const handleApprove = async (reqItem) => {
+  const handleApproveSubmit = async () => {
+    if (!approveModal) return;
+    if (!approveReason.trim()) {
+      showToast('error', 'Please enter a reason for approving this request.');
+      return;
+    }
     try {
-      setBusyId(reqItem.id);
-      const res = await api.post(`/profile-update-requests/${reqItem.id}/approve`, {
-        review_notes: 'Verified and applied in one click'
+      setBusyId(approveModal.id);
+      const res = await api.post(`/profile-update-requests/${approveModal.id}/approve`, {
+        review_notes: approveReason.trim()
       });
       if (res.data?.success) {
         showToast('success', res.data.message);
+        const targetId = approveModal.id;
+        setApproveModal(null);
+        setApproveReason('');
         loadRequests();
-        if (selectedRequest?.id === reqItem.id) openAuditLog({ ...reqItem, status: 'Approved' });
+        if (selectedRequest?.id === targetId) openAuditLog({ ...selectedRequest, status: 'Approved' });
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to approve request.');
@@ -205,10 +261,14 @@ export default function AdminEmployeeRequests() {
 
   const handleRejectSubmit = async () => {
     if (!rejectModal) return;
+    if (!rejectReason.trim()) {
+      showToast('error', 'Please enter a reason for rejecting this request.');
+      return;
+    }
     try {
       setBusyId(rejectModal.id);
       const res = await api.post(`/profile-update-requests/${rejectModal.id}/reject`, {
-        review_notes: rejectReason.trim() || 'Rejected by reviewer'
+        review_notes: rejectReason.trim()
       });
       if (res.data?.success) {
         showToast('success', res.data.message);
@@ -670,12 +730,53 @@ export default function AdminEmployeeRequests() {
                     <div className="bg-admin-surface border border-admin-border rounded-2xl p-10 text-center text-admin-muted">
                       No Absent, Half-Day, or Permission requests found.
                     </div>
-                  ) : (
+                  ) : (() => {
+                    const totalLeave = leaveRequests.length;
+                    const totalLeavePages = Math.max(1, Math.ceil(totalLeave / leavePageSize));
+                    const safeLeavePage = Math.min(leavePage, totalLeavePages);
+                    const leaveStartIdx = (safeLeavePage - 1) * leavePageSize;
+                    const pagedLeaveRequests = leaveRequests.slice(leaveStartIdx, leaveStartIdx + leavePageSize);
+                    const allLeavePageSelected =
+                      pagedLeaveRequests.length > 0 &&
+                      pagedLeaveRequests.every((r) => selectedLeaveIds.includes(r.id));
+
+                    return (
                     <div className="bg-admin-surface border border-admin-border rounded-2xl overflow-hidden">
+                      {selectedLeaveIds.length > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5 bg-rose-500/10 border-b border-rose-500/20">
+                          <span className="text-xs font-semibold text-rose-400">
+                            {selectedLeaveIds.length} record(s) selected
+                          </span>
+                          <button
+                            onClick={() => setBulkDeleteModal({ type: 'leave', ids: selectedLeaveIds })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
+                          >
+                            <FiTrash2 size={13} />
+                            Delete Selected
+                          </button>
+                        </div>
+                      )}
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead className="bg-admin-bg text-admin-muted text-xs uppercase border-b border-admin-border">
                             <tr>
+                              <th className="w-10 px-4 py-3">
+                                <input
+                                  type="checkbox"
+                                  checked={allLeavePageSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      const pageIds = pagedLeaveRequests.map((r) => r.id);
+                                      setSelectedLeaveIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                                    } else {
+                                      const pageSet = new Set(pagedLeaveRequests.map((r) => r.id));
+                                      setSelectedLeaveIds((prev) => prev.filter((id) => !pageSet.has(id)));
+                                    }
+                                  }}
+                                  className="w-4 h-4 rounded border-admin-border accent-indigo-600 cursor-pointer"
+                                  aria-label="Select all on page"
+                                />
+                              </th>
                               <th className="text-left px-4 py-3 font-semibold">Request #</th>
                               <th className="text-left px-4 py-3 font-semibold">Employee</th>
                               <th className="text-left px-4 py-3 font-semibold">Type</th>
@@ -686,7 +787,7 @@ export default function AdminEmployeeRequests() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-admin-border">
-                            {leaveRequests.map((item) => {
+                            {pagedLeaveRequests.map((item) => {
                               const det = item.request_details || {};
                               const typeLabel =
                                 item.request_type === 'leave'
@@ -710,9 +811,22 @@ export default function AdminEmployeeRequests() {
                                   : item.request_type === 'permission' && det.from_time
                                     ? `${format24To12Hour(det.from_time)} – ${format24To12Hour(det.to_time)}`
                                     : null;
+                              const isChecked = selectedLeaveIds.includes(item.id);
 
                               return (
-                                <tr key={item.id} className="hover:bg-admin-elevated/40 transition">
+                                <tr key={item.id} className={`hover:bg-admin-elevated/40 transition ${isChecked ? 'bg-indigo-500/5' : ''}`}>
+                                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        if (e.target.checked) setSelectedLeaveIds((prev) => [...prev, item.id]);
+                                        else setSelectedLeaveIds((prev) => prev.filter((id) => id !== item.id));
+                                      }}
+                                      className="w-4 h-4 rounded border-admin-border accent-indigo-600 cursor-pointer"
+                                      aria-label={`Select ${item.request_number}`}
+                                    />
+                                  </td>
                                   <td className="px-4 py-3 font-mono text-xs text-admin-muted whitespace-nowrap">
                                     {item.request_number}
                                   </td>
@@ -781,8 +895,45 @@ export default function AdminEmployeeRequests() {
                           </tbody>
                         </table>
                       </div>
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-admin-bg/60 border-t border-admin-border text-xs text-admin-secondary">
+                        <div className="flex items-center gap-2">
+                          <span>Rows per page:</span>
+                          <select
+                            value={leavePageSize}
+                            onChange={(e) => setLeavePageSize(Number(e.target.value))}
+                            className="px-2 py-1 rounded-lg bg-admin-surface border border-admin-border text-admin-text font-semibold focus:outline-none"
+                          >
+                            {[20, 25, 50, 75, 100].map((sz) => (
+                              <option key={sz} value={sz}>{sz}</option>
+                            ))}
+                          </select>
+                          <span className="ml-2">
+                            Showing {leaveStartIdx + 1}–{Math.min(leaveStartIdx + leavePageSize, totalLeave)} of {totalLeave}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            disabled={safeLeavePage <= 1}
+                            onClick={() => setLeavePage((p) => Math.max(1, p - 1))}
+                            className="px-3 py-1 rounded-lg bg-admin-surface border border-admin-border font-semibold disabled:opacity-40 hover:bg-admin-elevated transition"
+                          >
+                            Previous
+                          </button>
+                          <span className="font-semibold text-admin-text">
+                            Page {safeLeavePage} of {totalLeavePages}
+                          </span>
+                          <button
+                            disabled={safeLeavePage >= totalLeavePages}
+                            onClick={() => setLeavePage((p) => Math.min(totalLeavePages, p + 1))}
+                            className="px-3 py-1 rounded-lg bg-admin-surface border border-admin-border font-semibold disabled:opacity-40 hover:bg-admin-elevated transition"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </>
               ) : (
                 <>
@@ -877,12 +1028,53 @@ export default function AdminEmployeeRequests() {
                   <div className="text-center py-12 bg-admin-surface rounded-2xl border border-admin-border text-admin-secondary">
                     No employee profile requests found.
                   </div>
-                ) : (
+                ) : (() => {
+                  const totalProfile = requests.length;
+                  const totalProfilePages = Math.max(1, Math.ceil(totalProfile / profilePageSize));
+                  const safeProfilePage = Math.min(profilePage, totalProfilePages);
+                  const profileStartIdx = (safeProfilePage - 1) * profilePageSize;
+                  const pagedProfileRequests = requests.slice(profileStartIdx, profileStartIdx + profilePageSize);
+                  const allProfilePageSelected =
+                    pagedProfileRequests.length > 0 &&
+                    pagedProfileRequests.every((r) => selectedProfileIds.includes(r.id));
+
+                  return (
                   <div className="bg-admin-surface border border-admin-border rounded-2xl overflow-hidden">
+                    {selectedProfileIds.length > 0 && (
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-rose-500/10 border-b border-rose-500/20">
+                        <span className="text-xs font-semibold text-rose-400">
+                          {selectedProfileIds.length} record(s) selected
+                        </span>
+                        <button
+                          onClick={() => setBulkDeleteModal({ type: 'profile', ids: selectedProfileIds })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
+                        >
+                          <FiTrash2 size={13} />
+                          Delete Selected
+                        </button>
+                      </div>
+                    )}
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead className="bg-admin-bg text-admin-muted text-xs uppercase border-b border-admin-border">
                           <tr>
+                            <th className="w-10 px-4 py-3">
+                              <input
+                                type="checkbox"
+                                checked={allProfilePageSelected}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    const pageIds = pagedProfileRequests.map((r) => r.id);
+                                    setSelectedProfileIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                                  } else {
+                                    const pageSet = new Set(pagedProfileRequests.map((r) => r.id));
+                                    setSelectedProfileIds((prev) => prev.filter((id) => !pageSet.has(id)));
+                                  }
+                                }}
+                                className="w-4 h-4 rounded border-admin-border accent-indigo-600 cursor-pointer"
+                                aria-label="Select all on page"
+                              />
+                            </th>
                             <th className="text-left px-4 py-3">Employee</th>
                             <th className="text-left px-4 py-3">Category & Reason</th>
                             <th className="text-left px-4 py-3">Submitted / Details</th>
@@ -892,16 +1084,29 @@ export default function AdminEmployeeRequests() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-admin-border">
-                          {requests.map((item) => {
+                          {pagedProfileRequests.map((item) => {
                             const isBusy = busyId === item.id;
                             const badgeCls = STATUS_BADGE[item.status] || STATUS_BADGE.Pending;
                             const hasSubmitted = item.submitted_data && Object.keys(item.submitted_data).length > 0;
+                            const isChecked = selectedProfileIds.includes(item.id);
                             return (
                               <tr
                                 key={item.id}
                                 onClick={() => openAuditLog(item)}
-                                className="hover:bg-admin-bg/60 transition cursor-pointer"
+                                className={`hover:bg-admin-bg/60 transition cursor-pointer ${isChecked ? 'bg-indigo-500/5' : ''}`}
                               >
+                                <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={(e) => {
+                                      if (e.target.checked) setSelectedProfileIds((prev) => [...prev, item.id]);
+                                      else setSelectedProfileIds((prev) => prev.filter((id) => id !== item.id));
+                                    }}
+                                    className="w-4 h-4 rounded border-admin-border accent-indigo-600 cursor-pointer"
+                                    aria-label={`Select ${item.employee_name}`}
+                                  />
+                                </td>
                                 <td className="px-4 py-3.5 whitespace-nowrap">
                                   <div className="font-bold text-admin-text">{item.employee_name}</div>
                                   <div className="text-xs text-admin-muted font-mono">
@@ -975,8 +1180,45 @@ export default function AdminEmployeeRequests() {
                         </tbody>
                       </table>
                     </div>
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-admin-bg/60 border-t border-admin-border text-xs text-admin-secondary">
+                      <div className="flex items-center gap-2">
+                        <span>Rows per page:</span>
+                        <select
+                          value={profilePageSize}
+                          onChange={(e) => setProfilePageSize(Number(e.target.value))}
+                          className="px-2 py-1 rounded-lg bg-admin-surface border border-admin-border text-admin-text font-semibold focus:outline-none"
+                        >
+                          {[20, 25, 50, 75, 100].map((sz) => (
+                            <option key={sz} value={sz}>{sz}</option>
+                          ))}
+                        </select>
+                        <span className="ml-2">
+                          Showing {profileStartIdx + 1}–{Math.min(profileStartIdx + profilePageSize, totalProfile)} of {totalProfile}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          disabled={safeProfilePage <= 1}
+                          onClick={() => setProfilePage((p) => Math.max(1, p - 1))}
+                          className="px-3 py-1 rounded-lg bg-admin-surface border border-admin-border font-semibold disabled:opacity-40 hover:bg-admin-elevated transition"
+                        >
+                          Previous
+                        </button>
+                        <span className="font-semibold text-admin-text">
+                          Page {safeProfilePage} of {totalProfilePages}
+                        </span>
+                        <button
+                          disabled={safeProfilePage >= totalProfilePages}
+                          onClick={() => setProfilePage((p) => Math.min(totalProfilePages, p + 1))}
+                          className="px-3 py-1 rounded-lg bg-admin-surface border border-admin-border font-semibold disabled:opacity-40 hover:bg-admin-elevated transition"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
                 </>
               )}
@@ -1027,6 +1269,40 @@ export default function AdminEmployeeRequests() {
         </div>
       )}
 
+      {/* Approve Modal (Profile Update Request) */}
+      {approveModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold">Approve &amp; Apply Request ({approveModal.employee_name})</h3>
+            <p className="text-xs text-admin-secondary">
+              {approveModal.request_number} • {approveModal.card_label || approveModal.category}
+            </p>
+            <textarea
+              rows={3}
+              value={approveReason}
+              onChange={(e) => setApproveReason(e.target.value)}
+              placeholder="Enter reason for approval (required)..."
+              className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setApproveModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === approveModal.id}
+                onClick={handleApproveSubmit}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+              >
+                {busyId === approveModal.id ? 'Applying...' : 'Confirm Approve & Apply'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Reject Modal */}
       {rejectModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
@@ -1036,7 +1312,7 @@ export default function AdminEmployeeRequests() {
               rows={3}
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Enter reason for rejection..."
+              placeholder="Enter reason for rejection (required)..."
               className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
             />
             <div className="flex justify-end gap-2">
@@ -1176,10 +1452,11 @@ export default function AdminEmployeeRequests() {
                     </button>
                     <button
                       disabled={busyId === viewSubmissionModal.id}
-                      onClick={async () => {
+                      onClick={() => {
                         const target = viewSubmissionModal;
                         setViewSubmissionModal(null);
-                        await handleApprove(target);
+                        setApproveModal(target);
+                        setApproveReason('');
                       }}
                       className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
                     >
@@ -1416,7 +1693,7 @@ export default function AdminEmployeeRequests() {
               onChange={(e) => setReviewComments(e.target.value)}
               placeholder={
                 reviewModal.action === 'approve'
-                  ? 'Optional approval note...'
+                  ? 'Enter reason for approval (required)...'
                   : 'Enter reason for rejection (required)...'
               }
               className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
@@ -1442,6 +1719,34 @@ export default function AdminEmployeeRequests() {
                   : reviewModal.action === 'approve'
                     ? 'Confirm Approve'
                     : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Bulk Delete Confirmation Modal */}
+      {bulkDeleteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-rose-400">Delete Selected Records</h3>
+            <p className="text-xs text-admin-secondary">
+              Are you sure you want to permanently delete <strong>{bulkDeleteModal.ids.length}</strong> selected{' '}
+              {bulkDeleteModal.type === 'leave' ? 'request' : 'profile request'} record(s)? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                disabled={bulkDeleting}
+                onClick={() => setBulkDeleteModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={bulkDeleting}
+                onClick={handleBulkDeleteConfirm}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                {bulkDeleting ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>

@@ -1642,6 +1642,32 @@ const saveProfileDraft = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/profile-update-requests/bulk-delete (HR / Admin)
+ */
+const deleteUpdateRequestsBulk = async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = rawIds.map((id) => parseInt(id, 10)).filter((n) => Number.isInteger(n) && n > 0);
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid request IDs provided.' });
+    }
+    await pool.query(`DELETE FROM profile_update_request_logs WHERE request_id = ANY($1::int[])`, [ids]).catch(() => {});
+    const delRes = await pool.query(
+      `DELETE FROM profile_update_requests WHERE id = ANY($1::int[]) RETURNING id`,
+      [ids]
+    );
+    return res.json({
+      success: true,
+      deletedCount: delRes.rowCount,
+      message: `${delRes.rowCount} profile request record(s) deleted.`,
+    });
+  } catch (err) {
+    console.error('deleteUpdateRequestsBulk error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete selected profile requests.' });
+  }
+};
+
 module.exports = {
   createUpdateRequest,
   getMyUpdateRequests,
@@ -1659,5 +1685,6 @@ module.exports = {
   validatePublicShareSession,
   savePublicProfileDraft,
   getProfileDraft,
-  saveProfileDraft
+  saveProfileDraft,
+  deleteUpdateRequestsBulk
 };

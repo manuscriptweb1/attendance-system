@@ -622,14 +622,14 @@ export default function AdminEmployeeRequests() {
                         <h2 className="text-base font-bold text-admin-text">{selectedOnboarding.name || selectedOnboarding.personal_email}</h2>
                         <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                           selectedOnboarding.status === 'Activated'
-                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
                             : selectedOnboarding.status === 'Send Correction'
-                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                            ? 'bg-slate-900 text-white border-slate-900'
                             : selectedOnboarding.status === 'Submitted'
-                            ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
                             : selectedOnboarding.status === 'Revoked' || selectedOnboarding.status === 'Rejected'
-                            ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                            : 'bg-slate-500/15 text-slate-400 border-slate-500/30'
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-slate-700 text-white border-slate-700'
                         }`}>
                           {selectedOnboarding.status}
                         </span>
@@ -945,20 +945,22 @@ export default function AdminEmployeeRequests() {
                     )}
                     <div className="flex items-center gap-2">
                       <span>Status:</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                         selectedOnboarding.status === 'Send Correction'
-                          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                          ? 'bg-slate-900 text-white border-slate-900'
                           : selectedOnboarding.status === 'Activated'
-                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                          : 'bg-admin-bg text-admin-text border-admin-border'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : selectedOnboarding.status === 'Revoked' || selectedOnboarding.status === 'Rejected'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-slate-700 text-white border-slate-700'
                       }`}>
                         {selectedOnboarding.status}
                       </span>
                     </div>
                     {selectedOnboarding.status === 'Send Correction' && (
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1">
+                      <div className="p-3 rounded-xl bg-amber-100 border border-amber-400 text-slate-900 space-y-1">
                         <p className="font-bold">Waiting for Candidate Resubmission</p>
-                        <p className="text-[11px]">
+                        <p className="text-[11px] text-slate-800">
                           This form has been sent back for correction. Approval is disabled until the candidate submits the updated form.
                         </p>
                       </div>
@@ -1501,14 +1503,14 @@ export default function AdminEmployeeRequests() {
                             </span>
                             <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                               app.status === 'Activated'
-                                ? STATUS_BADGE.Approved
+                                ? 'bg-emerald-600 text-white border-emerald-600'
                                 : app.status === 'Submitted'
-                                ? STATUS_BADGE.Submitted
+                                ? 'bg-indigo-600 text-white border-indigo-600'
                                 : app.status === 'Send Correction'
-                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                ? 'bg-slate-900 text-white border-slate-900'
                                 : app.status === 'Revoked' || app.status === 'Rejected'
-                                ? STATUS_BADGE.Rejected
-                                : STATUS_BADGE.Pending
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-slate-700 text-white border-slate-700'
                             }`}>
                               {app.status}
                             </span>

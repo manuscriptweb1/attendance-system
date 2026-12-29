@@ -433,6 +433,89 @@ async function deleteStorageFileByUrl(fileUrl) {
   }
 }
 
+async function uploadProfileRequestFile({
+  requestNumber,
+  subFolder = 'proof',
+  filename,
+  buffer,
+  contentType = 'application/octet-stream'
+}) {
+  validateFileSize({ mimetype: contentType, size: buffer?.length || 0, originalname: filename });
+  const safeReq = sanitizeEmpFolder(requestNumber);
+  const safePrefix = String(subFolder || 'proof').replace(/[^a-zA-Z0-9_-]/g, '');
+  const cleanOrig = String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const finalName = `${safePrefix}_${Date.now()}_${cleanOrig}`;
+  const storageKey = `employee-requests/${safeReq}/${finalName}`;
+
+  if (isSupabaseStorageConfigured()) {
+    await putSupabaseObject({ key: storageKey, buffer, contentType });
+    return {
+      storage: 'supabase',
+      key: storageKey,
+      url: `/api/public/storage/file?key=${encodeURIComponent(storageKey)}`
+    };
+  }
+
+  const localDir = path.join(__dirname, '..', 'uploads', 'employee-requests', safeReq);
+  if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+  fs.writeFileSync(path.join(localDir, finalName), buffer);
+  return {
+    storage: 'local',
+    key: storageKey,
+    url: `/uploads/employee-requests/${safeReq}/${finalName}`
+  };
+}
+
+async function moveProfileRequestFileToEmployee({
+  sourceKeyOrUrl,
+  employeeId,
+  prefix = 'proof',
+  fallbackName = 'file.bin',
+  contentType = 'application/octet-stream'
+}) {
+  if (!sourceKeyOrUrl) return null;
+  try {
+    let storageKey = String(sourceKeyOrUrl);
+    if (storageKey.includes('key=')) {
+      storageKey = decodeURIComponent(storageKey.split('key=')[1].split('&')[0]);
+    }
+    if (!storageKey.includes('employee-requests/')) {
+      return sourceKeyOrUrl;
+    }
+
+    let buffer = null;
+    if (isSupabaseStorageConfigured()) {
+      const dl = await fetchSupabaseObject(storageKey);
+      if (dl.ok) {
+        const ab = await dl.arrayBuffer();
+        buffer = Buffer.from(ab);
+        contentType = dl.headers.get('content-type') || contentType;
+      }
+    } else {
+      const absPath = path.join(__dirname, '..', storageKey.replace(/^\/+/, ''));
+      if (fs.existsSync(absPath)) {
+        buffer = fs.readFileSync(absPath);
+      }
+    }
+
+    if (!buffer) return sourceKeyOrUrl;
+
+    const uploaded = await uploadEmployeeFile({
+      employeeId,
+      subFolder: prefix,
+      filename: path.basename(storageKey) || fallbackName,
+      buffer,
+      contentType
+    });
+
+    await deleteStorageFileByUrl(sourceKeyOrUrl);
+    return uploaded.url;
+  } catch (err) {
+    console.warn('moveProfileRequestFileToEmployee warning:', err.message);
+    return sourceKeyOrUrl;
+  }
+}
+
 module.exports = {
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
@@ -441,6 +524,8 @@ module.exports = {
   isSupabaseStorageConfigured,
   ensureEmployeeFolder,
   uploadEmployeeFile,
+  uploadProfileRequestFile,
+  moveProfileRequestFileToEmployee,
   uploadOnboardingFile,
   moveOnboardingFileToEmployee,
   deleteOnboardingFolder,

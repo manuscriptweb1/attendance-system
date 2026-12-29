@@ -1348,6 +1348,16 @@ export default function AdminEmployeeRequests() {
         const prevObj = viewSubmissionModal.previous_values || {};
         const photoUrl = dataObj.photo_url || dataObj.profile_photo;
         const oldPhotoUrl = prevObj.photo_url || prevObj.profile_photo;
+        const knownDocUrls = new Set(
+          [
+            photoUrl,
+            dataObj.pan_card_url || dataObj.pan_card_file,
+            dataObj.aadhar_card_url || dataObj.aadhar_card_file,
+            dataObj.aadhar_front_url,
+            dataObj.aadhar_back_url,
+            dataObj.bank_passbook_url || dataObj.bank_passbook_file,
+          ].filter(Boolean)
+        );
         const docComparisons = [
           { label: 'PAN Card', newUrl: dataObj.pan_card_url || dataObj.pan_card_file, oldUrl: prevObj.pan_card_url },
           { label: 'Aadhaar Card (PDF)', newUrl: dataObj.aadhar_card_url || dataObj.aadhar_card_file, oldUrl: prevObj.aadhar_card_url },
@@ -1357,7 +1367,7 @@ export default function AdminEmployeeRequests() {
           {
             label: 'Supporting Proof',
             newUrl:
-              viewSubmissionModal.document_proof_url && viewSubmissionModal.document_proof_url !== photoUrl
+              viewSubmissionModal.document_proof_url && !knownDocUrls.has(viewSubmissionModal.document_proof_url)
                 ? viewSubmissionModal.document_proof_url
                 : null,
             oldUrl: null,

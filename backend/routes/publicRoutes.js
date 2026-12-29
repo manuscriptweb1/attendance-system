@@ -58,7 +58,15 @@ router.get('/storage/file', async (req, res) => {
     if (!supaRes.ok) {
       return res.status(supaRes.status === 404 ? 404 : 502).json({ success: false, message: 'File not found.' });
     }
-    const contentType = supaRes.headers.get('content-type') || 'application/octet-stream';
+    let contentType = supaRes.headers.get('content-type') || 'application/octet-stream';
+    const ext = path.extname(String(key || '')).toLowerCase();
+    if (!contentType || contentType === 'application/octet-stream') {
+      if (ext === '.pdf') contentType = 'application/pdf';
+      else if (ext === '.png') contentType = 'image/png';
+      else if (ext === '.webp') contentType = 'image/webp';
+      else if (ext === '.jpg' || ext === '.jpeg') contentType = 'image/jpeg';
+      else if (ext === '.svg') contentType = 'image/svg+xml';
+    }
     const origBuf = Buffer.from(await supaRes.arrayBuffer());
 
     if (w && /^image\//i.test(contentType) && !contentType.includes('svg')) {
@@ -83,7 +91,9 @@ router.get('/storage/file', async (req, res) => {
       }
     }
 
+    const baseName = path.basename(String(key || 'file')).replace(/[^a-zA-Z0-9._-]/g, '_');
     res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${baseName}"`);
     res.setHeader('Cache-Control', 'private, max-age=300');
     return res.send(origBuf);
   } catch (err) {

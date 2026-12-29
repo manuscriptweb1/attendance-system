@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const pool = require('../config/database');
 const { isHrRole } = require('../middleware/auth');
 const { createMobileNotification } = require('./mobileNotificationController');
-const { uploadEmployeeFile, deleteStorageFileByUrl } = require('../services/s3StorageService');
+const { uploadEmployeeFile, uploadProfileRequestFile, moveProfileRequestFileToEmployee, deleteStorageFileByUrl } = require('../services/s3StorageService');
 const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 
 const PROOF_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'profile-requests');
@@ -445,12 +445,21 @@ const createUpdateRequest = async (req, res) => {
       req.body?.bank_proof_mime || existingDraftData.bank_proof_mime
     );
 
+    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const randPart = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const requestNumber = `PUR-${datePart}-${randPart}`;
+
+    const uploadTargetFn = (!isProfileIncomplete && !isLinkRequestOnly)
+      ? ({ subFolder, filename, buffer, contentType }) =>
+          uploadProfileRequestFile({ requestNumber, subFolder, filename, buffer, contentType })
+      : ({ subFolder, filename, buffer, contentType }) =>
+          uploadEmployeeFile({ employeeId: emp.employee_id, subFolder, filename, buffer, contentType });
+
     let proofUrl = null;
     let proofName = null;
     const [uploadedProof, uploadedPan, uploadedAadharPdf, uploadedAadharFront, uploadedAadharBack, uploadedBankPassbook, hasHr] = await Promise.all([
       filePayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
+        ? uploadTargetFn({
             subFolder: 'proof',
             filename: filePayload.filename,
             buffer: filePayload.buffer,
@@ -458,45 +467,40 @@ const createUpdateRequest = async (req, res) => {
           })
         : Promise.resolve(null),
       panFilePayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
-            subFolder: 'proof',
+        ? uploadTargetFn({
+            subFolder: 'pan',
             filename: panFilePayload.filename,
             buffer: panFilePayload.buffer,
             contentType: panFilePayload.contentType
           })
         : Promise.resolve(null),
       aadharPdfPayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
-            subFolder: 'proof',
+        ? uploadTargetFn({
+            subFolder: 'aadhaar',
             filename: aadharPdfPayload.filename,
             buffer: aadharPdfPayload.buffer,
             contentType: aadharPdfPayload.contentType
           })
         : Promise.resolve(null),
       aadharFrontPayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
-            subFolder: 'proof',
+        ? uploadTargetFn({
+            subFolder: 'aadhaar_front',
             filename: aadharFrontPayload.filename,
             buffer: aadharFrontPayload.buffer,
             contentType: aadharFrontPayload.contentType
           })
         : Promise.resolve(null),
       aadharBackPayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
-            subFolder: 'proof',
+        ? uploadTargetFn({
+            subFolder: 'aadhaar_back',
             filename: aadharBackPayload.filename,
             buffer: aadharBackPayload.buffer,
             contentType: aadharBackPayload.contentType
           })
         : Promise.resolve(null),
       bankPassbookPayload
-        ? uploadEmployeeFile({
-            employeeId: emp.employee_id,
-            subFolder: 'proof',
+        ? uploadTargetFn({
+            subFolder: 'bank',
             filename: bankPassbookPayload.filename,
             buffer: bankPassbookPayload.buffer,
             contentType: bankPassbookPayload.contentType
@@ -645,9 +649,6 @@ const createUpdateRequest = async (req, res) => {
     }
 
     const assignedRole = hasHr ? 'hr' : 'admin';
-    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const randPart = crypto.randomBytes(2).toString('hex').toUpperCase();
-    const requestNumber = `PUR-${datePart}-${randPart}`;
 
     const insertRes = await pool.query(
       `INSERT INTO profile_update_requests
@@ -987,6 +988,18 @@ const approveUpdateRequest = async (req, res) => {
     ];
     const oldFileUrlsToDelete = [];
     const normalizedCandidate = { ...(candidateData || {}) };
+
+    // Move any attached files from employee-requests/<requestNumber>/ into employees/<employeeId>/
+    for (const fileKey of FILE_URL_FIELDS) {
+      const val = normalizedCandidate[fileKey];
+      if (typeof val === 'string' && val.includes('employee-requests')) {
+        normalizedCandidate[fileKey] = await moveProfileRequestFileToEmployee({
+          sourceKeyOrUrl: val,
+          employeeId: row.employee_id,
+          prefix: fileKey.replace(/_url$/, '')
+        });
+      }
+    }
 
     // If new Aadhaar PDF replaces old front/back images (or vice-versa), clear and delete old Aadhaar files
     if (normalizedCandidate.aadhar_card_url && !normalizedCandidate.aadhar_front_url && !normalizedCandidate.aadhar_back_url) {

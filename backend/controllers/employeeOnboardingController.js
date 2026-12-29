@@ -31,7 +31,7 @@ function formatDobForPassword(dob) {
 async function sendOnboardingEmail({ toEmail, subject, html, text }) {
   try {
     await sendEmail({
-      to: toEmail,
+      toEmail,
       subject,
       html,
       text

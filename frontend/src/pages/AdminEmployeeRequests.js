@@ -62,6 +62,8 @@ export default function AdminEmployeeRequests() {
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [viewSubmissionModal, setViewSubmissionModal] = useState(null);
+  const [inlineReviewReason, setInlineReviewReason] = useState('');
+  const [inlineReviewError, setInlineReviewError] = useState('');
   const [logDetailModal, setLogDetailModal] = useState(null);
   const [rejectOnboardingModal, setRejectOnboardingModal] = useState(null);
   const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
@@ -1147,7 +1149,11 @@ export default function AdminEmployeeRequests() {
                                       hasSubmitted ||
                                       (item.requested_changes && Object.keys(item.requested_changes).length > 0)) && (
                                       <button
-                                        onClick={() => setViewSubmissionModal(item)}
+                                        onClick={() => {
+                                          setInlineReviewReason('');
+                                          setInlineReviewError('');
+                                          setViewSubmissionModal(item);
+                                        }}
                                         title="View Request Details"
                                         className="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25"
                                       >
@@ -1339,22 +1345,27 @@ export default function AdminEmployeeRequests() {
           viewSubmissionModal.submitted_data && Object.keys(viewSubmissionModal.submitted_data).length > 0
             ? viewSubmissionModal.submitted_data
             : viewSubmissionModal.requested_changes || {};
+        const prevObj = viewSubmissionModal.previous_values || {};
         const photoUrl = dataObj.photo_url || dataObj.profile_photo;
-        const docLinks = [
-          { label: 'PAN Card', url: dataObj.pan_card_url || dataObj.pan_card_file },
-          { label: 'Aadhaar Card', url: dataObj.aadhar_card_url || dataObj.aadhar_card_file },
-          { label: 'Aadhaar Front', url: dataObj.aadhar_front_url },
-          { label: 'Aadhaar Back', url: dataObj.aadhar_back_url },
-          { label: 'Bank Passbook', url: dataObj.bank_passbook_url || dataObj.bank_passbook_file },
+        const oldPhotoUrl = prevObj.photo_url || prevObj.profile_photo;
+        const docComparisons = [
+          { label: 'PAN Card', newUrl: dataObj.pan_card_url || dataObj.pan_card_file, oldUrl: prevObj.pan_card_url },
+          { label: 'Aadhaar Card (PDF)', newUrl: dataObj.aadhar_card_url || dataObj.aadhar_card_file, oldUrl: prevObj.aadhar_card_url },
+          { label: 'Aadhaar Front', newUrl: dataObj.aadhar_front_url, oldUrl: prevObj.aadhar_front_url },
+          { label: 'Aadhaar Back', newUrl: dataObj.aadhar_back_url, oldUrl: prevObj.aadhar_back_url },
+          { label: 'Bank Passbook', newUrl: dataObj.bank_passbook_url || dataObj.bank_passbook_file, oldUrl: prevObj.bank_passbook_url },
           {
             label: 'Supporting Proof',
-            url:
+            newUrl:
               viewSubmissionModal.document_proof_url && viewSubmissionModal.document_proof_url !== photoUrl
                 ? viewSubmissionModal.document_proof_url
                 : null,
+            oldUrl: null,
           },
-        ].filter((d) => typeof d.url === 'string' && (d.url.startsWith('/api/') || d.url.startsWith('http') || d.url.startsWith('data:')));
-        const prevObj = viewSubmissionModal.previous_values || {};
+        ].filter((d) =>
+          (typeof d.newUrl === 'string' && (d.newUrl.startsWith('/api/') || d.newUrl.startsWith('http') || d.newUrl.startsWith('data:'))) ||
+          (typeof d.oldUrl === 'string' && (d.oldUrl.startsWith('/api/') || d.oldUrl.startsWith('http') || d.oldUrl.startsWith('data:')))
+        );
         const textEntries = Object.entries(dataObj).filter(
           ([k, v]) =>
             v !== null &&
@@ -1362,6 +1373,37 @@ export default function AdminEmployeeRequests() {
             v !== '' &&
             !['photo_url', 'profile_photo', 'pan_card_url', 'pan_card_file', 'aadhar_card_url', 'aadhar_card_file', 'aadhar_front_url', 'aadhar_back_url', 'bank_passbook_url', 'bank_passbook_file'].includes(k)
         );
+
+        const submitInlineDecision = async (decision) => {
+          if (!inlineReviewReason.trim()) {
+            setInlineReviewError(`Please enter a reason for ${decision === 'approve' ? 'approving' : 'rejecting'} this request.`);
+            return;
+          }
+          setInlineReviewError('');
+          try {
+            setBusyId(viewSubmissionModal.id);
+            const endpoint =
+              decision === 'approve'
+                ? `/profile-update-requests/${viewSubmissionModal.id}/approve`
+                : `/profile-update-requests/${viewSubmissionModal.id}/reject`;
+            const res = await api.post(endpoint, { review_notes: inlineReviewReason.trim() });
+            if (res.data?.success) {
+              showToast('success', res.data.message);
+              const targetId = viewSubmissionModal.id;
+              setViewSubmissionModal(null);
+              setInlineReviewReason('');
+              loadRequests();
+              if (selectedRequest?.id === targetId) {
+                openAuditLog({ ...selectedRequest, status: decision === 'approve' ? 'Approved' : 'Rejected' });
+              }
+            }
+          } catch (err) {
+            showToast('error', err.response?.data?.message || `Failed to ${decision} request.`);
+          } finally {
+            setBusyId(null);
+          }
+        };
+
         return (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
             <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
@@ -1379,59 +1421,139 @@ export default function AdminEmployeeRequests() {
 
               {viewSubmissionModal.reason && (
                 <div className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs">
-                  <span className="text-admin-muted uppercase block font-semibold">Reason</span>
+                  <span className="text-admin-muted uppercase block font-semibold">Employee Reason</span>
                   <span className="font-semibold text-admin-text">{viewSubmissionModal.reason}</span>
                 </div>
               )}
 
-              {photoUrl && (
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-admin-bg border border-admin-border">
-                  <img src={resolveFileUrl(photoUrl)} alt="Employee" className="w-16 h-16 rounded-xl object-cover border border-admin-border" />
-                  <div className="text-xs">
-                    <p className="font-semibold text-admin-text">Profile Photo</p>
-                    <a href={resolveFileUrl(photoUrl)} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline inline-flex items-center gap-1 mt-0.5">
-                      <FiExternalLink size={12} /> Open Full Image
-                    </a>
+              {(photoUrl || oldPhotoUrl) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-admin-bg border border-admin-border">
+                    {oldPhotoUrl ? (
+                      <img src={resolveFileUrl(oldPhotoUrl)} alt="Old Profile" className="w-16 h-16 rounded-xl object-cover border border-admin-border" />
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl bg-admin-surface border border-admin-border flex items-center justify-center text-[10px] text-admin-muted text-center px-1">
+                        No Old Photo
+                      </div>
+                    )}
+                    <div className="text-xs">
+                      <p className="font-semibold text-admin-muted uppercase">Old Profile Photo</p>
+                      {oldPhotoUrl ? (
+                        <a href={resolveFileUrl(oldPhotoUrl)} target="_blank" rel="noreferrer" className="text-admin-secondary hover:underline inline-flex items-center gap-1 mt-0.5">
+                          <FiExternalLink size={12} /> View Old
+                        </a>
+                      ) : (
+                        <span className="text-admin-muted">None</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-admin-bg border border-emerald-500/30">
+                    {photoUrl ? (
+                      <img src={resolveFileUrl(photoUrl)} alt="New Profile" className="w-16 h-16 rounded-xl object-cover border border-emerald-500/30" />
+                    ) : null}
+                    <div className="text-xs">
+                      <p className="font-semibold text-emerald-400 uppercase">New Profile Photo</p>
+                      {photoUrl && (
+                        <a href={resolveFileUrl(photoUrl)} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline inline-flex items-center gap-1 mt-0.5">
+                          <FiExternalLink size={12} /> Open Full Image
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {textEntries.length === 0 && !photoUrl && docLinks.length === 0 ? (
+              {textEntries.length === 0 && !photoUrl && docComparisons.length === 0 ? (
                 <div className="p-6 text-center rounded-xl bg-admin-bg border border-admin-border text-xs text-admin-secondary">
                   No submitted details yet.
                 </div>
               ) : textEntries.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-admin-bg border border-admin-border text-xs">
-                  {textEntries.map(([k, v]) => (
-                    <div key={k} className={k.includes('address') ? 'sm:col-span-2' : ''}>
-                      <span className="text-admin-muted uppercase block">{k.replace(/_/g, ' ')}</span>
-                      {prevObj[k] !== undefined && prevObj[k] !== null && prevObj[k] !== '' && String(prevObj[k]) !== String(v) && (
-                        <span className="text-[11px] text-rose-400 line-through block break-words">
-                          Old: {typeof prevObj[k] === 'object' ? JSON.stringify(prevObj[k]) : String(prevObj[k])}
-                        </span>
-                      )}
-                      <span className="font-semibold text-admin-text break-words">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
-                    </div>
-                  ))}
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-admin-muted">Old vs. New Data Comparison</p>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {textEntries.map(([k, v]) => {
+                      const oldVal = prevObj[k];
+                      const oldDisplay = oldVal !== undefined && oldVal !== null && String(oldVal).trim() !== ''
+                        ? (typeof oldVal === 'object' ? JSON.stringify(oldVal) : String(oldVal))
+                        : '— (Empty)';
+                      const newDisplay = typeof v === 'object' ? JSON.stringify(v) : String(v);
+                      return (
+                        <div key={k} className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs">
+                          <span className="text-admin-muted uppercase font-bold block mb-1.5">{k.replace(/_/g, ' ')}</span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="p-2 rounded-lg bg-admin-surface border border-admin-border">
+                              <span className="text-[10px] uppercase font-bold text-rose-400 block">Old Data</span>
+                              <span className="text-admin-secondary break-words">{oldDisplay}</span>
+                            </div>
+                            <div className="p-2 rounded-lg bg-admin-surface border border-emerald-500/30">
+                              <span className="text-[10px] uppercase font-bold text-emerald-400 block">New Data</span>
+                              <span className="font-semibold text-admin-text break-words">{newDisplay}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
 
-              {docLinks.length > 0 && (
+              {docComparisons.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold uppercase text-admin-muted">Attached Documents</p>
-                  <div className="flex flex-wrap gap-2">
-                    {docLinks.map((d) => (
-                      <a
-                        key={d.label}
-                        href={resolveFileUrl(d.url)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold text-indigo-400 hover:border-indigo-400"
-                      >
-                        <FiExternalLink size={13} /> View {d.label}
-                      </a>
+                  <p className="text-xs font-bold uppercase text-admin-muted">Documents (Old vs. New)</p>
+                  <div className="space-y-2">
+                    {docComparisons.map((d) => (
+                      <div key={d.label} className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="font-bold text-admin-text">{d.label}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {d.oldUrl ? (
+                            <a
+                              href={resolveFileUrl(d.oldUrl)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-admin-surface border border-admin-border text-xs font-semibold text-rose-400 hover:border-rose-400"
+                            >
+                              <FiExternalLink size={12} /> Old {d.label}
+                            </a>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-lg bg-admin-surface border border-admin-border text-[11px] text-admin-muted">
+                              No Old File
+                            </span>
+                          )}
+                          {d.newUrl && (
+                            <a
+                              href={resolveFileUrl(d.newUrl)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-admin-surface border border-emerald-500/30 text-xs font-semibold text-emerald-400 hover:border-emerald-400"
+                            >
+                              <FiExternalLink size={12} /> New {d.label}
+                            </a>
+                          )}
+                        </div>
+                      </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {viewSubmissionModal.status !== 'Approved' && viewSubmissionModal.status !== 'Rejected' && (
+                <div className="space-y-1.5 pt-2 border-t border-admin-border">
+                  <label className="block text-xs font-bold uppercase text-admin-muted">
+                    HR Decision Reason (Required for Approve or Reject) *
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={inlineReviewReason}
+                    onChange={(e) => {
+                      setInlineReviewReason(e.target.value);
+                      if (inlineReviewError) setInlineReviewError('');
+                    }}
+                    placeholder="Enter reason for approving or rejecting this request..."
+                    className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+                  />
+                  {inlineReviewError && (
+                    <p className="text-xs font-semibold text-rose-400">{inlineReviewError}</p>
+                  )}
                 </div>
               )}
 
@@ -1440,27 +1562,17 @@ export default function AdminEmployeeRequests() {
                   <>
                     <button
                       disabled={busyId === viewSubmissionModal.id}
-                      onClick={() => {
-                        const target = viewSubmissionModal;
-                        setViewSubmissionModal(null);
-                        setRejectModal(target);
-                        setRejectReason('');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold"
+                      onClick={() => submitInlineDecision('reject')}
+                      className="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold disabled:opacity-50"
                     >
-                      Reject
+                      {busyId === viewSubmissionModal.id ? 'Processing...' : 'Reject'}
                     </button>
                     <button
                       disabled={busyId === viewSubmissionModal.id}
-                      onClick={() => {
-                        const target = viewSubmissionModal;
-                        setViewSubmissionModal(null);
-                        setApproveModal(target);
-                        setApproveReason('');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                      onClick={() => submitInlineDecision('approve')}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      Verify & Apply
+                      {busyId === viewSubmissionModal.id ? 'Applying...' : 'Verify & Apply'}
                     </button>
                   </>
                 )}

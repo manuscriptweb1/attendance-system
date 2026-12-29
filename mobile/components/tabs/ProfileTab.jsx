@@ -1194,6 +1194,23 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrs.proof = 'Please attach your new Profile Photo.';
       }
 
+      // Prevent submitting the exact same value already saved in the employee table
+      if (Object.keys(nextErrs).length === 0 && fieldDef.type !== 'doc' && fieldDef.type !== 'photo') {
+        const changedKeys = Object.keys(singleChanges);
+        const hasDocAttach = Boolean(panFile || aadharPdfFile || aadharFrontFile || aadharBackFile || proofFile);
+        if (changedKeys.length > 0 && !hasDocAttach) {
+          const isUnchanged = changedKeys.every((k) => {
+            const curRaw = profile?.[k] === null || profile?.[k] === undefined ? '' : String(profile[k]).trim();
+            const newRaw = singleChanges[k] === null || singleChanges[k] === undefined ? '' : String(singleChanges[k]).trim();
+            if (k === 'date_of_birth') return curRaw.slice(0, 10) === newRaw.slice(0, 10);
+            return curRaw.toLowerCase() === newRaw.toLowerCase();
+          });
+          if (isUnchanged) {
+            nextErrs.newValue = 'This value is already saved in your profile. Please enter a different value.';
+          }
+        }
+      }
+
       if (Object.keys(nextErrs).length > 0) {
         setUpdateErrors(nextErrs);
         scrollToUpdateField(nextErrs.newValue ? 'cardSection' : 'proof');
@@ -2231,7 +2248,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                         Upload New PAN Card Proof (Required) *
                       </Text>
                       <View style={styles.proofBtnsRow}>
-                        <Button title="Attach PDF" variant="outline" size="sm" onPress={() => pickDocumentForTarget(setPanFile, 'panDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
+                        <Button title="Attach PDF" variant="outline" size="sm" onPress={() => pickPdfForTarget(setPanFile, 'panDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
                         <Button title="Pick Image" variant="outline" size="sm" onPress={() => pickImageForTarget(setPanFile, 'panDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
                       </View>
                       {panFile && (
@@ -2263,7 +2280,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                       </View>
                       {aadharMode === 'pdf' ? (
                         <View>
-                          <Button title="Attach Aadhaar PDF" variant="outline" size="sm" onPress={() => pickDocumentForTarget(setAadharPdfFile, 'aadharDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} />
+                          <Button title="Attach Aadhaar PDF" variant="outline" size="sm" onPress={() => pickPdfForTarget(setAadharPdfFile, 'aadharDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} />
                           {aadharPdfFile && (
                             <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
                               <Feather name="paperclip" size={14} color="#334155" />

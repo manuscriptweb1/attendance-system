@@ -385,6 +385,21 @@ const EmployeeProfile = () => {
       return;
     }
 
+    const changedKeys = Object.keys(requestedChanges);
+    const hasDocAttach = Boolean(panFile || aadharPdfFile || aadharFrontFile || aadharBackFile || proofFile);
+    if (changedKeys.length > 0 && !hasDocAttach && fieldDef.type !== 'doc' && fieldDef.type !== 'photo') {
+      const isUnchanged = changedKeys.every((k) => {
+        const curRaw = profile?.[k] === null || profile?.[k] === undefined ? '' : String(profile[k]).trim();
+        const newRaw = requestedChanges[k] === null || requestedChanges[k] === undefined ? '' : String(requestedChanges[k]).trim();
+        if (k === 'date_of_birth') return curRaw.slice(0, 10) === newRaw.slice(0, 10);
+        return curRaw.toLowerCase() === newRaw.toLowerCase();
+      });
+      if (isUnchanged) {
+        setFormError('This value is already saved in your profile. Please enter a different value.');
+        return;
+      }
+    }
+
     try {
       setSubmitting(true);
       const catObj = CARD_OPTIONS.find((c) => c.id === selectedCard);

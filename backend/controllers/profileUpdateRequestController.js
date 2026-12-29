@@ -605,11 +605,44 @@ const createUpdateRequest = async (req, res) => {
     }
 
     const previousValues = {};
+    const docKeysToTrack = ['photo_url', 'pan_card_url', 'aadhar_card_url', 'aadhar_front_url', 'aadhar_back_url', 'bank_passbook_url'];
     Object.keys(requestedChanges || {}).forEach((k) => {
       if (Object.prototype.hasOwnProperty.call(emp, k)) {
         previousValues[k] = emp[k];
       }
     });
+    if (requestedChanges.aadhar_card_url) {
+      if (emp.aadhar_front_url) previousValues.aadhar_front_url = emp.aadhar_front_url;
+      if (emp.aadhar_back_url) previousValues.aadhar_back_url = emp.aadhar_back_url;
+    }
+    if ((requestedChanges.aadhar_front_url || requestedChanges.aadhar_back_url) && emp.aadhar_card_url) {
+      previousValues.aadhar_card_url = emp.aadhar_card_url;
+    }
+
+    if (!isProfileIncomplete && !isLinkRequestOnly) {
+      const nonDocKeys = Object.keys(requestedChanges || {}).filter(
+        (k) => !docKeysToTrack.includes(k) && k !== 'photo_update'
+      );
+      const hasNewDocUpload = Boolean(
+        uploadedProof || uploadedPan || uploadedAadharPdf || uploadedAadharFront || uploadedAadharBack || uploadedBankPassbook
+      );
+      if (nonDocKeys.length > 0 && !hasNewDocUpload) {
+        const allSame = nonDocKeys.every((k) => {
+          const oldStr = emp[k] === null || emp[k] === undefined ? '' : String(emp[k]).trim();
+          const newStr = requestedChanges[k] === null || requestedChanges[k] === undefined ? '' : String(requestedChanges[k]).trim();
+          if (k === 'date_of_birth') {
+            return oldStr.slice(0, 10) === newStr.slice(0, 10);
+          }
+          return oldStr.toLowerCase() === newStr.toLowerCase();
+        });
+        if (allSame) {
+          return res.status(400).json({
+            success: false,
+            message: 'The entered value is already saved in your profile. Please enter a new value to request an update.',
+          });
+        }
+      }
+    }
 
     const assignedRole = hasHr ? 'hr' : 'admin';
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');

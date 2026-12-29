@@ -82,7 +82,8 @@ export default function EmployeeOnboardingForm() {
 
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
-  const [docFiles, setDocFiles] = useState([]);
+  const [panDocFile, setPanDocFile] = useState(null);
+  const [aadhaarDocFile, setAadhaarDocFile] = useState(null);
   const [savedDocs, setSavedDocs] = useState([]);
   const [sameAsCurrent, setSameAsCurrent] = useState(false);
 
@@ -120,9 +121,9 @@ export default function EmployeeOnboardingForm() {
     ifsc_code: '',
     upi_id: '',
     pan_card_number: '',
+    confirm_pan_card_number: '',
     aadhar_card_number: '',
-    uan_number: '',
-    esic_number: '',
+    confirm_aadhar_card_number: '',
   });
 
   useEffect(() => {
@@ -164,9 +165,9 @@ export default function EmployeeOnboardingForm() {
               ifsc_code: app.ifsc_code || local.ifsc_code || '',
               upi_id: app.upi_id || local.upi_id || '',
               pan_card_number: app.pan_card_number || local.pan_card_number || '',
+              confirm_pan_card_number: app.pan_card_number || local.confirm_pan_card_number || '',
               aadhar_card_number: app.aadhar_card_number || local.aadhar_card_number || '',
-              uan_number: app.uan_number || local.uan_number || '',
-              esic_number: app.esic_number || local.esic_number || '',
+              confirm_aadhar_card_number: app.aadhar_card_number || local.confirm_aadhar_card_number || '',
             }));
             const cAddrStr = app.current_address || local.current_address_str || '';
             const pAddrStr = app.permanent_address || local.permanent_address_str || '';
@@ -189,8 +190,9 @@ export default function EmployeeOnboardingForm() {
 
   const buildFormData = useCallback((includeFiles = true) => {
     const fd = new FormData();
+    const skipKeys = new Set(['confirm_account_number', 'confirm_pan_card_number', 'confirm_aadhar_card_number']);
     Object.entries(form).forEach(([k, v]) => {
-      if (k !== 'confirm_account_number' && v !== undefined && v !== null) {
+      if (!skipKeys.has(k) && v !== undefined && v !== null) {
         fd.append(k, String(v).trim());
       }
     });
@@ -203,12 +205,17 @@ export default function EmployeeOnboardingForm() {
 
     if (includeFiles) {
       if (photoFile) fd.append('photo', photoFile);
-      for (const f of Array.from(docFiles || [])) {
-        fd.append('documents', f);
+      if (panDocFile) {
+        const renamedPan = new File([panDocFile], `PAN_Card_${panDocFile.name}`, { type: panDocFile.type || 'application/pdf' });
+        fd.append('documents', renamedPan);
+      }
+      if (aadhaarDocFile) {
+        const renamedAadhaar = new File([aadhaarDocFile], `Aadhaar_Card_${aadhaarDocFile.name}`, { type: aadhaarDocFile.type || 'application/pdf' });
+        fd.append('documents', renamedAadhaar);
       }
     }
     return fd;
-  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, photoFile, docFiles]);
+  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, photoFile, panDocFile, aadhaarDocFile]);
 
   // Automatic background save (localStorage + debounced server draft)
   useEffect(() => {
@@ -259,7 +266,7 @@ export default function EmployeeOnboardingForm() {
       else if (['emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation'].includes(firstKey)) setStep(3);
       else if (['current_address', 'permanent_address'].includes(firstKey)) setStep(4);
       else if (['qualification', 'experience_years', 'previous_company'].includes(firstKey)) setStep(5);
-      else if (['pan_card_number', 'aadhar_card_number', 'uan_number', 'esic_number'].includes(firstKey)) setStep(6);
+      else if (['pan_card_number', 'confirm_pan_card_number', 'aadhar_card_number', 'confirm_aadhar_card_number'].includes(firstKey)) setStep(6);
       else if (['bank_name', 'account_holder_name', 'account_number', 'confirm_account_number', 'ifsc_code', 'upi_id', 'bank_address'].includes(firstKey)) setStep(7);
       else if (firstKey === 'photo') setStep(8);
       setTimeout(() => scrollToField(firstKey), 140);
@@ -308,8 +315,14 @@ export default function EmployeeOnboardingForm() {
       if (form.pan_card_number.trim() && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_card_number.trim().toUpperCase())) {
         errs.pan_card_number = 'PAN must be 10 characters (e.g., ABCDE1234F).';
       }
+      if (form.pan_card_number.trim() && form.pan_card_number.trim().toUpperCase() !== form.confirm_pan_card_number.trim().toUpperCase()) {
+        errs.confirm_pan_card_number = 'PAN Numbers do not match.';
+      }
       if (form.aadhar_card_number.trim() && !/^\d{12}$/.test(form.aadhar_card_number.replace(/\s/g, ''))) {
         errs.aadhar_card_number = 'Aadhaar must be exactly 12 digits.';
+      }
+      if (form.aadhar_card_number.trim() && form.aadhar_card_number.replace(/\s/g, '') !== form.confirm_aadhar_card_number.replace(/\s/g, '')) {
+        errs.confirm_aadhar_card_number = 'Aadhaar Numbers do not match.';
       }
     } else if (targetStep === 7) {
       if (form.account_number.trim() && !/^\d{6,20}$/.test(form.account_number.trim())) {
@@ -351,7 +364,8 @@ export default function EmployeeOnboardingForm() {
         }
         if (Array.isArray(res.data.documents_temp_json)) {
           setSavedDocs(res.data.documents_temp_json);
-          setDocFiles([]);
+          setPanDocFile(null);
+          setAadhaarDocFile(null);
         }
         setStep((s) => Math.min(9, s + 1));
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -435,6 +449,7 @@ export default function EmployeeOnboardingForm() {
       <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
       <input
         type={type}
+        autoComplete={type === 'password' ? 'new-password' : undefined}
         value={form[key] || ''}
         placeholder={placeholder}
         maxLength={maxLength}
@@ -702,42 +717,99 @@ export default function EmployeeOnboardingForm() {
             <h2 className="text-sm font-bold text-slate-800">6. Government Identity &amp; Documents</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderInput('pan_card_number', 'PAN Number', { placeholder: 'e.g., ABCDE1234F', upper: true, maxLength: 10 })}
+              {renderInput('confirm_pan_card_number', 'Confirm PAN Number', { type: 'password', placeholder: 'Re-enter PAN number', upper: true, maxLength: 10 })}
               {renderInput('aadhar_card_number', 'Aadhaar Number', { placeholder: '12-digit Aadhaar', digits: true, maxLength: 12 })}
-              {renderInput('uan_number', 'UAN Number')}
-              {renderInput('esic_number', 'ESIC Number')}
+              {renderInput('confirm_aadhar_card_number', 'Confirm Aadhaar Number', { type: 'password', placeholder: 'Re-enter 12-digit Aadhaar', digits: true, maxLength: 12 })}
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <label className="block text-xs font-bold text-slate-700">
-                <FiUpload className="inline mr-1" /> Supporting Documents (PAN / Aadhaar / Passbook — Max 5 MB each)
-              </label>
-              <input
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp,.pdf"
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  for (const f of files) {
-                    if (f.size > 5 * 1024 * 1024) {
-                      setGlobalError(`File "${f.name}" exceeds the 5 MB limit.`);
-                      e.target.value = '';
-                      return;
-                    }
-                  }
-                  setGlobalError('');
-                  setDocFiles(files);
-                }}
-                className="text-xs"
-              />
-              {savedDocs.length > 0 && (
-                <div className="pt-2 flex flex-wrap gap-2">
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* PAN Card PDF Upload */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  PAN Card (PDF — Max 5 MB)
+                </label>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition">
+                    <FiUpload size={14} />
+                    <span>{panDocFile ? 'Change PDF' : 'Choose PDF'}</span>
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (!f) return;
+                        if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) {
+                          setGlobalError('PAN Card document must be a PDF file.');
+                          e.target.value = '';
+                          return;
+                        }
+                        if (f.size > 5 * 1024 * 1024) {
+                          setGlobalError(`File "${f.name}" exceeds the 5 MB limit.`);
+                          e.target.value = '';
+                          return;
+                        }
+                        setGlobalError('');
+                        setPanDocFile(f);
+                      }}
+                    />
+                  </label>
+                  <span className="text-xs text-slate-600 font-medium truncate max-w-[180px]">
+                    {panDocFile ? panDocFile.name : 'No PDF chosen'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Aadhaar Card PDF Upload */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Aadhaar Card (PDF — Max 5 MB)
+                </label>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition">
+                    <FiUpload size={14} />
+                    <span>{aadhaarDocFile ? 'Change PDF' : 'Choose PDF'}</span>
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (!f) return;
+                        if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) {
+                          setGlobalError('Aadhaar Card document must be a PDF file.');
+                          e.target.value = '';
+                          return;
+                        }
+                        if (f.size > 5 * 1024 * 1024) {
+                          setGlobalError(`File "${f.name}" exceeds the 5 MB limit.`);
+                          e.target.value = '';
+                          return;
+                        }
+                        setGlobalError('');
+                        setAadhaarDocFile(f);
+                      }}
+                    />
+                  </label>
+                  <span className="text-xs text-slate-600 font-medium truncate max-w-[180px]">
+                    {aadhaarDocFile ? aadhaarDocFile.name : 'No PDF chosen'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {savedDocs.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <p className="text-xs font-bold text-slate-600">Previously Uploaded Documents ({savedDocs.length})</p>
+                <div className="flex flex-wrap gap-2">
                   {savedDocs.map((d, i) => (
                     <a key={i} href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
                       <FiExternalLink size={12} /> {d.name || `Document ${i + 1}`}
                     </a>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -749,7 +821,7 @@ export default function EmployeeOnboardingForm() {
               {renderInput('bank_name', 'Bank Name', { placeholder: 'e.g., HDFC Bank' })}
               {renderInput('account_holder_name', 'Account Holder Name', { placeholder: 'Name as per passbook' })}
               {renderInput('account_number', 'Account Number', { placeholder: '6-20 digit number', digits: true, maxLength: 20 })}
-              {renderInput('confirm_account_number', 'Confirm Account Number', { placeholder: 'Re-enter account number', digits: true, maxLength: 20 })}
+              {renderInput('confirm_account_number', 'Confirm Account Number', { type: 'password', placeholder: 'Re-enter account number', digits: true, maxLength: 20 })}
               {renderInput('ifsc_code', 'IFSC Code', { placeholder: 'e.g., SBIN0001234', upper: true, maxLength: 11 })}
               {renderInput('upi_id', 'UPI ID (Optional)', { placeholder: 'e.g., name@okaxis' })}
             </div>
@@ -764,30 +836,39 @@ export default function EmployeeOnboardingForm() {
         {step === 8 && (
           <div className="space-y-4">
             <h2 className="text-sm font-bold text-slate-800">8. Profile Photo *</h2>
-            <div ref={(el) => { fieldRefs.current.photo = el; }} className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div ref={(el) => { fieldRefs.current.photo = el; }} className="p-5 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-3">
               <div className="flex items-center gap-4 flex-wrap">
                 {photoPreviewUrl && (
                   <img src={photoPreviewUrl} alt="Preview" className="w-24 h-24 rounded-2xl object-cover border border-slate-300" />
                 )}
-                <div className="space-y-2">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      if (!f) return;
-                      if (f.size > 5 * 1024 * 1024) {
-                        setFieldErrors((p) => ({ ...p, photo: 'Passport Photo must be 5 MB or less.' }));
-                        e.target.value = '';
-                        return;
-                      }
-                      setCropZoom(1);
-                      setCropRot(0);
-                      setCropSrc(URL.createObjectURL(f));
-                      e.target.value = '';
-                    }}
-                    className="text-xs block"
-                  />
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition">
+                      <FiUpload size={14} />
+                      <span>{photoPreviewUrl ? 'Change Photo' : 'Choose Photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          if (!f) return;
+                          if (f.size > 5 * 1024 * 1024) {
+                            setFieldErrors((p) => ({ ...p, photo: 'Passport Photo must be 5 MB or less.' }));
+                            e.target.value = '';
+                            return;
+                          }
+                          setCropZoom(1);
+                          setCropRot(0);
+                          setCropSrc(URL.createObjectURL(f));
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {!photoPreviewUrl && (
+                      <span className="text-xs text-slate-500 font-medium">JPEG, PNG or WebP (Max 5 MB)</span>
+                    )}
+                  </div>
                   {photoPreviewUrl && (
                     <button
                       type="button"

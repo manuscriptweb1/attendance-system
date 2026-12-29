@@ -537,11 +537,9 @@ export default function AdminEmployeeRequests() {
                   {/* 6. Govt Identity */}
                   <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">6. Govt Identity</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div><p className="text-admin-muted uppercase">PAN Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.pan_card_number || '—'}</p></div>
                       <div><p className="text-admin-muted uppercase">Aadhaar Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.aadhar_card_number || '—'}</p></div>
-                      <div><p className="text-admin-muted uppercase">UAN Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.uan_number || '—'}</p></div>
-                      <div><p className="text-admin-muted uppercase">ESIC Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.esic_number || '—'}</p></div>
                     </div>
                   </div>
 

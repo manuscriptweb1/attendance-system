@@ -84,6 +84,7 @@ export default function EmployeeOnboardingForm() {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [panDocFile, setPanDocFile] = useState(null);
   const [aadhaarDocFile, setAadhaarDocFile] = useState(null);
+  const [bankDocFile, setBankDocFile] = useState(null);
   const [savedDocs, setSavedDocs] = useState([]);
   const [sameAsCurrent, setSameAsCurrent] = useState(false);
 
@@ -213,9 +214,13 @@ export default function EmployeeOnboardingForm() {
         const renamedAadhaar = new File([aadhaarDocFile], `Aadhaar_Card_${aadhaarDocFile.name}`, { type: aadhaarDocFile.type || 'application/pdf' });
         fd.append('documents', renamedAadhaar);
       }
+      if (bankDocFile) {
+        const renamedBank = new File([bankDocFile], `Bank_Passbook_${bankDocFile.name}`, { type: bankDocFile.type || 'application/octet-stream' });
+        fd.append('documents', renamedBank);
+      }
     }
     return fd;
-  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, photoFile, panDocFile, aadhaarDocFile]);
+  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, photoFile, panDocFile, aadhaarDocFile, bankDocFile]);
 
   // Automatic background save (localStorage + debounced server draft)
   useEffect(() => {
@@ -366,6 +371,7 @@ export default function EmployeeOnboardingForm() {
           setSavedDocs(res.data.documents_temp_json);
           setPanDocFile(null);
           setAadhaarDocFile(null);
+          setBankDocFile(null);
         }
         setStep((s) => Math.min(9, s + 1));
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -828,6 +834,36 @@ export default function EmployeeOnboardingForm() {
             <div>
               <h3 className="text-xs font-bold text-slate-700 mb-1.5">Bank Branch Address</h3>
               {renderAddrGrid(bankBranch, setBankBranch, 'bank_address', true)}
+            </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Bank Passbook / Cancelled Cheque (JPG, PNG, PDF — Max 5 MB)
+              </label>
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition">
+                  <FiUpload size={14} />
+                  <span>{bankDocFile ? 'Change File' : 'Choose File'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/jpg,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (!f) return;
+                      if (f.size > 5 * 1024 * 1024) {
+                        setGlobalError(`File "${f.name}" exceeds the 5 MB limit.`);
+                        e.target.value = '';
+                        return;
+                      }
+                      setGlobalError('');
+                      setBankDocFile(f);
+                    }}
+                  />
+                </label>
+                <span className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
+                  {bankDocFile ? bankDocFile.name : 'No file chosen'}
+                </span>
+              </div>
             </div>
           </div>
         )}

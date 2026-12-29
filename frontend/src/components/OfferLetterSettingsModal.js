@@ -156,8 +156,8 @@ const OfferLetterSettingsModal = ({ isOpen, onClose, onSettingsUpdated }) => {
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Logo file size must be less than 2MB');
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Logo file size must be less than 5MB');
       return;
     }
 

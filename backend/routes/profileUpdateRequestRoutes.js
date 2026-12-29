@@ -24,10 +24,10 @@ const {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (/jpeg|jpg|png|webp|pdf/.test(file.mimetype)) cb(null, true);
-    else cb(new Error('Only PDF (max 2 MB) or image files (max 1 MB) are allowed.'));
+    else cb(new Error('Only PDF (max 5 MB) or image files (max 5 MB) are allowed.'));
   }
 });
 

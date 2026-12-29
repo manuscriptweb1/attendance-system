@@ -82,8 +82,8 @@ export default function EmployeeOnboardingForm() {
         }
       });
       if (photoFile) {
-        if (photoFile.size > 1 * 1024 * 1024) {
-          setError('Passport Photo must be 1 MB or less.');
+        if (photoFile.size > 5 * 1024 * 1024) {
+          setError('Passport Photo must be 5 MB or less.');
           setBusy(false);
           return;
         }
@@ -91,13 +91,13 @@ export default function EmployeeOnboardingForm() {
       }
       for (const f of Array.from(docFiles || [])) {
         const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-        if (isPdf && f.size > 2 * 1024 * 1024) {
-          setError(`PDF "${f.name}" exceeds the 2 MB maximum limit.`);
+        if (isPdf && f.size > 5 * 1024 * 1024) {
+          setError(`PDF "${f.name}" exceeds the 5 MB maximum limit.`);
           setBusy(false);
           return;
         }
-        if (!isPdf && f.size > 1 * 1024 * 1024) {
-          setError(`Image "${f.name}" exceeds the 1 MB maximum limit.`);
+        if (!isPdf && f.size > 5 * 1024 * 1024) {
+          setError(`Image "${f.name}" exceeds the 5 MB maximum limit.`);
           setBusy(false);
           return;
         }
@@ -304,7 +304,7 @@ export default function EmployeeOnboardingForm() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  <FiUpload className="inline mr-1" /> Passport Photo (Max 1 MB)
+                  <FiUpload className="inline mr-1" /> Passport Photo (Max 5 MB)
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
                   <input
@@ -312,8 +312,8 @@ export default function EmployeeOnboardingForm() {
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => {
                       const f = e.target.files?.[0] || null;
-                      if (f && f.size > 1 * 1024 * 1024) {
-                        setError('Passport Photo must be 1 MB or less.');
+                      if (f && f.size > 5 * 1024 * 1024) {
+                        setError('Passport Photo must be 5 MB or less.');
                         e.target.value = '';
                         setPhotoFile(null);
                         return;
@@ -340,7 +340,7 @@ export default function EmployeeOnboardingForm() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  <FiUpload className="inline mr-1" /> Documents (Images ≤ 1 MB, PDF ≤ 2 MB)
+                  <FiUpload className="inline mr-1" /> Documents (Images ≤ 5 MB, PDF ≤ 5 MB)
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
                   <input
@@ -351,14 +351,14 @@ export default function EmployeeOnboardingForm() {
                       const files = Array.from(e.target.files || []);
                       for (const f of files) {
                         const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-                        if (isPdf && f.size > 2 * 1024 * 1024) {
-                          setError(`PDF "${f.name}" must be 2 MB or less.`);
+                        if (isPdf && f.size > 5 * 1024 * 1024) {
+                          setError(`PDF "${f.name}" must be 5 MB or less.`);
                           e.target.value = '';
                           setDocFiles([]);
                           return;
                         }
-                        if (!isPdf && f.size > 1 * 1024 * 1024) {
-                          setError(`Image "${f.name}" must be 1 MB or less.`);
+                        if (!isPdf && f.size > 5 * 1024 * 1024) {
+                          setError(`Image "${f.name}" must be 5 MB or less.`);
                           e.target.value = '';
                           setDocFiles([]);
                           return;

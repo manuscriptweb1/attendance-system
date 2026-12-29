@@ -96,8 +96,8 @@ router.get('/storage-limits', (req, res) => {
   res.json({
     success: true,
     limits: {
-      photoMaxMb: 1,
-      documentMaxMb: 2,
+      photoMaxMb: 5,
+      documentMaxMb: 5,
       allowedImageTypes: ['image/jpeg', 'image/png', 'image/webp'],
       allowedDocTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
     }

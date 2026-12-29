@@ -2,8 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
 
-const MAX_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MB
-const MAX_PDF_BYTES = 2 * 1024 * 1024;   // 2 MB
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_PDF_BYTES = 5 * 1024 * 1024;   // 5 MB
 
 function validateFileSize({ mimetype = '', size = 0, originalname = '' }) {
   const mime = String(mimetype || '').toLowerCase();
@@ -11,14 +11,14 @@ function validateFileSize({ mimetype = '', size = 0, originalname = '' }) {
   const isPdf = mime === 'application/pdf' || ext === '.pdf';
   if (isPdf) {
     if (size > MAX_PDF_BYTES) {
-      const err = new Error('PDF file size must be 2 MB or less.');
+      const err = new Error('PDF file size must be 5 MB or less.');
       err.statusCode = 400;
       throw err;
     }
     return;
   }
   if (size > MAX_IMAGE_BYTES) {
-    const err = new Error('Image file size must be 1 MB or less.');
+    const err = new Error('Image file size must be 5 MB or less.');
     err.statusCode = 400;
     throw err;
   }

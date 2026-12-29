@@ -114,20 +114,24 @@ const getLocalTimeMinutes = (dateOrTimeStr) => {
 };
 
 const getOfficeTimes = (settings) => {
-  if (!settings) return { startTime: 0, lateTime: 0, endTime: 0, halfDayThreshold: 4 };
+  if (!settings) return { startTime: 0, lateTime: 0, endTime: 0, allowCheckOutFrom: 0, halfDayThreshold: 4 };
   
   const wh = settings.workingHours || settings;
 
   const rawStart = wh.office_start_time || wh.officeStartTime || wh.start_time;
   const rawLate = wh.office_late_time || wh.late_time || wh.lateAfterTime || wh.officeLateTime;
   const rawEnd = wh.office_end_time || wh.officeEndTime || wh.end_time;
+  const rawAllowCheckOutFrom = wh.allow_check_out_from || wh.allowCheckOutFrom;
   
   const halfDayThreshold = parseFloat(wh.halfDayThreshold || wh.half_day_threshold || wh.minimum_half_day_hours || wh.half_day_hours || 4);
+  const endTime = parseOfficeTimeToMinutes(rawEnd);
+  const allowCheckOutFrom = rawAllowCheckOutFrom ? parseOfficeTimeToMinutes(rawAllowCheckOutFrom) : endTime;
 
   return {
     startTime: parseOfficeTimeToMinutes(rawStart),
     lateTime: parseOfficeTimeToMinutes(rawLate),
-    endTime: parseOfficeTimeToMinutes(rawEnd),
+    endTime,
+    allowCheckOutFrom,
     halfDayThreshold
   };
 };

@@ -105,7 +105,7 @@ const autoCheckoutEmployees = async (options = {}) => {
         const autoCheckoutTimestamp = `${targetDate}T${officeEndStr}`;
 
         // Calculate checkout status & early minutes
-        const outStatusObj = calculateCheckOutStatus(autoCheckoutTimestamp, officeTimes.endTime);
+        const outStatusObj = calculateCheckOutStatus(autoCheckoutTimestamp, officeTimes.allowCheckOutFrom);
         const checkoutStatus = outStatusObj.checkout_status === 'Late Check-Out' 
           ? 'late' 
           : (outStatusObj.checkout_status === 'Early Check-Out' ? 'early' : 'on_time');

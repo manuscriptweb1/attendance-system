@@ -135,7 +135,7 @@ export default function EmployeeOnboardingForm() {
         if (res.data?.success && res.data.application) {
           const app = res.data.application;
           setAppInfo(app);
-          if (app.status !== 'Invited') {
+          if (!['Invited', 'Send Correction'].includes(app.status)) {
             setSubmitted(true);
           } else {
             let local = {};
@@ -580,6 +580,18 @@ export default function EmployeeOnboardingForm() {
             <span>Job Role: <strong>{appInfo?.job_role}</strong></span>
           </div>
         </div>
+
+        {/* Correction Requested Banner */}
+        {appInfo?.status === 'Send Correction' && (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs space-y-1">
+            <div className="font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
+              <FiAlertCircle size={14} /> Correction Requested by HR
+            </div>
+            <p className="text-amber-900 font-medium">
+              {appInfo.review_notes || 'Please review your details, make the necessary corrections, and resubmit the form.'}
+            </p>
+          </div>
+        )}
 
         {/* Stepper Pills */}
         <div className="flex flex-wrap gap-1.5">

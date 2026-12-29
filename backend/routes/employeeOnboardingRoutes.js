@@ -11,6 +11,7 @@ const {
   activateOnboardingEmployee,
   rejectOnboardingApplication,
   revokeOnboardingInvite,
+  sendCorrectionOnboarding,
   deleteOnboardingApplication
 } = require('../controllers/employeeOnboardingController');
 
@@ -45,6 +46,7 @@ router.get('/', getOnboardingApplications);
 router.post('/:id/activate', activateOnboardingEmployee);
 router.post('/:id/reject', rejectOnboardingApplication);
 router.post('/:id/revoke', revokeOnboardingInvite);
+router.post('/:id/send-correction', sendCorrectionOnboarding);
 router.delete('/:id', deleteOnboardingApplication);
 
 module.exports = router;

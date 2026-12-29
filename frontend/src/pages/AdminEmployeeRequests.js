@@ -69,13 +69,28 @@ export default function AdminEmployeeRequests() {
   const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
   const [revokeOnboardingModal, setRevokeOnboardingModal] = useState(null);
   const [revokeOnboardingReason, setRevokeOnboardingReason] = useState('');
+  const [sendCorrectionModal, setSendCorrectionModal] = useState(null);
+  const [sendCorrectionReason, setSendCorrectionReason] = useState('');
   const [deleteOnboardingModal, setDeleteOnboardingModal] = useState(null);
 
   // Onboarding Applications state
   const [onboardingApps, setOnboardingApps] = useState([]);
   const [nextEmployeeId, setNextEmployeeId] = useState('');
   const [selectedOnboarding, setSelectedOnboarding] = useState(null);
-  const [activateForm, setActivateForm] = useState({ office_email: '', monthly_salary: '', joining_date: new Date().toISOString().slice(0, 10), review_notes: '' });
+  const [salaryMode, setSalaryMode] = useState('monthly'); // 'monthly' | 'annual'
+  const [activateForm, setActivateForm] = useState({
+    office_email: '',
+    monthly_salary: '',
+    annual_salary: '',
+    basic_salary: '',
+    hra: '',
+    special_allowance: '',
+    professional_tax: '0',
+    tds: '0',
+    staff_advance: '0',
+    joining_date: new Date().toISOString().slice(0, 10),
+    review_notes: ''
+  });
 
   // Leave / Half-Day / Permission Requests state
   const [activeSection, setActiveSection] = useState('attendance_requests'); // 'attendance_requests' | 'profile_requests'
@@ -290,19 +305,77 @@ export default function AdminEmployeeRequests() {
     }
   };
 
+  const handleSalaryAmountChange = (mode, rawVal) => {
+    const num = Number(rawVal || 0);
+    const monthly = mode === 'annual' ? Number((num / 12).toFixed(2)) : num;
+    const annual = mode === 'annual' ? num : Number((num * 12).toFixed(2));
+    const basic = monthly > 0 ? Number((monthly * 0.5).toFixed(2)) : '';
+    const hra = monthly > 0 ? Number((monthly * 0.2).toFixed(2)) : '';
+    const special = monthly > 0 ? Number((monthly - Number(basic || 0) - Number(hra || 0)).toFixed(2)) : '';
+    setActivateForm((p) => ({
+      ...p,
+      monthly_salary: mode === 'monthly' ? rawVal : (monthly > 0 ? String(monthly) : ''),
+      annual_salary: mode === 'annual' ? rawVal : (annual > 0 ? String(annual) : ''),
+      basic_salary: basic !== '' ? String(basic) : '',
+      hra: hra !== '' ? String(hra) : '',
+      special_allowance: special !== '' ? String(special) : ''
+    }));
+  };
+
   const handleActivateOnboarding = async (e) => {
     e.preventDefault();
     if (!selectedOnboarding) return;
     try {
       setBusyId(`onb-${selectedOnboarding.id}`);
-      const res = await api.post(`/employee-onboarding/${selectedOnboarding.id}/activate`, activateForm);
+      const res = await api.post(`/employee-onboarding/${selectedOnboarding.id}/activate`, {
+        office_email: activateForm.office_email,
+        monthly_salary: Number(activateForm.monthly_salary || 0),
+        basic_salary: activateForm.basic_salary ? Number(activateForm.basic_salary) : undefined,
+        hra: activateForm.hra ? Number(activateForm.hra) : undefined,
+        special_allowance: activateForm.special_allowance ? Number(activateForm.special_allowance) : undefined,
+        professional_tax: Number(activateForm.professional_tax || 0),
+        tds: Number(activateForm.tds || 0),
+        staff_advance: Number(activateForm.staff_advance || 0),
+        joining_date: activateForm.joining_date,
+        review_notes: activateForm.review_notes
+      });
       if (res.data?.success) {
         showToast('success', res.data.message);
         setSelectedOnboarding(null);
         loadRequests();
+      } else {
+        showToast('error', res.data?.message || 'Failed to activate employee.');
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to activate employee.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSendCorrectionOnboarding = async (app, reasonText = '') => {
+    if (!app) return;
+    const clean = reasonText.trim();
+    if (!clean) {
+      showToast('error', 'Please enter a reason for sending correction.');
+      return;
+    }
+    try {
+      setBusyId(`onb-corr-${app.id}`);
+      const res = await api.post(`/employee-onboarding/${app.id}/send-correction`, {
+        correction_reason: clean
+      });
+      if (res.data?.success) {
+        showToast('success', res.data.message || 'Correction request sent to candidate.');
+        setSendCorrectionModal(null);
+        setSendCorrectionReason('');
+        setSelectedOnboarding(null);
+        loadRequests();
+      } else {
+        showToast('error', res.data?.message || 'Failed to send correction request.');
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to send correction request.');
     } finally {
       setBusyId(null);
     }
@@ -483,6 +556,61 @@ export default function AdminEmployeeRequests() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4 text-xs">
+                  {/* Top Candidate Image & Summary Banner */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 flex items-center gap-4 flex-wrap">
+                    {selectedOnboarding.photo_temp_path ? (
+                      <a
+                        href={resolveFileUrl(selectedOnboarding.photo_temp_path)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shrink-0 group relative"
+                        title="Click to view full photo"
+                      >
+                        <img
+                          src={resolveFileUrl(selectedOnboarding.photo_temp_path)}
+                          alt={selectedOnboarding.name || 'Candidate'}
+                          className="w-20 h-20 rounded-2xl object-cover border-2 border-indigo-500/40 group-hover:border-indigo-400 transition"
+                        />
+                      </a>
+                    ) : (
+                      <div className="w-20 h-20 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-xl shrink-0">
+                        {(selectedOnboarding.name || selectedOnboarding.personal_email || 'C').slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-base font-bold text-admin-text">{selectedOnboarding.name || selectedOnboarding.personal_email}</h2>
+                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                          selectedOnboarding.status === 'Activated'
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            : selectedOnboarding.status === 'Send Correction'
+                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                            : selectedOnboarding.status === 'Submitted'
+                            ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
+                            : selectedOnboarding.status === 'Revoked' || selectedOnboarding.status === 'Rejected'
+                            ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                            : 'bg-slate-500/15 text-slate-400 border-slate-500/30'
+                        }`}>
+                          {selectedOnboarding.status}
+                        </span>
+                      </div>
+                      <p className="text-admin-secondary mt-1">
+                        {selectedOnboarding.department_name} • {selectedOnboarding.job_role}
+                        {selectedOnboarding.onboarding_number ? ` • ${selectedOnboarding.onboarding_number}` : ''}
+                      </p>
+                      {selectedOnboarding.photo_temp_path && (
+                        <a
+                          href={resolveFileUrl(selectedOnboarding.photo_temp_path)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-indigo-400 hover:underline font-semibold mt-1"
+                        >
+                          <FiExternalLink size={11} /> Open Full Profile Photo
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
                   {/* 1. Personal Info */}
                   <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">1. Personal Information</h3>
@@ -626,7 +754,7 @@ export default function AdminEmployeeRequests() {
                       </div>
                     )}
                     <p className="text-xs text-admin-secondary">
-                      Assign Office Email & Monthly Salary to auto-generate Employee ID (MTM-XXXX) and password (EmployeeID@DDMMYYYY), create folder, and email credentials to office email.
+                      Assign Office Email, Salary &amp; Payroll Taxes to activate employee into the Employees table and email credentials.
                     </p>
                     <div>
                       <label className="block text-xs font-semibold text-admin-secondary mb-1">Office Email *</label>
@@ -635,30 +763,145 @@ export default function AdminEmployeeRequests() {
                         placeholder="name@mstechnomedia.com"
                         className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Monthly Salary (₹) *</label>
-                      <input type="number" required min="1" value={activateForm.monthly_salary}
-                        onChange={(e) => setActivateForm((p) => ({ ...p, monthly_salary: e.target.value }))}
-                        placeholder="e.g. 25000"
-                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+
+                    {/* Salary Mode Toggle: Monthly vs Annual */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-admin-secondary">Salary Entry Mode *</label>
+                        <div className="inline-flex rounded-lg border border-admin-border bg-admin-bg p-0.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setSalaryMode('monthly')}
+                            className={`px-2.5 py-1 rounded-md transition ${salaryMode === 'monthly' ? 'bg-indigo-600 text-white' : 'text-admin-secondary'}`}
+                          >
+                            Monthly
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSalaryMode('annual')}
+                            className={`px-2.5 py-1 rounded-md transition ${salaryMode === 'annual' ? 'bg-indigo-600 text-white' : 'text-admin-secondary'}`}
+                          >
+                            Annual (CTC)
+                          </button>
+                        </div>
+                      </div>
+                      {salaryMode === 'monthly' ? (
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-1">Monthly Gross Salary (₹) *</label>
+                          <input type="number" required min="1" step="0.01" value={activateForm.monthly_salary}
+                            onChange={(e) => handleSalaryAmountChange('monthly', e.target.value)}
+                            placeholder="e.g. 25000"
+                            className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                          {Number(activateForm.monthly_salary || 0) > 0 && (
+                            <p className="text-[11px] text-indigo-400 font-semibold mt-1">
+                              Annual CTC: ₹{(Number(activateForm.monthly_salary) * 12).toLocaleString('en-IN')} / year
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-1">Annual Gross Salary / CTC (₹) *</label>
+                          <input type="number" required min="12" step="0.01" value={activateForm.annual_salary}
+                            onChange={(e) => handleSalaryAmountChange('annual', e.target.value)}
+                            placeholder="e.g. 300000"
+                            className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                          {Number(activateForm.annual_salary || 0) > 0 && (
+                            <p className="text-[11px] text-indigo-400 font-semibold mt-1">
+                              Monthly Gross: ₹{Number(activateForm.monthly_salary || 0).toLocaleString('en-IN')} / month
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {/* Payroll Earnings & Configured Taxes */}
+                    <div className="p-3 rounded-xl bg-admin-bg border border-admin-border space-y-2.5 text-xs">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Payroll Breakdown &amp; Taxes (Monthly / Annual)</p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">Basic Salary (₹)</label>
+                          <input type="number" step="0.01" value={activateForm.basic_salary}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, basic_salary: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">HRA (₹)</label>
+                          <input type="number" step="0.01" value={activateForm.hra}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, hra: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">Special Allowance (₹)</label>
+                          <input type="number" step="0.01" value={activateForm.special_allowance}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, special_allowance: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">Professional Tax (PT) (₹)</label>
+                          <input type="number" step="0.01" min="0" value={activateForm.professional_tax}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, professional_tax: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">TDS Tax (₹/mo)</label>
+                          <input type="number" step="0.01" min="0" value={activateForm.tds}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, tds: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-admin-muted mb-0.5">Staff Advance / Deductions</label>
+                          <input type="number" step="0.01" min="0" value={activateForm.staff_advance}
+                            onChange={(e) => setActivateForm((p) => ({ ...p, staff_advance: e.target.value }))}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
+                        </div>
+                      </div>
+                      {Number(activateForm.monthly_salary || 0) > 0 && (() => {
+                        const mGross = Number(activateForm.monthly_salary || 0);
+                        const mTax = Number(activateForm.professional_tax || 0) + Number(activateForm.tds || 0) + Number(activateForm.staff_advance || 0);
+                        const mNet = Math.max(0, mGross - mTax);
+                        return (
+                          <div className="pt-2 border-t border-admin-border grid grid-cols-2 gap-2 text-[11px]">
+                            <div>
+                              <span className="text-admin-muted block">Monthly Net Pay</span>
+                              <strong className="text-emerald-400">₹{mNet.toLocaleString('en-IN')}</strong>
+                              <span className="text-admin-muted block">(Taxes: ₹{mTax.toLocaleString('en-IN')})</span>
+                            </div>
+                            <div>
+                              <span className="text-admin-muted block">Annual Net Pay</span>
+                              <strong className="text-emerald-400">₹{(mNet * 12).toLocaleString('en-IN')}</strong>
+                              <span className="text-admin-muted block">(Taxes: ₹{(mTax * 12).toLocaleString('en-IN')})</span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
                     <div>
                       <label className="block text-xs font-semibold text-admin-secondary mb-1">Joining Date</label>
                       <input type="date" value={activateForm.joining_date}
                         onChange={(e) => setActivateForm((p) => ({ ...p, joining_date: e.target.value }))}
                         className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
                     </div>
-                    <div className="flex gap-2 pt-2">
-                      <button type="button" onClick={() => { setRejectOnboardingModal(selectedOnboarding); setRejectOnboardingReason(''); }}
-                        disabled={busyId === `onb-${selectedOnboarding.id}`}
-                        className="flex-1 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-semibold">
-                        Reject
-                      </button>
+                    <div className="space-y-2 pt-2">
                       <button type="submit"
                         disabled={busyId === `onb-${selectedOnboarding.id}`}
-                        className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
                         {busyId === `onb-${selectedOnboarding.id}` ? 'Activating...' : 'Approve & Activate'}
                       </button>
+                      <div className="flex gap-2">
+                        <button type="button"
+                          onClick={() => { setSendCorrectionModal(selectedOnboarding); setSendCorrectionReason(''); }}
+                          disabled={busyId === `onb-${selectedOnboarding.id}` || busyId === `onb-corr-${selectedOnboarding.id}`}
+                          className="flex-1 py-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 text-xs font-semibold transition">
+                          Send Correction
+                        </button>
+                        <button type="button"
+                          onClick={() => { setRejectOnboardingModal(selectedOnboarding); setRejectOnboardingReason(''); }}
+                          disabled={busyId === `onb-${selectedOnboarding.id}`}
+                          className="flex-1 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition">
+                          Reject
+                        </button>
+                      </div>
                     </div>
                   </form>
                 ) : (
@@ -667,7 +910,26 @@ export default function AdminEmployeeRequests() {
                     {selectedOnboarding.onboarding_number && (
                       <p>Onboarding #: <strong className="font-mono">{selectedOnboarding.onboarding_number}</strong></p>
                     )}
-                    <p>Status: <strong>{selectedOnboarding.status}</strong></p>
+                    <div className="flex items-center gap-2">
+                      <span>Status:</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                        selectedOnboarding.status === 'Send Correction'
+                          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                          : selectedOnboarding.status === 'Activated'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : 'bg-admin-bg text-admin-text border-admin-border'
+                      }`}>
+                        {selectedOnboarding.status}
+                      </span>
+                    </div>
+                    {selectedOnboarding.status === 'Send Correction' && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1">
+                        <p className="font-bold">Waiting for Candidate Resubmission</p>
+                        <p className="text-[11px]">
+                          This form has been sent back for correction. Approval is disabled until the candidate submits the updated form.
+                        </p>
+                      </div>
+                    )}
                     {selectedOnboarding.invited_by_name && (
                       <p>Invited By: <strong>{selectedOnboarding.invited_by_name}</strong></p>
                     )}
@@ -677,7 +939,7 @@ export default function AdminEmployeeRequests() {
                     {selectedOnboarding.created_employee_id && <p>Employee ID: <strong className="font-mono">{selectedOnboarding.created_employee_id}</strong></p>}
                     {selectedOnboarding.office_email && <p>Office Email: <strong>{selectedOnboarding.office_email}</strong></p>}
                     {selectedOnboarding.review_notes && <p>Notes: <strong>{selectedOnboarding.review_notes}</strong></p>}
-                    {selectedOnboarding.status === 'Invited' && (
+                    {(selectedOnboarding.status === 'Invited' || selectedOnboarding.status === 'Send Correction') && (
                       <div className="pt-2 border-t border-admin-border">
                         <button
                           type="button"
@@ -1175,9 +1437,18 @@ export default function AdminEmployeeRequests() {
                         key={`onb-${app.id}`}
                         onClick={() => {
                           setSelectedOnboarding(app);
+                          setSalaryMode('monthly');
+                          const mSal = app.monthly_salary ? Number(app.monthly_salary) : '';
                           setActivateForm({
                             office_email: app.office_email || '',
-                            monthly_salary: app.monthly_salary || '',
+                            monthly_salary: mSal ? String(mSal) : '',
+                            annual_salary: mSal ? String(Number((mSal * 12).toFixed(2))) : '',
+                            basic_salary: mSal ? String(Number((mSal * 0.5).toFixed(2))) : '',
+                            hra: mSal ? String(Number((mSal * 0.2).toFixed(2))) : '',
+                            special_allowance: mSal ? String(Number((mSal * 0.3).toFixed(2))) : '',
+                            professional_tax: '0',
+                            tds: '0',
+                            staff_advance: '0',
                             joining_date: new Date().toISOString().slice(0, 10),
                             review_notes: ''
                           });
@@ -1200,6 +1471,8 @@ export default function AdminEmployeeRequests() {
                                 ? STATUS_BADGE.Approved
                                 : app.status === 'Submitted'
                                 ? STATUS_BADGE.Submitted
+                                : app.status === 'Send Correction'
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                                 : app.status === 'Revoked' || app.status === 'Rejected'
                                 ? STATUS_BADGE.Rejected
                                 : STATUS_BADGE.Pending
@@ -1213,7 +1486,7 @@ export default function AdminEmployeeRequests() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          {(app.status === 'Invited' || app.status === 'Submitted') && (
+                          {(app.status === 'Invited' || app.status === 'Submitted' || app.status === 'Send Correction') && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2107,6 +2380,42 @@ export default function AdminEmployeeRequests() {
                 className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
               >
                 {busyId === `onb-${revokeOnboardingModal.id}` ? 'Revoking...' : 'Confirm Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send Correction Onboarding Modal */}
+      {sendCorrectionModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-amber-400">
+              Send Onboarding Form for Correction ({sendCorrectionModal.onboarding_number || sendCorrectionModal.personal_email})
+            </h3>
+            <p className="text-xs text-admin-secondary">
+              The onboarding form link will be emailed back to <strong>{sendCorrectionModal.personal_email}</strong> with your correction reason. Approval will be blocked until the candidate submits the updated form.
+            </p>
+            <textarea
+              rows={3}
+              value={sendCorrectionReason}
+              onChange={(e) => setSendCorrectionReason(e.target.value)}
+              placeholder="Enter reason for correction (required)..."
+              className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-amber-400"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setSendCorrectionModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === `onb-corr-${sendCorrectionModal.id}`}
+                onClick={() => handleSendCorrectionOnboarding(sendCorrectionModal, sendCorrectionReason)}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+              >
+                {busyId === `onb-corr-${sendCorrectionModal.id}` ? 'Sending...' : 'Send Correction Email'}
               </button>
             </div>
           </div>

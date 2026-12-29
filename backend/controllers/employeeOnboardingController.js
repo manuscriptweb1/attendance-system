@@ -234,6 +234,7 @@ const getPublicOnboardingInfo = async (req, res) => {
     const { token } = req.params;
     const r = await pool.query(
       `SELECT id, onboarding_number, personal_email, department_id, department_name, job_role, status, expires_at,
+              review_notes,
               name, mobile, alternate_phone_number, date_of_birth, gender, blood_group, marital_status,
               current_address, permanent_address, emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
               qualification, experience_years, previous_company,
@@ -282,7 +283,7 @@ const saveOnboardingDraft = async (req, res) => {
     if (app.status === 'Revoked') {
       return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
     }
-    if (app.status !== 'Invited') {
+    if (!['Invited', 'Send Correction'].includes(app.status)) {
       return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
     }
 
@@ -421,7 +422,7 @@ const submitPublicOnboardingForm = async (req, res) => {
     if (app.status === 'Revoked') {
       return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
     }
-    if (app.status !== 'Invited') {
+    if (!['Invited', 'Send Correction'].includes(app.status)) {
       return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
     }
 
@@ -586,6 +587,9 @@ const activateOnboardingEmployee = async (req, res) => {
       basic_salary,
       hra,
       special_allowance,
+      professional_tax,
+      tds,
+      staff_advance,
       joining_date,
       review_notes
     } = req.body || {};
@@ -681,6 +685,13 @@ const activateOnboardingEmployee = async (req, res) => {
       basic_salary: calcBasic,
       hra: calcHra,
       special_allowance: calcSpecial,
+      professional_tax: Number(professional_tax || 0),
+      tds: Number(tds || 0),
+      staff_advance: Number(staff_advance || 0),
+      qualification: app.qualification,
+      experience_years: app.experience_years,
+      previous_company: app.previous_company,
+      upi_id: app.upi_id,
       alternate_phone_number: app.alternate_phone_number,
       gender: app.gender,
       blood_group: app.blood_group,
@@ -848,6 +859,77 @@ const revokeOnboardingInvite = async (req, res) => {
 };
 
 /**
+ * POST /api/employee-onboarding/:id/send-correction (Admin / HR)
+ * Sends the onboarding form back to the candidate's personal email with HR's reason for correction.
+ */
+const sendCorrectionOnboarding = async (req, res) => {
+  try {
+    await ensureOnboardingNumberColumn();
+    const { id } = req.params;
+    const reason = String(req.body?.correction_reason || req.body?.review_notes || '').trim();
+    if (!reason) {
+      return res.status(400).json({ success: false, message: 'Please provide a reason for sending correction.' });
+    }
+    const upd = await pool.query(
+      `UPDATE employee_onboarding_applications
+       SET status = 'Send Correction',
+           expires_at = NOW() + INTERVAL '7 days',
+           reviewed_by_id = $1,
+           reviewed_by_name = $2,
+           review_notes = $3
+       WHERE id = $4
+       RETURNING id, onboarding_number, invite_token, personal_email, name, department_name, job_role`,
+      [req.user?.id || null, req.user?.username || req.user?.role || 'HR', reason, id]
+    );
+    if (upd.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Onboarding application not found.' });
+    }
+    const app = upd.rows[0];
+    const frontendBase = process.env.FRONTEND_URL || 'https://hr.mstm.app';
+    const inviteUrl = `${frontendBase.replace(/\/$/, '')}/onboarding/${app.invite_token}`;
+
+    let emailSent = false;
+    let emailError = null;
+    if (app.personal_email) {
+      const emailRes = await sendOnboardingEmail({
+        toEmail: app.personal_email,
+        subject: `Action Required: Update & Resubmit Your Onboarding Form — ${app.onboarding_number || ''}`,
+        text: `Hello ${app.name || 'Candidate'},\n\nHR has requested corrections to your onboarding form.\nReason: ${reason}\n\nPlease open the link below to update and resubmit your form:\n${inviteUrl}\n\nFor any queries, email sales@mstechnomedia.com.`,
+        html: buildBrandedEmailHtml({
+          title: 'Onboarding Form — Correction Requested',
+          frontendBase,
+          bodyHtml: `
+            <p style="font-size: 14px; color: #334155;">Hello <strong>${app.name || 'Candidate'}</strong>,</p>
+            <p style="font-size: 14px; color: #334155;">HR has reviewed your onboarding application (${app.department_name || ''} • ${app.job_role || ''}) and requested corrections before approval.</p>
+            <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 14px; margin: 16px 0;">
+              <div style="font-size: 12px; font-weight: bold; color: #b45309; text-transform: uppercase; margin-bottom: 4px;">Correction Reason from HR</div>
+              <div style="font-size: 14px; color: #78350f;">${reason}</div>
+            </div>
+            <div style="margin: 22px 0; text-align: center;">
+              <a href="${inviteUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-weight: bold; font-size: 14px;">Update &amp; Resubmit Form</a>
+            </div>
+            <p style="font-size: 12px; color: #64748b; word-break: break-all;">Or copy &amp; paste this link: <a href="${inviteUrl}" style="color: #4f46e5;">${inviteUrl}</a></p>
+          `
+        })
+      });
+      emailSent = emailRes.sent;
+      emailError = emailRes.error;
+    }
+
+    return res.json({
+      success: true,
+      emailSent,
+      message: emailSent
+        ? `Correction request sent to ${app.personal_email}.`
+        : `Status updated to Send Correction${emailError ? ` (Email failed: ${emailError})` : ''}.`
+    });
+  } catch (error) {
+    console.error('sendCorrectionOnboarding error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send correction request.' });
+  }
+};
+
+/**
  * DELETE /api/employee-onboarding/:id (Admin / HR)
  * Permanently deletes a revoked (or rejected) onboarding application.
  */
@@ -884,5 +966,6 @@ module.exports = {
   activateOnboardingEmployee,
   rejectOnboardingApplication,
   revokeOnboardingInvite,
+  sendCorrectionOnboarding,
   deleteOnboardingApplication
 };

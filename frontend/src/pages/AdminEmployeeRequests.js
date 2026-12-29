@@ -78,6 +78,7 @@ export default function AdminEmployeeRequests() {
   const [nextEmployeeId, setNextEmployeeId] = useState('');
   const [selectedOnboarding, setSelectedOnboarding] = useState(null);
   const [salaryMode, setSalaryMode] = useState('monthly'); // 'monthly' | 'annual'
+  const [activateErrors, setActivateErrors] = useState({});
   const [activateForm, setActivateForm] = useState({
     office_email: '',
     monthly_salary: '',
@@ -320,16 +321,52 @@ export default function AdminEmployeeRequests() {
       hra: hra !== '' ? String(hra) : '',
       special_allowance: special !== '' ? String(special) : ''
     }));
+    setActivateErrors((p) => ({ ...p, monthly_salary: '', annual_salary: '', basic_salary: '', hra: '', special_allowance: '' }));
   };
 
   const handleActivateOnboarding = async (e) => {
     e.preventDefault();
     if (!selectedOnboarding) return;
+    const errs = {};
+    const email = String(activateForm.office_email || '').trim().toLowerCase();
+    if (!email) errs.office_email = 'Office Email is required.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.office_email = 'Please enter a valid Office Email address.';
+    else if (email === String(selectedOnboarding.personal_email || '').trim().toLowerCase()) {
+      errs.office_email = 'Office Email must be different from Personal Email.';
+    }
+
+    const mSal = Number(activateForm.monthly_salary || 0);
+    const aSal = Number(activateForm.annual_salary || 0);
+    if (salaryMode === 'monthly') {
+      if (!activateForm.monthly_salary || Number.isNaN(mSal) || mSal <= 0) {
+        errs.monthly_salary = 'Monthly Gross Salary must be greater than 0.';
+      }
+    } else {
+      if (!activateForm.annual_salary || Number.isNaN(aSal) || aSal <= 0) {
+        errs.annual_salary = 'Annual Gross Salary must be greater than 0.';
+      }
+    }
+
+    ['basic_salary', 'hra', 'special_allowance', 'professional_tax', 'tds', 'staff_advance'].forEach((k) => {
+      if (activateForm[k] !== '' && Number(activateForm[k]) < 0) {
+        errs[k] = 'Value cannot be negative.';
+      }
+    });
+    if (!activateForm.joining_date) {
+      errs.joining_date = 'Joining Date is required.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setActivateErrors(errs);
+      return;
+    }
+    setActivateErrors({});
+
     try {
       setBusyId(`onb-${selectedOnboarding.id}`);
       const res = await api.post(`/employee-onboarding/${selectedOnboarding.id}/activate`, {
-        office_email: activateForm.office_email,
-        monthly_salary: Number(activateForm.monthly_salary || 0),
+        office_email: email,
+        monthly_salary: mSal,
         basic_salary: activateForm.basic_salary ? Number(activateForm.basic_salary) : undefined,
         hra: activateForm.hra ? Number(activateForm.hra) : undefined,
         special_allowance: activateForm.special_allowance ? Number(activateForm.special_allowance) : undefined,
@@ -347,7 +384,10 @@ export default function AdminEmployeeRequests() {
         showToast('error', res.data?.message || 'Failed to activate employee.');
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to activate employee.');
+      const msg = err.response?.data?.message || 'Failed to activate employee.';
+      if (/email/i.test(msg)) setActivateErrors((p) => ({ ...p, office_email: msg }));
+      else if (/salary/i.test(msg)) setActivateErrors((p) => ({ ...p, monthly_salary: msg, annual_salary: msg }));
+      showToast('error', msg);
     } finally {
       setBusyId(null);
     }
@@ -745,7 +785,7 @@ export default function AdminEmployeeRequests() {
                 </div>
 
                 {selectedOnboarding.status === 'Submitted' ? (
-                  <form onSubmit={handleActivateOnboarding} className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-4">
+                  <form noValidate onSubmit={handleActivateOnboarding} className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-4">
                     <h3 className="text-base font-bold">Activate Employee Account</h3>
                     {nextEmployeeId && (
                       <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs flex items-center justify-between">
@@ -758,10 +798,14 @@ export default function AdminEmployeeRequests() {
                     </p>
                     <div>
                       <label className="block text-xs font-semibold text-admin-secondary mb-1">Office Email *</label>
-                      <input type="email" required value={activateForm.office_email}
-                        onChange={(e) => setActivateForm((p) => ({ ...p, office_email: e.target.value }))}
+                      <input type="email" value={activateForm.office_email}
+                        onChange={(e) => {
+                          setActivateForm((p) => ({ ...p, office_email: e.target.value }));
+                          if (activateErrors.office_email) setActivateErrors((p) => ({ ...p, office_email: '' }));
+                        }}
                         placeholder="name@mstechnomedia.com"
-                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                        className={`w-full px-3 py-2 rounded-xl bg-admin-bg border text-sm ${activateErrors.office_email ? 'border-rose-500' : 'border-admin-border'}`} />
+                      {activateErrors.office_email && <p className="text-xs font-semibold text-rose-400 mt-1">{activateErrors.office_email}</p>}
                     </div>
 
                     {/* Salary Mode Toggle: Monthly vs Annual */}
@@ -788,10 +832,11 @@ export default function AdminEmployeeRequests() {
                       {salaryMode === 'monthly' ? (
                         <div>
                           <label className="block text-[11px] text-admin-muted mb-1">Monthly Gross Salary (₹) *</label>
-                          <input type="number" required min="1" step="0.01" value={activateForm.monthly_salary}
+                          <input type="number" min="1" step="0.01" value={activateForm.monthly_salary}
                             onChange={(e) => handleSalaryAmountChange('monthly', e.target.value)}
                             placeholder="e.g. 25000"
-                            className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                            className={`w-full px-3 py-2 rounded-xl bg-admin-bg border text-sm ${activateErrors.monthly_salary ? 'border-rose-500' : 'border-admin-border'}`} />
+                          {activateErrors.monthly_salary && <p className="text-xs font-semibold text-rose-400 mt-1">{activateErrors.monthly_salary}</p>}
                           {Number(activateForm.monthly_salary || 0) > 0 && (
                             <p className="text-[11px] text-indigo-400 font-semibold mt-1">
                               Annual CTC: ₹{(Number(activateForm.monthly_salary) * 12).toLocaleString('en-IN')} / year
@@ -801,10 +846,11 @@ export default function AdminEmployeeRequests() {
                       ) : (
                         <div>
                           <label className="block text-[11px] text-admin-muted mb-1">Annual Gross Salary / CTC (₹) *</label>
-                          <input type="number" required min="12" step="0.01" value={activateForm.annual_salary}
+                          <input type="number" min="12" step="0.01" value={activateForm.annual_salary}
                             onChange={(e) => handleSalaryAmountChange('annual', e.target.value)}
                             placeholder="e.g. 300000"
-                            className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                            className={`w-full px-3 py-2 rounded-xl bg-admin-bg border text-sm ${activateErrors.annual_salary ? 'border-rose-500' : 'border-admin-border'}`} />
+                          {activateErrors.annual_salary && <p className="text-xs font-semibold text-rose-400 mt-1">{activateErrors.annual_salary}</p>}
                           {Number(activateForm.annual_salary || 0) > 0 && (
                             <p className="text-[11px] text-indigo-400 font-semibold mt-1">
                               Monthly Gross: ₹{Number(activateForm.monthly_salary || 0).toLocaleString('en-IN')} / month
@@ -818,42 +864,25 @@ export default function AdminEmployeeRequests() {
                     <div className="p-3 rounded-xl bg-admin-bg border border-admin-border space-y-2.5 text-xs">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Payroll Breakdown &amp; Taxes (Monthly / Annual)</p>
                       <div className="grid grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">Basic Salary (₹)</label>
-                          <input type="number" step="0.01" value={activateForm.basic_salary}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, basic_salary: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">HRA (₹)</label>
-                          <input type="number" step="0.01" value={activateForm.hra}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, hra: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">Special Allowance (₹)</label>
-                          <input type="number" step="0.01" value={activateForm.special_allowance}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, special_allowance: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">Professional Tax (PT) (₹)</label>
-                          <input type="number" step="0.01" min="0" value={activateForm.professional_tax}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, professional_tax: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">TDS Tax (₹/mo)</label>
-                          <input type="number" step="0.01" min="0" value={activateForm.tds}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, tds: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-admin-muted mb-0.5">Staff Advance / Deductions</label>
-                          <input type="number" step="0.01" min="0" value={activateForm.staff_advance}
-                            onChange={(e) => setActivateForm((p) => ({ ...p, staff_advance: e.target.value }))}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border border-admin-border text-xs" />
-                        </div>
+                        {[
+                          ['basic_salary', 'Basic Salary (₹)'],
+                          ['hra', 'HRA (₹)'],
+                          ['special_allowance', 'Special Allowance (₹)'],
+                          ['professional_tax', 'Professional Tax (PT) (₹)'],
+                          ['tds', 'TDS Tax (₹/mo)'],
+                          ['staff_advance', 'Staff Advance / Deductions']
+                        ].map(([key, lbl]) => (
+                          <div key={key}>
+                            <label className="block text-[11px] text-admin-muted mb-0.5">{lbl}</label>
+                            <input type="number" step="0.01" min="0" value={activateForm[key]}
+                              onChange={(e) => {
+                                setActivateForm((p) => ({ ...p, [key]: e.target.value }));
+                                if (activateErrors[key]) setActivateErrors((p) => ({ ...p, [key]: '' }));
+                              }}
+                              className={`w-full px-2.5 py-1.5 rounded-lg bg-admin-surface border text-xs ${activateErrors[key] ? 'border-rose-500' : 'border-admin-border'}`} />
+                            {activateErrors[key] && <p className="text-[11px] font-semibold text-rose-400 mt-0.5">{activateErrors[key]}</p>}
+                          </div>
+                        ))}
                       </div>
                       {Number(activateForm.monthly_salary || 0) > 0 && (() => {
                         const mGross = Number(activateForm.monthly_salary || 0);
@@ -877,10 +906,14 @@ export default function AdminEmployeeRequests() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Joining Date</label>
+                      <label className="block text-xs font-semibold text-admin-secondary mb-1">Joining Date *</label>
                       <input type="date" value={activateForm.joining_date}
-                        onChange={(e) => setActivateForm((p) => ({ ...p, joining_date: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-admin-bg border border-admin-border text-sm" />
+                        onChange={(e) => {
+                          setActivateForm((p) => ({ ...p, joining_date: e.target.value }));
+                          if (activateErrors.joining_date) setActivateErrors((p) => ({ ...p, joining_date: '' }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl bg-admin-bg border text-sm ${activateErrors.joining_date ? 'border-rose-500' : 'border-admin-border'}`} />
+                      {activateErrors.joining_date && <p className="text-xs font-semibold text-rose-400 mt-1">{activateErrors.joining_date}</p>}
                     </div>
                     <div className="space-y-2 pt-2">
                       <button type="submit"

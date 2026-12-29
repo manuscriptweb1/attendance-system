@@ -271,8 +271,8 @@ export default function EmployeeOnboardingForm() {
       else if (['emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation'].includes(firstKey)) setStep(3);
       else if (['current_address', 'permanent_address'].includes(firstKey)) setStep(4);
       else if (['qualification', 'experience_years', 'previous_company'].includes(firstKey)) setStep(5);
-      else if (['pan_card_number', 'confirm_pan_card_number', 'aadhar_card_number', 'confirm_aadhar_card_number'].includes(firstKey)) setStep(6);
-      else if (['bank_name', 'account_holder_name', 'account_number', 'confirm_account_number', 'ifsc_code', 'upi_id', 'bank_address'].includes(firstKey)) setStep(7);
+      else if (['pan_card_number', 'confirm_pan_card_number', 'aadhar_card_number', 'confirm_aadhar_card_number', 'pan_doc', 'aadhaar_doc'].includes(firstKey)) setStep(6);
+      else if (['bank_name', 'account_holder_name', 'account_number', 'confirm_account_number', 'ifsc_code', 'upi_id', 'bank_address', 'bank_doc'].includes(firstKey)) setStep(7);
       else if (firstKey === 'photo') setStep(8);
       setTimeout(() => scrollToField(firstKey), 140);
     }
@@ -290,6 +290,8 @@ export default function EmployeeOnboardingForm() {
       if (!form.name.trim()) errs.name = 'Full Legal Name is required.';
       if (!form.date_of_birth) errs.date_of_birth = 'Date of Birth is required.';
       else if (new Date(form.date_of_birth) > new Date()) errs.date_of_birth = 'Date of Birth cannot be in the future.';
+      if (!form.gender) errs.gender = 'Gender is required.';
+      if (!form.marital_status) errs.marital_status = 'Marital Status is required.';
       if (!form.blood_group) errs.blood_group = 'Blood Group is required.';
     } else if (targetStep === 2) {
       const mob = form.mobile.replace(/\D/g, '');
@@ -338,6 +340,9 @@ export default function EmployeeOnboardingForm() {
       }
       if (form.ifsc_code.trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
         errs.ifsc_code = 'IFSC must be 11 characters (e.g., SBIN0001234).';
+      }
+      if (form.upi_id.trim() && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(form.upi_id.trim())) {
+        errs.upi_id = 'UPI ID must be in format name@bank.';
       }
     } else if (targetStep === 8) {
       if (!photoFile && !photoPreviewUrl) errs.photo = 'Passport Photo is required.';
@@ -627,24 +632,28 @@ export default function EmployeeOnboardingForm() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderInput('name', 'Full Legal Name *', { placeholder: 'e.g., Mohamed Mushraf' })}
               {renderInput('date_of_birth', 'Date of Birth *', { type: 'date' })}
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Gender</label>
-                <select value={form.gender} onChange={(e) => handleFieldChange('gender', e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <div ref={(el) => { fieldRefs.current.gender = el; }}>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Gender *</label>
+                <select value={form.gender} onChange={(e) => handleFieldChange('gender', e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${fieldErrors.gender ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'}`}>
                   <option value="">Select</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
                 </select>
+                {fieldErrors.gender && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.gender}</p>}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Marital Status</label>
-                <select value={form.marital_status} onChange={(e) => handleFieldChange('marital_status', e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <div ref={(el) => { fieldRefs.current.marital_status = el; }}>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Marital Status *</label>
+                <select value={form.marital_status} onChange={(e) => handleFieldChange('marital_status', e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${fieldErrors.marital_status ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'}`}>
                   <option value="">Select</option>
                   <option value="Single">Single</option>
                   <option value="Married">Married</option>
                   <option value="Divorced">Divorced</option>
                   <option value="Widowed">Widowed</option>
                 </select>
+                {fieldErrors.marital_status && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.marital_status}</p>}
               </div>
               <div ref={(el) => { fieldRefs.current.blood_group = el; }}>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Blood Group *</label>

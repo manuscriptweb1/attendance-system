@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
 import {
@@ -7,12 +7,59 @@ import {
 } from 'react-icons/fi';
 
 const STEPS = [
-  { id: 1, label: 'Personal & Photo' },
-  { id: 2, label: 'Contact & Address' },
-  { id: 3, label: 'Emergency Contact' },
-  { id: 4, label: 'Bank, IDs & Docs' },
-  { id: 5, label: 'Preview & Submit' },
+  { id: 1, label: '1. Personal Info' },
+  { id: 2, label: '2. Contact Info' },
+  { id: 3, label: '3. Emergency Contact' },
+  { id: 4, label: '4. Address' },
+  { id: 5, label: '5. Experience' },
+  { id: 6, label: '6. Govt Identity' },
+  { id: 7, label: '7. Bank Details' },
+  { id: 8, label: '8. Profile Photo' },
+  { id: 9, label: '9. Preview & Submit' },
 ];
+
+const EMPTY_ADDR = {
+  building_number: '',
+  street_name: '',
+  landmark: '',
+  place_name: '',
+  district_name: '',
+  pin_code: '',
+  state_name: '',
+  country_name: 'India',
+};
+
+const formatAddressString = (fields) => {
+  const parts = [];
+  if (fields.building_number) parts.push(`No: ${fields.building_number.trim()}`);
+  if (fields.street_name) parts.push(fields.street_name.trim());
+  if (fields.landmark) parts.push(`Near ${fields.landmark.trim()}`);
+  if (fields.place_name) parts.push(fields.place_name.trim());
+  if (fields.district_name) parts.push(`${fields.district_name.trim()} District`);
+  if (fields.state_name) parts.push(fields.state_name.trim());
+  if (fields.pin_code) parts.push(fields.pin_code.trim());
+  if (fields.country_name) parts.push(fields.country_name.trim());
+  return parts.filter(Boolean).join(', ');
+};
+
+const parseAddressString = (raw, isBank = false) => {
+  const base = { ...EMPTY_ADDR, ...(isBank ? { country_name: '' } : {}) };
+  if (!raw || typeof raw !== 'string') return base;
+  const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const p of parts) {
+    if (/^No:/i.test(p)) base.building_number = p.replace(/^No:\s*/i, '');
+    else if (/^Near\s+/i.test(p)) base.landmark = p.replace(/^Near\s+/i, '');
+    else if (/^PIN:\s*/i.test(p)) base.pin_code = p.replace(/^PIN:\s*/i, '');
+    else if (/^\d{6}$/.test(p)) base.pin_code = p;
+    else if (/District$/i.test(p)) base.district_name = p.replace(/\s*District$/i, '');
+    else if (!base.building_number && !isBank) base.building_number = p;
+    else if (!base.street_name) base.street_name = p;
+    else if (!base.place_name) base.place_name = p;
+    else if (!base.state_name) base.state_name = p;
+    else if (!isBank && !base.country_name) base.country_name = p;
+  }
+  return base;
+};
 
 const resolveFileUrl = (raw) => {
   if (!raw || typeof raw !== 'string') return '';
@@ -30,6 +77,7 @@ export default function EmployeeOnboardingForm() {
   const [submitted, setSubmitted] = useState(false);
   const [step, setStep] = useState(1);
   const [savingStep, setSavingStep] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [photoFile, setPhotoFile] = useState(null);
@@ -38,11 +86,15 @@ export default function EmployeeOnboardingForm() {
   const [savedDocs, setSavedDocs] = useState([]);
   const [sameAsCurrent, setSameAsCurrent] = useState(false);
 
+  const [currentAddr, setCurrentAddr] = useState({ ...EMPTY_ADDR });
+  const [permAddr, setPermAddr] = useState({ ...EMPTY_ADDR });
+  const [bankBranch, setBankBranch] = useState({ ...EMPTY_ADDR, country_name: '' });
+
   const [fieldErrors, setFieldErrors] = useState({});
   const [globalError, setGlobalError] = useState('');
   const fieldRefs = useRef({});
+  const isDirtyRef = useRef(false);
 
-  // Photo editor modal state
   const [cropSrc, setCropSrc] = useState('');
   const [cropZoom, setCropZoom] = useState(1);
   const [cropRot, setCropRot] = useState(0);
@@ -55,16 +107,18 @@ export default function EmployeeOnboardingForm() {
     gender: '',
     blood_group: '',
     marital_status: '',
-    current_address: '',
-    permanent_address: '',
     emergency_contact_name: '',
     emergency_contact_phone: '',
     emergency_contact_relation: '',
+    qualification: '',
+    experience_years: '',
+    previous_company: '',
     bank_name: '',
-    bank_address: '',
     account_holder_name: '',
     account_number: '',
+    confirm_account_number: '',
     ifsc_code: '',
+    upi_id: '',
     pan_card_number: '',
     aadhar_card_number: '',
     uan_number: '',
@@ -82,44 +136,112 @@ export default function EmployeeOnboardingForm() {
           if (app.status !== 'Invited') {
             setSubmitted(true);
           } else {
+            let local = {};
+            try {
+              const raw = localStorage.getItem(`onboarding_draft_${token}`);
+              if (raw) local = JSON.parse(raw) || {};
+            } catch {}
+
             setForm((prev) => ({
               ...prev,
-              name: app.name || '',
-              mobile: app.mobile || '',
-              alternate_phone_number: app.alternate_phone_number || '',
-              date_of_birth: app.date_of_birth ? String(app.date_of_birth).slice(0, 10) : '',
-              gender: app.gender || '',
-              blood_group: app.blood_group || '',
-              marital_status: app.marital_status || '',
-              current_address: app.current_address || '',
-              permanent_address: app.permanent_address || '',
-              emergency_contact_name: app.emergency_contact_name || '',
-              emergency_contact_phone: app.emergency_contact_phone || '',
-              emergency_contact_relation: app.emergency_contact_relation || '',
-              bank_name: app.bank_name || '',
-              bank_address: app.bank_address || '',
-              account_holder_name: app.account_holder_name || '',
-              account_number: app.account_number || '',
-              ifsc_code: app.ifsc_code || '',
-              pan_card_number: app.pan_card_number || '',
-              aadhar_card_number: app.aadhar_card_number || '',
-              uan_number: app.uan_number || '',
-              esic_number: app.esic_number || '',
+              name: app.name || local.name || '',
+              mobile: app.mobile || local.mobile || '',
+              alternate_phone_number: app.alternate_phone_number || local.alternate_phone_number || '',
+              date_of_birth: app.date_of_birth ? String(app.date_of_birth).slice(0, 10) : (local.date_of_birth || ''),
+              gender: app.gender || local.gender || '',
+              blood_group: app.blood_group || local.blood_group || '',
+              marital_status: app.marital_status || local.marital_status || '',
+              emergency_contact_name: app.emergency_contact_name || local.emergency_contact_name || '',
+              emergency_contact_phone: app.emergency_contact_phone || local.emergency_contact_phone || '',
+              emergency_contact_relation: app.emergency_contact_relation || local.emergency_contact_relation || '',
+              qualification: app.qualification || local.qualification || '',
+              experience_years: app.experience_years || local.experience_years || '',
+              previous_company: app.previous_company || local.previous_company || '',
+              bank_name: app.bank_name || local.bank_name || '',
+              account_holder_name: app.account_holder_name || local.account_holder_name || '',
+              account_number: app.account_number || local.account_number || '',
+              confirm_account_number: app.account_number || local.confirm_account_number || '',
+              ifsc_code: app.ifsc_code || local.ifsc_code || '',
+              upi_id: app.upi_id || local.upi_id || '',
+              pan_card_number: app.pan_card_number || local.pan_card_number || '',
+              aadhar_card_number: app.aadhar_card_number || local.aadhar_card_number || '',
+              uan_number: app.uan_number || local.uan_number || '',
+              esic_number: app.esic_number || local.esic_number || '',
             }));
+            const cAddrStr = app.current_address || local.current_address_str || '';
+            const pAddrStr = app.permanent_address || local.permanent_address_str || '';
+            const bAddrStr = app.bank_address || local.bank_address_str || '';
+            if (cAddrStr) setCurrentAddr(parseAddressString(cAddrStr, false));
+            if (pAddrStr) setPermAddr(parseAddressString(pAddrStr, false));
+            if (bAddrStr) setBankBranch(parseAddressString(bAddrStr, true));
             if (app.photo_temp_path) setPhotoPreviewUrl(resolveFileUrl(app.photo_temp_path));
             if (Array.isArray(app.documents_temp_json)) setSavedDocs(app.documents_temp_json);
           }
         }
       } catch (err) {
-        if (err.response?.data?.revoked) {
-          setIsRevoked(true);
-        }
+        if (err.response?.data?.revoked) setIsRevoked(true);
         setLoadError(err.response?.data?.message || 'Invalid or expired onboarding link.');
       } finally {
         setLoading(false);
       }
     })();
   }, [token]);
+
+  const buildFormData = useCallback((includeFiles = true) => {
+    const fd = new FormData();
+    Object.entries(form).forEach(([k, v]) => {
+      if (k !== 'confirm_account_number' && v !== undefined && v !== null) {
+        fd.append(k, String(v).trim());
+      }
+    });
+    const curStr = formatAddressString(currentAddr);
+    const permStr = sameAsCurrent ? curStr : formatAddressString(permAddr);
+    const bankStr = formatAddressString(bankBranch);
+    if (curStr) fd.append('current_address', curStr);
+    if (permStr) fd.append('permanent_address', permStr);
+    if (bankStr) fd.append('bank_address', bankStr);
+
+    if (includeFiles) {
+      if (photoFile) fd.append('photo', photoFile);
+      for (const f of Array.from(docFiles || [])) {
+        fd.append('documents', f);
+      }
+    }
+    return fd;
+  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, photoFile, docFiles]);
+
+  // Automatic background save (localStorage + debounced server draft)
+  useEffect(() => {
+    if (loading || submitted || loadError || !appInfo) return;
+    try {
+      localStorage.setItem(
+        `onboarding_draft_${token}`,
+        JSON.stringify({
+          ...form,
+          current_address_str: formatAddressString(currentAddr),
+          permanent_address_str: sameAsCurrent ? formatAddressString(currentAddr) : formatAddressString(permAddr),
+          bank_address_str: formatAddressString(bankBranch),
+        })
+      );
+    } catch {}
+
+    if (!isDirtyRef.current) return;
+    const timer = setTimeout(async () => {
+      try {
+        setAutoSaveStatus('Saving...');
+        const fd = buildFormData(false);
+        await api.post(`/employee-onboarding/public/${token}/save-draft`, fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          skipServerDown: true,
+        });
+        isDirtyRef.current = false;
+        setAutoSaveStatus('Saved automatically');
+      } catch {
+        setAutoSaveStatus('');
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [form, currentAddr, permAddr, bankBranch, sameAsCurrent, loading, submitted, loadError, appInfo, token, buildFormData]);
 
   const scrollToField = (key) => {
     const el = fieldRefs.current[key];
@@ -132,78 +254,77 @@ export default function EmployeeOnboardingForm() {
     setFieldErrors(errs);
     const firstKey = Object.keys(errs)[0];
     if (firstKey) {
-      // Jump to step containing that field if needed
-      if (['name', 'date_of_birth', 'gender', 'blood_group', 'marital_status', 'photo'].includes(firstKey)) setStep(1);
-      else if (['mobile', 'alternate_phone_number', 'current_address', 'permanent_address'].includes(firstKey)) setStep(2);
+      if (['name', 'date_of_birth', 'gender', 'blood_group', 'marital_status'].includes(firstKey)) setStep(1);
+      else if (['mobile', 'alternate_phone_number'].includes(firstKey)) setStep(2);
       else if (['emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation'].includes(firstKey)) setStep(3);
-      else setStep(4);
-      setTimeout(() => scrollToField(firstKey), 120);
+      else if (['current_address', 'permanent_address'].includes(firstKey)) setStep(4);
+      else if (['qualification', 'experience_years', 'previous_company'].includes(firstKey)) setStep(5);
+      else if (['pan_card_number', 'aadhar_card_number', 'uan_number', 'esic_number'].includes(firstKey)) setStep(6);
+      else if (['bank_name', 'account_holder_name', 'account_number', 'confirm_account_number', 'ifsc_code', 'upi_id', 'bank_address'].includes(firstKey)) setStep(7);
+      else if (firstKey === 'photo') setStep(8);
+      setTimeout(() => scrollToField(firstKey), 140);
     }
   };
 
   const handleFieldChange = (key, value) => {
-    setForm((p) => {
-      const next = { ...p, [key]: value };
-      if (key === 'current_address' && sameAsCurrent) {
-        next.permanent_address = value;
-      }
-      return next;
-    });
-    if (fieldErrors[key]) {
-      setFieldErrors((p) => ({ ...p, [key]: '' }));
-    }
+    isDirtyRef.current = true;
+    setForm((p) => ({ ...p, [key]: value }));
+    if (fieldErrors[key]) setFieldErrors((p) => ({ ...p, [key]: '' }));
   };
 
   const validateStepClient = (targetStep) => {
     const errs = {};
     if (targetStep === 1) {
-      if (!form.name.trim()) errs.name = 'Full Name is required.';
+      if (!form.name.trim()) errs.name = 'Full Legal Name is required.';
       if (!form.date_of_birth) errs.date_of_birth = 'Date of Birth is required.';
       else if (new Date(form.date_of_birth) > new Date()) errs.date_of_birth = 'Date of Birth cannot be in the future.';
       if (!form.blood_group) errs.blood_group = 'Blood Group is required.';
-      if (!photoFile && !photoPreviewUrl) errs.photo = 'Passport Photo is required.';
     } else if (targetStep === 2) {
       const mob = form.mobile.replace(/\D/g, '');
-      if (!mob) errs.mobile = 'Mobile Number is required.';
+      if (!mob) errs.mobile = 'Primary Mobile Number is required.';
       else if (!/^\d{10}$/.test(mob)) errs.mobile = 'Mobile Number must be 10 digits.';
       if (form.alternate_phone_number.trim() && !/^\d{10}$/.test(form.alternate_phone_number.replace(/\D/g, ''))) {
         errs.alternate_phone_number = 'Alternate Phone must be 10 digits.';
       }
-      if (!form.current_address.trim()) errs.current_address = 'Current Address is required.';
-      if (!form.permanent_address.trim()) errs.permanent_address = 'Permanent Address is required.';
     } else if (targetStep === 3) {
-      if (form.emergency_contact_phone.trim() && !/^\d{10}$/.test(form.emergency_contact_phone.replace(/\D/g, ''))) {
-        errs.emergency_contact_phone = 'Emergency Phone must be 10 digits.';
-      }
+      if (!form.emergency_contact_name.trim()) errs.emergency_contact_name = 'Emergency Contact Name is required.';
+      if (!form.emergency_contact_relation.trim()) errs.emergency_contact_relation = 'Relationship is required.';
+      const em = form.emergency_contact_phone.replace(/\D/g, '');
+      if (!em) errs.emergency_contact_phone = 'Emergency Contact Phone is required.';
+      else if (!/^\d{10}$/.test(em)) errs.emergency_contact_phone = 'Emergency Phone must be 10 digits.';
     } else if (targetStep === 4) {
-      if (form.account_number.trim() && !/^\d{6,20}$/.test(form.account_number.trim())) {
-        errs.account_number = 'Account Number must be 6 to 20 digits.';
+      if ((!currentAddr.building_number.trim() && !currentAddr.street_name.trim()) || !currentAddr.place_name.trim() || !currentAddr.state_name.trim() || !/^\d{6}$/.test(currentAddr.pin_code.trim())) {
+        errs.current_address = 'Current Address requires Building/Street, City/Place, State & 6-digit PIN.';
       }
-      if (form.ifsc_code.trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
-        errs.ifsc_code = 'IFSC must be 11 characters (e.g., SBIN0001234).';
+      if (!sameAsCurrent && ((!permAddr.building_number.trim() && !permAddr.street_name.trim()) || !permAddr.place_name.trim() || !permAddr.state_name.trim() || !/^\d{6}$/.test(permAddr.pin_code.trim()))) {
+        errs.permanent_address = 'Permanent Address requires Building/Street, City/Place, State & 6-digit PIN.';
       }
+    } else if (targetStep === 5) {
+      if (!form.qualification.trim()) errs.qualification = 'Highest Qualification is required.';
+      if (form.experience_years === '' || Number.isNaN(Number(form.experience_years)) || Number(form.experience_years) < 0) {
+        errs.experience_years = 'Years of Experience is required (enter 0 if fresher).';
+      }
+    } else if (targetStep === 6) {
       if (form.pan_card_number.trim() && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_card_number.trim().toUpperCase())) {
         errs.pan_card_number = 'PAN must be 10 characters (e.g., ABCDE1234F).';
       }
       if (form.aadhar_card_number.trim() && !/^\d{12}$/.test(form.aadhar_card_number.replace(/\s/g, ''))) {
         errs.aadhar_card_number = 'Aadhaar must be exactly 12 digits.';
       }
+    } else if (targetStep === 7) {
+      if (form.account_number.trim() && !/^\d{6,20}$/.test(form.account_number.trim())) {
+        errs.account_number = 'Account Number must be 6 to 20 digits.';
+      }
+      if (form.account_number.trim() && form.account_number.trim() !== form.confirm_account_number.trim()) {
+        errs.confirm_account_number = 'Account Numbers do not match.';
+      }
+      if (form.ifsc_code.trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
+        errs.ifsc_code = 'IFSC must be 11 characters (e.g., SBIN0001234).';
+      }
+    } else if (targetStep === 8) {
+      if (!photoFile && !photoPreviewUrl) errs.photo = 'Passport Photo is required.';
     }
     return errs;
-  };
-
-  const buildFormData = () => {
-    const fd = new FormData();
-    Object.entries(form).forEach(([k, v]) => {
-      if (v !== undefined && v !== null) {
-        fd.append(k, String(v).trim());
-      }
-    });
-    if (photoFile) fd.append('photo', photoFile);
-    for (const f of Array.from(docFiles || [])) {
-      fd.append('documents', f);
-    }
-    return fd;
   };
 
   const handleNextStep = async () => {
@@ -216,12 +337,14 @@ export default function EmployeeOnboardingForm() {
     setFieldErrors({});
     try {
       setSavingStep(true);
-      const fd = buildFormData();
+      const fd = buildFormData(true);
       const res = await api.post(`/employee-onboarding/public/${token}/save-draft`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
         skipServerDown: true,
       });
       if (res.data?.success) {
+        isDirtyRef.current = false;
+        setAutoSaveStatus('Saved automatically');
         if (res.data.photo_temp_path) {
           setPhotoPreviewUrl(resolveFileUrl(res.data.photo_temp_path));
           setPhotoFile(null);
@@ -230,7 +353,7 @@ export default function EmployeeOnboardingForm() {
           setSavedDocs(res.data.documents_temp_json);
           setDocFiles([]);
         }
-        setStep((s) => Math.min(5, s + 1));
+        setStep((s) => Math.min(9, s + 1));
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
@@ -238,7 +361,7 @@ export default function EmployeeOnboardingForm() {
       if (apiErrs && typeof apiErrs === 'object' && Object.keys(apiErrs).length > 0) {
         applyErrorsAndScroll(apiErrs);
       } else {
-        setGlobalError(err.response?.data?.message || 'Failed to auto-save step.');
+        setGlobalError(err.response?.data?.message || 'Failed to save step.');
       }
     } finally {
       setSavingStep(false);
@@ -247,24 +370,23 @@ export default function EmployeeOnboardingForm() {
 
   const handleSubmit = async () => {
     setGlobalError('');
-    const allErrs = {
-      ...validateStepClient(1),
-      ...validateStepClient(2),
-      ...validateStepClient(3),
-      ...validateStepClient(4),
-    };
+    let allErrs = {};
+    for (let s = 1; s <= 8; s += 1) {
+      allErrs = { ...allErrs, ...validateStepClient(s) };
+    }
     if (Object.keys(allErrs).length > 0) {
       applyErrorsAndScroll(allErrs);
       return;
     }
     try {
       setBusy(true);
-      const fd = buildFormData();
+      const fd = buildFormData(true);
       const res = await api.post(`/employee-onboarding/public/${token}/submit`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
         skipServerDown: true,
       });
       if (res.data?.success) {
+        try { localStorage.removeItem(`onboarding_draft_${token}`); } catch {}
         setSubmitted(true);
       }
     } catch (err) {
@@ -308,7 +430,7 @@ export default function EmployeeOnboardingForm() {
     img.src = cropSrc;
   };
 
-  const renderInput = (key, label, { type = 'text', placeholder = '', upper = false, maxLength } = {}) => (
+  const renderInput = (key, label, { type = 'text', placeholder = '', upper = false, digits = false, maxLength } = {}) => (
     <div ref={(el) => { fieldRefs.current[key] = el; }}>
       <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
       <input
@@ -319,6 +441,7 @@ export default function EmployeeOnboardingForm() {
         onChange={(e) => {
           let v = e.target.value;
           if (upper) v = v.toUpperCase();
+          if (digits) v = v.replace(/\D/g, '');
           handleFieldChange(key, v);
         }}
         className={`w-full px-3 py-2 rounded-xl border text-sm ${
@@ -327,6 +450,42 @@ export default function EmployeeOnboardingForm() {
       />
       {fieldErrors[key] && (
         <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors[key]}</p>
+      )}
+    </div>
+  );
+
+  const renderAddrGrid = (addrState, setAddrState, errKey, hideCountry = false) => (
+    <div ref={(el) => { fieldRefs.current[errKey] = el; }} className="space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        {[
+          ['building_number', 'Building / Flat No.'],
+          ['street_name', 'Street Name'],
+          ['landmark', 'Landmark'],
+          ['place_name', 'City / Place *'],
+          ['district_name', 'District'],
+          ['pin_code', 'PIN Code (6 digits) *'],
+          ['state_name', 'State *'],
+          ...(hideCountry ? [] : [['country_name', 'Country']]),
+        ].map(([k, lbl]) => (
+          <div key={k}>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">{lbl}</label>
+            <input
+              type="text"
+              value={addrState[k] || ''}
+              maxLength={k === 'pin_code' ? 6 : undefined}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                const val = k === 'pin_code' ? e.target.value.replace(/\D/g, '') : e.target.value;
+                setAddrState((p) => ({ ...p, [k]: val }));
+                if (fieldErrors[errKey]) setFieldErrors((p) => ({ ...p, [errKey]: '' }));
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+            />
+          </div>
+        ))}
+      </div>
+      {fieldErrors[errKey] && (
+        <p className="text-xs font-semibold text-rose-600">{fieldErrors[errKey]}</p>
       )}
     </div>
   );
@@ -343,14 +502,8 @@ export default function EmployeeOnboardingForm() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-3 shadow-sm">
-          {isRevoked ? (
-            <FiXCircle className="mx-auto text-rose-500" size={44} />
-          ) : (
-            <FiAlertCircle className="mx-auto text-rose-500" size={40} />
-          )}
-          <h2 className="text-lg font-bold text-slate-900">
-            {isRevoked ? 'Link is Revoked' : 'Onboarding Link Unavailable'}
-          </h2>
+          {isRevoked ? <FiXCircle className="mx-auto text-rose-500" size={44} /> : <FiAlertCircle className="mx-auto text-rose-500" size={40} />}
+          <h2 className="text-lg font-bold text-slate-900">{isRevoked ? 'Link is Revoked' : 'Onboarding Link Unavailable'}</h2>
           <p className="text-sm text-slate-600">{loadError}</p>
         </div>
       </div>
@@ -364,7 +517,7 @@ export default function EmployeeOnboardingForm() {
           <FiCheckCircle className="mx-auto text-emerald-600" size={44} />
           <h2 className="text-xl font-bold text-slate-900">Onboarding Form Submitted!</h2>
           <p className="text-sm text-slate-600">
-            Thank you. Your onboarding details ({appInfo?.onboarding_number || ''}) have been sent to HR/Admin for review. Once approved, your Employee ID &amp; login credentials will be sent to your email.
+            Thank you. Your onboarding details ({appInfo?.onboarding_number || ''}) have been sent to HR/Admin at Manuscript Technomedia LLP for review.
           </p>
         </div>
       </div>
@@ -375,7 +528,7 @@ export default function EmployeeOnboardingForm() {
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
               <FiUserPlus size={22} />
@@ -383,14 +536,16 @@ export default function EmployeeOnboardingForm() {
             <div>
               <h1 className="text-xl font-bold text-slate-900">Employee Onboarding Form</h1>
               <p className="text-xs text-slate-500">
-                {appInfo?.onboarding_number ? `${appInfo.onboarding_number} • ` : ''}
-                {appInfo?.personal_email}
+                Manuscript Technomedia LLP • {appInfo?.onboarding_number ? `${appInfo.onboarding_number} • ` : ''}{appInfo?.personal_email}
               </p>
             </div>
           </div>
-          <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-            Step {step} of {STEPS.length}
-          </span>
+          <div className="flex items-center gap-2">
+            {autoSaveStatus && <span className="text-[11px] font-semibold text-emerald-600">{autoSaveStatus}</span>}
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              Step {step} of {STEPS.length}
+            </span>
+          </div>
         </div>
 
         {/* Locked Assignment Summary */}
@@ -406,15 +561,13 @@ export default function EmployeeOnboardingForm() {
         </div>
 
         {/* Stepper Pills */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {STEPS.map((s) => (
             <button
               key={s.id}
               type="button"
-              onClick={() => {
-                if (s.id <= step) setStep(s.id);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+              onClick={() => { if (s.id <= step) setStep(s.id); }}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
                 step === s.id
                   ? 'bg-indigo-600 text-white border-indigo-600'
                   : s.id < step
@@ -422,7 +575,7 @@ export default function EmployeeOnboardingForm() {
                   : 'bg-slate-50 text-slate-400 border-slate-200 cursor-default'
               }`}
             >
-              {s.id}. {s.label}
+              {s.label}
             </button>
           ))}
         </div>
@@ -434,24 +587,30 @@ export default function EmployeeOnboardingForm() {
           </div>
         )}
 
-        {/* STEP 1: Personal & Photo */}
+        {/* STEP 1: Personal Info */}
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-800">1. Personal Information &amp; Profile Photo</h2>
+            <h2 className="text-sm font-bold text-slate-800">1. Personal Information</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {renderInput('name', 'Full Name *', { placeholder: 'e.g., Mohamed Mushraf' })}
+              {renderInput('name', 'Full Legal Name *', { placeholder: 'e.g., Mohamed Mushraf' })}
               {renderInput('date_of_birth', 'Date of Birth *', { type: 'date' })}
-              <div ref={(el) => { fieldRefs.current.gender = el; }}>
+              <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Gender</label>
-                <select
-                  value={form.gender}
-                  onChange={(e) => handleFieldChange('gender', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-                >
+                <select value={form.gender} onChange={(e) => handleFieldChange('gender', e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
                   <option value="">Select</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Marital Status</label>
+                <select value={form.marital_status} onChange={(e) => handleFieldChange('marital_status', e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                  <option value="">Select</option>
+                  <option value="Single">Single</option>
+                  <option value="Married">Married</option>
+                  <option value="Divorced">Divorced</option>
+                  <option value="Widowed">Widowed</option>
                 </select>
               </div>
               <div ref={(el) => { fieldRefs.current.blood_group = el; }}>
@@ -459,135 +618,26 @@ export default function EmployeeOnboardingForm() {
                 <select
                   value={form.blood_group}
                   onChange={(e) => handleFieldChange('blood_group', e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${
-                    fieldErrors.blood_group ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${fieldErrors.blood_group ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'}`}
                 >
                   <option value="">Select Blood Group</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
                     <option key={bg} value={bg}>{bg}</option>
                   ))}
                 </select>
-                {fieldErrors.blood_group && (
-                  <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.blood_group}</p>
-                )}
+                {fieldErrors.blood_group && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.blood_group}</p>}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Marital Status</label>
-                <select
-                  value={form.marital_status}
-                  onChange={(e) => handleFieldChange('marital_status', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-                >
-                  <option value="">Select</option>
-                  <option value="Single">Single</option>
-                  <option value="Married">Married</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Passport Photo with Edit/Crop */}
-            <div ref={(el) => { fieldRefs.current.photo = el; }} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-              <label className="block text-xs font-bold text-slate-700">
-                <FiUpload className="inline mr-1" /> Passport Photo (Max 5 MB) *
-              </label>
-              <div className="flex items-center gap-4 flex-wrap">
-                {photoPreviewUrl && (
-                  <img src={photoPreviewUrl} alt="Preview" className="w-20 h-20 rounded-2xl object-cover border border-slate-300" />
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      if (!f) return;
-                      if (f.size > 5 * 1024 * 1024) {
-                        setFieldErrors((p) => ({ ...p, photo: 'Passport Photo must be 5 MB or less.' }));
-                        e.target.value = '';
-                        return;
-                      }
-                      const url = URL.createObjectURL(f);
-                      setCropZoom(1);
-                      setCropRot(0);
-                      setCropSrc(url);
-                      e.target.value = '';
-                    }}
-                    className="text-xs"
-                  />
-                  {photoPreviewUrl && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCropZoom(1);
-                        setCropRot(0);
-                        setCropSrc(photoPreviewUrl);
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100"
-                    >
-                      <FiEdit2 size={12} /> Edit Photo
-                    </button>
-                  )}
-                </div>
-              </div>
-              {fieldErrors.photo && (
-                <p className="text-xs font-semibold text-rose-600">{fieldErrors.photo}</p>
-              )}
             </div>
           </div>
         )}
 
-        {/* STEP 2: Contact & Address */}
+        {/* STEP 2: Contact Info */}
         {step === 2 && (
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-800">2. Contact &amp; Address Details</h2>
+            <h2 className="text-sm font-bold text-slate-800">2. Contact Information</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {renderInput('mobile', 'Mobile Number *', { placeholder: '10-digit mobile number', maxLength: 10 })}
-              {renderInput('alternate_phone_number', 'Alternate Phone', { placeholder: '10-digit phone number', maxLength: 10 })}
-              <div className="sm:col-span-2" ref={(el) => { fieldRefs.current.current_address = el; }}>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Current Address *</label>
-                <textarea
-                  rows={2}
-                  value={form.current_address}
-                  onChange={(e) => handleFieldChange('current_address', e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    fieldErrors.current_address ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'
-                  }`}
-                />
-                {fieldErrors.current_address && (
-                  <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.current_address}</p>
-                )}
-              </div>
-              <div className="sm:col-span-2" ref={(el) => { fieldRefs.current.permanent_address = el; }}>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-600">Permanent Address *</label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-indigo-600 font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={sameAsCurrent}
-                      onChange={(e) => {
-                        setSameAsCurrent(e.target.checked);
-                        if (e.target.checked) handleFieldChange('permanent_address', form.current_address);
-                      }}
-                    />
-                    Same as Current Address
-                  </label>
-                </div>
-                <textarea
-                  rows={2}
-                  value={form.permanent_address}
-                  onChange={(e) => {
-                    setSameAsCurrent(false);
-                    handleFieldChange('permanent_address', e.target.value);
-                  }}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    fieldErrors.permanent_address ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'
-                  }`}
-                />
-                {fieldErrors.permanent_address && (
-                  <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.permanent_address}</p>
-                )}
-              </div>
+              {renderInput('mobile', 'Primary Mobile Number *', { placeholder: '10-digit mobile number', digits: true, maxLength: 10 })}
+              {renderInput('alternate_phone_number', 'Alternate Phone Number', { placeholder: '10-digit phone number', digits: true, maxLength: 10 })}
             </div>
           </div>
         )}
@@ -597,34 +647,68 @@ export default function EmployeeOnboardingForm() {
           <div className="space-y-4">
             <h2 className="text-sm font-bold text-slate-800">3. Emergency Contact</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {renderInput('emergency_contact_name', 'Contact Name', { placeholder: 'Full name' })}
-              {renderInput('emergency_contact_phone', 'Contact Phone', { placeholder: '10-digit phone', maxLength: 10 })}
-              {renderInput('emergency_contact_relation', 'Relationship', { placeholder: 'e.g., Father, Spouse' })}
+              {renderInput('emergency_contact_name', 'Emergency Contact Name *', { placeholder: 'Full name' })}
+              {renderInput('emergency_contact_relation', 'Relationship *', { placeholder: 'e.g., Father, Spouse' })}
+              {renderInput('emergency_contact_phone', 'Emergency Contact Phone *', { placeholder: '10-digit phone', digits: true, maxLength: 10 })}
             </div>
           </div>
         )}
 
-        {/* STEP 4: Bank, Govt IDs & Documents */}
+        {/* STEP 4: Address */}
         {step === 4 && (
-          <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-800">4. Bank Details, Government IDs &amp; Documents</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {renderInput('bank_name', 'Bank Name', { placeholder: 'e.g., HDFC Bank' })}
-              {renderInput('account_holder_name', 'Account Holder Name', { placeholder: 'Name as per passbook' })}
-              {renderInput('account_number', 'Account Number', { placeholder: '6-20 digit number' })}
-              {renderInput('ifsc_code', 'IFSC Code', { placeholder: 'e.g., SBIN0001234', upper: true, maxLength: 11 })}
-              <div className="sm:col-span-2">
-                {renderInput('bank_address', 'Bank Branch Address', { placeholder: 'Branch city / street' })}
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-sm font-bold text-slate-800 mb-2">4. Current Residential Address *</h2>
+              {renderAddrGrid(currentAddr, setCurrentAddr, 'current_address', false)}
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-bold text-slate-800">Permanent Address *</h2>
+                <label className="inline-flex items-center gap-1.5 text-xs text-indigo-600 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sameAsCurrent}
+                    onChange={(e) => {
+                      isDirtyRef.current = true;
+                      setSameAsCurrent(e.target.checked);
+                      if (fieldErrors.permanent_address) setFieldErrors((p) => ({ ...p, permanent_address: '' }));
+                    }}
+                  />
+                  Permanent address same as current
+                </label>
               </div>
+              {!sameAsCurrent && renderAddrGrid(permAddr, setPermAddr, 'permanent_address', false)}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 5: Experience */}
+        {step === 5 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800">5. Professional Background</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {renderInput('qualification', 'Highest Qualification *', { placeholder: 'e.g., B.Sc Computer Science, MCA' })}
+              {renderInput('experience_years', 'Years of Experience *', { placeholder: 'e.g., 0 or 2.5' })}
+              <div className="sm:col-span-2">
+                {renderInput('previous_company', 'Previous Company (Optional)', { placeholder: 'e.g., Infosys (or Fresher)' })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 6: Govt Identity */}
+        {step === 6 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800">6. Government Identity &amp; Documents</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderInput('pan_card_number', 'PAN Number', { placeholder: 'e.g., ABCDE1234F', upper: true, maxLength: 10 })}
-              {renderInput('aadhar_card_number', 'Aadhaar Number', { placeholder: '12-digit Aadhaar', maxLength: 12 })}
+              {renderInput('aadhar_card_number', 'Aadhaar Number', { placeholder: '12-digit Aadhaar', digits: true, maxLength: 12 })}
               {renderInput('uan_number', 'UAN Number')}
               {renderInput('esic_number', 'ESIC Number')}
             </div>
-
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <label className="block text-xs font-bold text-slate-700">
-                <FiUpload className="inline mr-1" /> Supporting Documents (Images ≤ 5 MB, PDF ≤ 5 MB)
+                <FiUpload className="inline mr-1" /> Supporting Documents (PAN / Aadhaar / Passbook — Max 5 MB each)
               </label>
               <input
                 type="file"
@@ -645,59 +729,126 @@ export default function EmployeeOnboardingForm() {
                 className="text-xs"
               />
               {savedDocs.length > 0 && (
-                <div className="pt-2 space-y-1">
-                  <p className="text-[11px] font-semibold text-slate-500">Already uploaded:</p>
-                  <div className="flex flex-wrap gap-2">
-                    {savedDocs.map((d, i) => (
-                      <a key={i} href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
-                        <FiExternalLink size={12} /> {d.name || `Document ${i + 1}`}
-                      </a>
-                    ))}
-                  </div>
+                <div className="pt-2 flex flex-wrap gap-2">
+                  {savedDocs.map((d, i) => (
+                    <a key={i} href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
+                      <FiExternalLink size={12} /> {d.name || `Document ${i + 1}`}
+                    </a>
+                  ))}
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* STEP 5: Preview & Submit */}
-        {step === 5 && (
+        {/* STEP 7: Bank Details */}
+        {step === 7 && (
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-800">5. Preview All Details Before Submitting</h2>
+            <h2 className="text-sm font-bold text-slate-800">7. Bank Account Details</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {renderInput('bank_name', 'Bank Name', { placeholder: 'e.g., HDFC Bank' })}
+              {renderInput('account_holder_name', 'Account Holder Name', { placeholder: 'Name as per passbook' })}
+              {renderInput('account_number', 'Account Number', { placeholder: '6-20 digit number', digits: true, maxLength: 20 })}
+              {renderInput('confirm_account_number', 'Confirm Account Number', { placeholder: 'Re-enter account number', digits: true, maxLength: 20 })}
+              {renderInput('ifsc_code', 'IFSC Code', { placeholder: 'e.g., SBIN0001234', upper: true, maxLength: 11 })}
+              {renderInput('upi_id', 'UPI ID (Optional)', { placeholder: 'e.g., name@okaxis' })}
+            </div>
+            <div>
+              <h3 className="text-xs font-bold text-slate-700 mb-1.5">Bank Branch Address</h3>
+              {renderAddrGrid(bankBranch, setBankBranch, 'bank_address', true)}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 8: Profile Photo */}
+        {step === 8 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800">8. Profile Photo *</h2>
+            <div ref={(el) => { fieldRefs.current.photo = el; }} className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center gap-4 flex-wrap">
+                {photoPreviewUrl && (
+                  <img src={photoPreviewUrl} alt="Preview" className="w-24 h-24 rounded-2xl object-cover border border-slate-300" />
+                )}
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (!f) return;
+                      if (f.size > 5 * 1024 * 1024) {
+                        setFieldErrors((p) => ({ ...p, photo: 'Passport Photo must be 5 MB or less.' }));
+                        e.target.value = '';
+                        return;
+                      }
+                      setCropZoom(1);
+                      setCropRot(0);
+                      setCropSrc(URL.createObjectURL(f));
+                      e.target.value = '';
+                    }}
+                    className="text-xs block"
+                  />
+                  {photoPreviewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCropZoom(1);
+                        setCropRot(0);
+                        setCropSrc(photoPreviewUrl);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100"
+                    >
+                      <FiEdit2 size={12} /> Edit / Crop Photo
+                    </button>
+                  )}
+                </div>
+              </div>
+              {fieldErrors.photo && <p className="text-xs font-semibold text-rose-600">{fieldErrors.photo}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 9: Preview & Submit */}
+        {step === 9 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800">9. Preview All Filled Details &amp; Documents</h2>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4 text-xs">
               {photoPreviewUrl && (
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-200">
-                  <img src={photoPreviewUrl} alt="Applicant" className="w-16 h-16 rounded-xl object-cover border border-slate-300" />
-                  <div>
-                    <p className="font-bold text-slate-800">Passport Photo</p>
-                    <button type="button" onClick={() => setStep(1)} className="text-indigo-600 font-semibold hover:underline">
-                      Edit Photo / Personal Info
-                    </button>
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <div className="flex items-center gap-3">
+                    <img src={photoPreviewUrl} alt="Applicant" className="w-16 h-16 rounded-xl object-cover border border-slate-300" />
+                    <div>
+                      <p className="font-bold text-slate-800">Profile Photo</p>
+                      <p className="text-slate-500">Ready for ID Card</p>
+                    </div>
                   </div>
+                  <button type="button" onClick={() => setStep(8)} className="text-indigo-600 font-semibold hover:underline">Edit Photo</button>
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  ['Full Name', form.name],
+                  ['Full Legal Name', form.name],
                   ['Date of Birth', form.date_of_birth],
                   ['Gender', form.gender],
-                  ['Blood Group', form.blood_group],
                   ['Marital Status', form.marital_status],
-                  ['Mobile', form.mobile],
+                  ['Blood Group', form.blood_group],
+                  ['Primary Mobile', form.mobile],
                   ['Alternate Phone', form.alternate_phone_number],
-                  ['Emergency Contact', `${form.emergency_contact_name || '—'} (${form.emergency_contact_phone || '—'})`],
-                  ['Relationship', form.emergency_contact_relation],
-                  ['Current Address', form.current_address],
-                  ['Permanent Address', form.permanent_address],
+                  ['Emergency Contact', `${form.emergency_contact_name || '—'} (${form.emergency_contact_relation || '—'})`],
+                  ['Emergency Phone', form.emergency_contact_phone],
+                  ['Current Address', formatAddressString(currentAddr)],
+                  ['Permanent Address', sameAsCurrent ? formatAddressString(currentAddr) : formatAddressString(permAddr)],
+                  ['Qualification', form.qualification],
+                  ['Experience (Years)', form.experience_years],
+                  ['Previous Company', form.previous_company],
+                  ['PAN Number', form.pan_card_number],
+                  ['Aadhaar Number', form.aadhar_card_number],
                   ['Bank Name', form.bank_name],
                   ['Account Holder', form.account_holder_name],
                   ['Account Number', form.account_number],
                   ['IFSC Code', form.ifsc_code],
-                  ['Bank Branch Address', form.bank_address],
-                  ['PAN Number', form.pan_card_number],
-                  ['Aadhaar Number', form.aadhar_card_number],
-                  ['UAN Number', form.uan_number],
-                  ['ESIC Number', form.esic_number],
+                  ['UPI ID', form.upi_id],
+                  ['Bank Branch', formatAddressString(bankBranch)],
                 ].map(([lbl, val]) => (
                   <div key={lbl}>
                     <span className="text-slate-400 uppercase font-semibold block">{lbl}</span>
@@ -724,33 +875,17 @@ export default function EmployeeOnboardingForm() {
         {/* Navigation Footer */}
         <div className="flex items-center justify-between pt-4 border-t border-slate-100">
           {step > 1 ? (
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.max(1, s - 1))}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
+            <button type="button" onClick={() => setStep((s) => Math.max(1, s - 1))} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               <FiArrowLeft size={14} /> Back
             </button>
-          ) : (
-            <div />
-          )}
+          ) : <div />}
 
-          {step < 5 ? (
-            <button
-              type="button"
-              disabled={savingStep}
-              onClick={handleNextStep}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60"
-            >
+          {step < 9 ? (
+            <button type="button" disabled={savingStep} onClick={handleNextStep} className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60">
               {savingStep ? 'Saving...' : 'Save & Next'} <FiArrowRight size={14} />
             </button>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleSubmit}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-60"
-            >
+            <button type="button" disabled={busy} onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-60">
               {busy ? 'Submitting...' : 'Submit Onboarding Form'}
             </button>
           )}
@@ -763,39 +898,18 @@ export default function EmployeeOnboardingForm() {
           <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Edit Passport Photo</h3>
             <div className="w-60 h-60 mx-auto rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
-              <img
-                src={cropSrc}
-                alt="Crop"
-                style={{ transform: `scale(${cropZoom}) rotate(${cropRot}deg)` }}
-                className="max-w-full max-h-full object-contain transition-transform"
-              />
+              <img src={cropSrc} alt="Crop" style={{ transform: `scale(${cropZoom}) rotate(${cropRot}deg)` }} className="max-w-full max-h-full object-contain transition-transform" />
             </div>
             <div className="flex items-center gap-3 text-xs">
               <FiZoomIn className="text-slate-500" />
-              <input
-                type="range"
-                min="1"
-                max="2.5"
-                step="0.1"
-                value={cropZoom}
-                onChange={(e) => setCropZoom(Number(e.target.value))}
-                className="flex-1"
-              />
-              <button
-                type="button"
-                onClick={() => setCropRot((r) => (r + 90) % 360)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-700"
-              >
+              <input type="range" min="1" max="2.5" step="0.1" value={cropZoom} onChange={(e) => setCropZoom(Number(e.target.value))} className="flex-1" />
+              <button type="button" onClick={() => setCropRot((r) => (r + 90) % 360)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-700">
                 <FiRotateCw size={13} /> Rotate
               </button>
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button type="button" onClick={() => setCropSrc('')} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold">
-                Cancel
-              </button>
-              <button type="button" onClick={handleSaveCroppedPhoto} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
-                Save Photo
-              </button>
+              <button type="button" onClick={() => setCropSrc('')} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Cancel</button>
+              <button type="button" onClick={handleSaveCroppedPhoto} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Save Photo</button>
             </div>
           </div>
         </div>

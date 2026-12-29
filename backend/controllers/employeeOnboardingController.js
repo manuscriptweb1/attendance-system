@@ -44,9 +44,37 @@ async function sendOnboardingEmail({ toEmail, subject, html, text }) {
 }
 
 async function ensureOnboardingNumberColumn() {
-  await pool.query(
-    `ALTER TABLE employee_onboarding_applications ADD COLUMN IF NOT EXISTS onboarding_number VARCHAR(40)`
-  ).catch(() => {});
+  await pool.query(`
+    ALTER TABLE employee_onboarding_applications
+      ADD COLUMN IF NOT EXISTS onboarding_number VARCHAR(40),
+      ADD COLUMN IF NOT EXISTS qualification TEXT,
+      ADD COLUMN IF NOT EXISTS experience_years VARCHAR(30),
+      ADD COLUMN IF NOT EXISTS previous_company TEXT,
+      ADD COLUMN IF NOT EXISTS upi_id VARCHAR(120)
+  `).catch(() => {});
+}
+
+function buildBrandedEmailHtml({ title, bodyHtml, frontendBase = 'https://hr.mstm.app' }) {
+  const logoUrl = `${frontendBase.replace(/\/$/, '')}/assets/idcard/manuscript-logo.png`;
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff;">
+      <div style="display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px;">
+        <img src="${logoUrl}" alt="Manuscript Technomedia LLP" style="height: 38px; width: auto; object-fit: contain;" />
+        <div>
+          <div style="font-size: 16px; font-weight: bold; color: #0f172a;">Manuscript Technomedia LLP</div>
+          <div style="font-size: 11px; color: #64748b;">MTM Attendance &amp; HR Portal</div>
+        </div>
+      </div>
+      <h2 style="color: #0f172a; margin-top: 0;">${title}</h2>
+      ${bodyHtml}
+      <div style="border-top: 1px solid #e2e8f0; margin-top: 24px; padding-top: 14px; font-size: 12px; color: #64748b;">
+        For any queries, please send an email to
+        <a href="mailto:sales@mstechnomedia.com" style="color: #2563eb; font-weight: bold; text-decoration: none;">sales@mstechnomedia.com</a>.
+        <br />
+        &copy; ${new Date().getFullYear()} Manuscript Technomedia LLP
+      </div>
+    </div>
+  `;
 }
 
 function validateOnboardingFields(b, { requireAll = true, hasPhoto = false } = {}) {
@@ -160,22 +188,24 @@ const sendOnboardingInvite = async (req, res) => {
 
     const emailResult = await sendOnboardingEmail({
       toEmail: cleanEmail,
-      subject: `Complete Your Employee Onboarding — ${dept.name} (${cleanRole})`,
-      text: `Welcome to MTM Attendance!\n\nYou have been invited to complete your employee onboarding profile.\nDepartment (Locked): ${dept.name}\nJob Role (Locked): ${cleanRole}\n\nOpen this link to fill your onboarding form:\n${onboardingUrl}\n\nNote: This link expires in 7 days.`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
-          <h2 style="color: #0f172a; margin-top: 0;">Welcome to MTM Attendance</h2>
-          <p>You have been invited to complete your employee onboarding profile.</p>
-          <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin: 16px 0;">
-            <div><strong>Department (Locked):</strong> ${dept.name}</div>
+      subject: `Manuscript Technomedia LLP — Complete Your Employee Onboarding (${dept.name})`,
+      text: `Welcome to Manuscript Technomedia LLP!\n\nYou have been invited to complete your employee onboarding profile.\nOnboarding #: ${onboardingNumber}\nDepartment (Locked): ${dept.name}\nJob Role (Locked): ${cleanRole}\n\nOpen this link to fill your onboarding form:\n${onboardingUrl}\n\nFor any queries, please email sales@mstechnomedia.com.`,
+      html: buildBrandedEmailHtml({
+        title: 'Welcome to Manuscript Technomedia LLP',
+        frontendBase,
+        bodyHtml: `
+          <p style="color: #334155;">You have been invited to complete your employee onboarding profile.</p>
+          <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px;">
+            <div><strong>Onboarding Number:</strong> ${onboardingNumber}</div>
+            <div style="margin-top: 4px;"><strong>Department (Locked):</strong> ${dept.name}</div>
             <div style="margin-top: 4px;"><strong>Job Role (Locked):</strong> ${cleanRole}</div>
           </div>
           <p style="text-align: center; margin: 24px 0;">
             <a href="${onboardingUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Fill Onboarding Form</a>
           </p>
           <p style="font-size: 12px; color: #64748b;">Or copy &amp; paste this link: <a href="${onboardingUrl}">${onboardingUrl}</a></p>
-        </div>
-      `
+        `
+      })
     });
     const emailSent = emailResult.sent;
 
@@ -206,7 +236,8 @@ const getPublicOnboardingInfo = async (req, res) => {
       `SELECT id, onboarding_number, personal_email, department_id, department_name, job_role, status, expires_at,
               name, mobile, alternate_phone_number, date_of_birth, gender, blood_group, marital_status,
               current_address, permanent_address, emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
-              bank_name, bank_address, account_holder_name, account_number, ifsc_code,
+              qualification, experience_years, previous_company,
+              bank_name, bank_address, account_holder_name, account_number, ifsc_code, upi_id,
               pan_card_number, aadhar_card_number, uan_number, esic_number,
               photo_temp_path, documents_temp_json,
               (expires_at < NOW()) AS is_expired
@@ -321,8 +352,12 @@ const saveOnboardingDraft = async (req, res) => {
            uan_number = COALESCE($20, uan_number),
            esic_number = COALESCE($21, esic_number),
            photo_temp_path = COALESCE($22, photo_temp_path),
-           documents_temp_json = $23::jsonb
-       WHERE id = $24
+           documents_temp_json = $23::jsonb,
+           qualification = COALESCE($24, qualification),
+           experience_years = COALESCE($25, experience_years),
+           previous_company = COALESCE($26, previous_company),
+           upi_id = COALESCE($27, upi_id)
+       WHERE id = $28
        RETURNING photo_temp_path, documents_temp_json, onboarding_number`,
       [
         b.name !== undefined ? String(b.name).trim() : null,
@@ -348,6 +383,10 @@ const saveOnboardingDraft = async (req, res) => {
         b.esic_number !== undefined ? (String(b.esic_number).trim() || null) : null,
         photoTempPath,
         JSON.stringify(docsTemp),
+        b.qualification !== undefined ? (String(b.qualification).trim() || null) : null,
+        b.experience_years !== undefined ? (String(b.experience_years).trim() || null) : null,
+        b.previous_company !== undefined ? (String(b.previous_company).trim() || null) : null,
+        b.upi_id !== undefined ? (String(b.upi_id).trim() || null) : null,
         app.id
       ]
     );
@@ -439,9 +478,13 @@ const submitPublicOnboardingForm = async (req, res) => {
            pan_card_number = $18, aadhar_card_number = $19, uan_number = $20, esic_number = $21,
            photo_temp_path = COALESCE($22, photo_temp_path),
            documents_temp_json = $23::jsonb,
+           qualification = COALESCE($24, qualification),
+           experience_years = COALESCE($25, experience_years),
+           previous_company = COALESCE($26, previous_company),
+           upi_id = COALESCE($27, upi_id),
            status = 'Submitted',
            submitted_at = NOW()
-       WHERE id = $24`,
+       WHERE id = $28`,
       [
         String(b.name).trim(),
         String(b.mobile).trim(),
@@ -466,6 +509,10 @@ const submitPublicOnboardingForm = async (req, res) => {
         b.esic_number || null,
         photoTempPath,
         JSON.stringify(docsTemp),
+        b.qualification || null,
+        b.experience_years || null,
+        b.previous_company || null,
+        b.upi_id || null,
         app.id
       ]
     );

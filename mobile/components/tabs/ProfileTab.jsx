@@ -135,8 +135,8 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
   const [refreshing, setRefreshing] = useState(false);
   const [pendingRequests, setPendingRequests] = useState([]);
   const [storageLimits, setStorageLimits] = useState({
-    max_employee_image_kb: 500,
-    max_pdf_document_mb: 2,
+    max_employee_image_kb: 5120,
+    max_pdf_document_mb: 5,
   });
 
   // Web-parity Profile Update Request Modal State
@@ -250,7 +250,15 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         }
       }
       if (limitRes.data?.success && limitRes.data?.limits) {
-        setStorageLimits(limitRes.data.limits);
+        const rawLimits = limitRes.data.limits;
+        setStorageLimits({
+          ...rawLimits,
+          max_employee_image_kb:
+            rawLimits.max_employee_image_kb ||
+            (rawLimits.photoMaxMb ? rawLimits.photoMaxMb * 1024 : 5120),
+          max_pdf_document_mb:
+            rawLimits.max_pdf_document_mb || rawLimits.documentMaxMb || 5,
+        });
       }
       lastFetchedAtRef.current = Date.now();
     } catch (e) {
@@ -399,11 +407,15 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       const fileKb = Math.ceil(sizeBytes / 1024);
       const maxAllowedKb = isPdf
         ? (storageLimits?.max_pdf_document_mb || 5) * 1024
-        : storageLimits?.max_employee_image_kb || 500;
+        : storageLimits?.max_employee_image_kb || 5120;
 
       if (fileKb > maxAllowedKb) {
-        const sizeDisplay = isPdf && fileKb >= 1024 ? `${(fileKb / 1024).toFixed(1)} MB` : `${fileKb} KB`;
-        const maxDisplay = isPdf ? `${storageLimits?.max_pdf_document_mb || 5} MB` : `${maxAllowedKb} KB`;
+        const sizeDisplay = fileKb >= 1024 ? `${(fileKb / 1024).toFixed(1)} MB` : `${fileKb} KB`;
+        const maxDisplay = isPdf
+          ? `${storageLimits?.max_pdf_document_mb || 5} MB`
+          : maxAllowedKb >= 1024
+          ? `${(maxAllowedKb / 1024).toFixed(0)} MB`
+          : `${maxAllowedKb} KB`;
         setUpdateErrors((p) => ({
           ...p,
           [errorKey]: `File "${file.name}" (${sizeDisplay}) exceeds the allowed limit of ${maxDisplay}.`,
@@ -2171,8 +2183,11 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                 Bank Passbook / Cancelled Cheque (Required) *
               </Text>
               <Text style={[styles.proofHint, { color: colors.textMuted }]}>
-                PDF (max {storageLimits.max_pdf_document_mb || 2} MB) or Image JPG/PNG (max{' '}
-                {storageLimits.max_employee_image_kb || 500} KB)
+                PDF (max {storageLimits.max_pdf_document_mb || 5} MB) or Image JPG/PNG (max{' '}
+                {(storageLimits.max_employee_image_kb || 5120) >= 1024
+                  ? `${Math.round((storageLimits.max_employee_image_kb || 5120) / 1024)} MB`
+                  : `${storageLimits.max_employee_image_kb} KB`}
+                )
               </Text>
 
               <View style={styles.proofBtnsRow}>

@@ -43,12 +43,76 @@ async function sendOnboardingEmail({ toEmail, subject, html, text }) {
   }
 }
 
+async function ensureOnboardingNumberColumn() {
+  await pool.query(
+    `ALTER TABLE employee_onboarding_applications ADD COLUMN IF NOT EXISTS onboarding_number VARCHAR(40)`
+  ).catch(() => {});
+}
+
+function validateOnboardingFields(b, { requireAll = true, hasPhoto = false } = {}) {
+  const errors = {};
+  const str = (v) => String(v ?? '').trim();
+
+  if (requireAll || b.name !== undefined) {
+    if (!str(b.name)) errors.name = 'Full Name is required.';
+  }
+  if (requireAll || b.mobile !== undefined) {
+    const mob = str(b.mobile).replace(/\D/g, '');
+    if (!mob) errors.mobile = 'Mobile Number is required.';
+    else if (!/^\d{10}$/.test(mob)) errors.mobile = 'Mobile Number must be 10 digits.';
+  }
+  if (b.alternate_phone_number && str(b.alternate_phone_number)) {
+    const alt = str(b.alternate_phone_number).replace(/\D/g, '');
+    if (!/^\d{10}$/.test(alt)) errors.alternate_phone_number = 'Alternate Phone must be 10 digits.';
+  }
+  if (requireAll || b.date_of_birth !== undefined) {
+    const dob = str(b.date_of_birth);
+    if (!dob) errors.date_of_birth = 'Date of Birth is required.';
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) errors.date_of_birth = 'Date of Birth must be YYYY-MM-DD.';
+    else if (new Date(dob) > new Date()) errors.date_of_birth = 'Date of Birth cannot be in the future.';
+  }
+  if (requireAll && !str(b.blood_group)) {
+    errors.blood_group = 'Blood Group is required.';
+  }
+  if (requireAll && !str(b.current_address)) {
+    errors.current_address = 'Current Address is required.';
+  }
+  if (requireAll && !str(b.permanent_address)) {
+    errors.permanent_address = 'Permanent Address is required.';
+  }
+  if (b.emergency_contact_phone && str(b.emergency_contact_phone)) {
+    const em = str(b.emergency_contact_phone).replace(/\D/g, '');
+    if (!/^\d{10}$/.test(em)) errors.emergency_contact_phone = 'Emergency Phone must be 10 digits.';
+  }
+  if (b.pan_card_number && str(b.pan_card_number)) {
+    const pan = str(b.pan_card_number).toUpperCase();
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) errors.pan_card_number = 'PAN must be 10 characters (e.g., ABCDE1234F).';
+  }
+  if (b.aadhar_card_number && str(b.aadhar_card_number)) {
+    const a = str(b.aadhar_card_number).replace(/\s/g, '');
+    if (!/^\d{12}$/.test(a)) errors.aadhar_card_number = 'Aadhaar must be exactly 12 digits.';
+  }
+  if (b.account_number && str(b.account_number)) {
+    const ac = str(b.account_number);
+    if (!/^\d{6,20}$/.test(ac)) errors.account_number = 'Account Number must be 6 to 20 digits.';
+  }
+  if (b.ifsc_code && str(b.ifsc_code)) {
+    const ifsc = str(b.ifsc_code).toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) errors.ifsc_code = 'IFSC must be 11 characters (e.g., SBIN0001234).';
+  }
+  if (requireAll && !hasPhoto) {
+    errors.photo = 'Passport Photo is required.';
+  }
+  return errors;
+}
+
 /**
  * POST /api/employee-onboarding/invite (Admin / HR)
  * Sends locked Department & Job Role onboarding form link to personal_email.
  */
 const sendOnboardingInvite = async (req, res) => {
   try {
+    await ensureOnboardingNumberColumn();
     const { personal_email, department_id, job_role } = req.body || {};
 
     if (!personal_email || !String(personal_email).includes('@')) {
@@ -68,15 +132,19 @@ const sendOnboardingInvite = async (req, res) => {
     const dept = deptRes.rows[0];
 
     const inviteToken = crypto.randomBytes(24).toString('hex');
+    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const randPart = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const onboardingNumber = `ONB-${datePart}-${randPart}`;
     const cleanEmail = String(personal_email).trim().toLowerCase();
     const cleanRole = String(job_role).trim();
 
     const ins = await pool.query(
       `INSERT INTO employee_onboarding_applications
-       (invite_token, personal_email, department_id, department_name, job_role, status, invited_by_id, invited_by_name, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'Invited', $6, $7, NOW() + INTERVAL '7 days')
+       (onboarding_number, invite_token, personal_email, department_id, department_name, job_role, status, invited_by_id, invited_by_name, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'Invited', $7, $8, NOW() + INTERVAL '7 days')
        RETURNING *`,
       [
+        onboardingNumber,
         inviteToken,
         cleanEmail,
         dept.id,
@@ -132,9 +200,15 @@ const sendOnboardingInvite = async (req, res) => {
  */
 const getPublicOnboardingInfo = async (req, res) => {
   try {
+    await ensureOnboardingNumberColumn();
     const { token } = req.params;
     const r = await pool.query(
-      `SELECT id, personal_email, department_id, department_name, job_role, status, expires_at,
+      `SELECT id, onboarding_number, personal_email, department_id, department_name, job_role, status, expires_at,
+              name, mobile, alternate_phone_number, date_of_birth, gender, blood_group, marital_status,
+              current_address, permanent_address, emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
+              bank_name, bank_address, account_holder_name, account_number, ifsc_code,
+              pan_card_number, aadhar_card_number, uan_number, esic_number,
+              photo_temp_path, documents_temp_json,
               (expires_at < NOW()) AS is_expired
        FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
       [token]
@@ -143,7 +217,10 @@ const getPublicOnboardingInfo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
     }
     const app = r.rows[0];
-    if (['Rejected', 'Revoked', 'Activated'].includes(app.status)) {
+    if (app.status === 'Revoked') {
+      return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
+    }
+    if (['Rejected', 'Activated'].includes(app.status)) {
       return res.status(410).json({ success: false, message: 'This onboarding link is no longer valid.' });
     }
     if (app.is_expired) {
@@ -152,6 +229,139 @@ const getPublicOnboardingInfo = async (req, res) => {
     return res.json({ success: true, application: app });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load onboarding form.' });
+  }
+};
+
+/**
+ * POST /api/employee-onboarding/public/:token/save-draft
+ * Auto-saves step-by-step progress and uploads files into onboarding/<onboarding_number>/
+ */
+const saveOnboardingDraft = async (req, res) => {
+  try {
+    await ensureOnboardingNumberColumn();
+    const { token } = req.params;
+    const appRes = await pool.query(
+      `SELECT * FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (appRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
+    }
+    const app = appRes.rows[0];
+    if (app.status === 'Revoked') {
+      return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
+    }
+    if (app.status !== 'Invited') {
+      return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
+    }
+
+    const b = req.body || {};
+    const stepErrors = validateOnboardingFields(b, { requireAll: false });
+    if (Object.keys(stepErrors).length > 0) {
+      const firstErr = Object.values(stepErrors)[0];
+      return res.status(400).json({ success: false, message: firstErr, errors: stepErrors });
+    }
+
+    const folderKey = app.onboarding_number || `APP-${app.id}`;
+    let photoTempPath = app.photo_temp_path || null;
+    const docsTemp = Array.isArray(app.documents_temp_json) ? [...app.documents_temp_json] : [];
+    const files = req.files || {};
+
+    if (Array.isArray(files.photo) && files.photo[0]) {
+      const f = files.photo[0];
+      validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
+      const uploadedPhoto = await uploadOnboardingFile({
+        applicationId: folderKey,
+        prefix: 'photo',
+        filename: f.originalname || 'photo.jpg',
+        buffer: f.buffer,
+        contentType: f.mimetype || 'image/jpeg'
+      });
+      photoTempPath = uploadedPhoto.url;
+    }
+    if (Array.isArray(files.documents)) {
+      for (const f of files.documents) {
+        validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
+        const uploadedDoc = await uploadOnboardingFile({
+          applicationId: folderKey,
+          prefix: 'doc',
+          filename: f.originalname || 'document.pdf',
+          buffer: f.buffer,
+          contentType: f.mimetype || 'application/pdf'
+        });
+        docsTemp.push({
+          name: f.originalname,
+          mimetype: f.mimetype,
+          tempUrl: uploadedDoc.url
+        });
+      }
+    }
+
+    const upd = await pool.query(
+      `UPDATE employee_onboarding_applications
+       SET name = COALESCE(NULLIF($1, ''), name),
+           mobile = COALESCE(NULLIF($2, ''), mobile),
+           alternate_phone_number = COALESCE($3, alternate_phone_number),
+           date_of_birth = COALESCE($4, date_of_birth),
+           gender = COALESCE($5, gender),
+           blood_group = COALESCE($6, blood_group),
+           marital_status = COALESCE($7, marital_status),
+           current_address = COALESCE($8, current_address),
+           permanent_address = COALESCE($9, permanent_address),
+           emergency_contact_name = COALESCE($10, emergency_contact_name),
+           emergency_contact_phone = COALESCE($11, emergency_contact_phone),
+           emergency_contact_relation = COALESCE($12, emergency_contact_relation),
+           bank_name = COALESCE($13, bank_name),
+           bank_address = COALESCE($14, bank_address),
+           account_holder_name = COALESCE($15, account_holder_name),
+           account_number = COALESCE($16, account_number),
+           ifsc_code = COALESCE($17, ifsc_code),
+           pan_card_number = COALESCE($18, pan_card_number),
+           aadhar_card_number = COALESCE($19, aadhar_card_number),
+           uan_number = COALESCE($20, uan_number),
+           esic_number = COALESCE($21, esic_number),
+           photo_temp_path = COALESCE($22, photo_temp_path),
+           documents_temp_json = $23::jsonb
+       WHERE id = $24
+       RETURNING photo_temp_path, documents_temp_json, onboarding_number`,
+      [
+        b.name !== undefined ? String(b.name).trim() : null,
+        b.mobile !== undefined ? String(b.mobile).trim() : null,
+        b.alternate_phone_number !== undefined ? (String(b.alternate_phone_number).trim() || null) : null,
+        b.date_of_birth || null,
+        b.gender !== undefined ? (String(b.gender).trim() || null) : null,
+        b.blood_group !== undefined ? (String(b.blood_group).trim() || null) : null,
+        b.marital_status !== undefined ? (String(b.marital_status).trim() || null) : null,
+        b.current_address !== undefined ? (String(b.current_address).trim() || null) : null,
+        b.permanent_address !== undefined ? (String(b.permanent_address).trim() || null) : null,
+        b.emergency_contact_name !== undefined ? (String(b.emergency_contact_name).trim() || null) : null,
+        b.emergency_contact_phone !== undefined ? (String(b.emergency_contact_phone).trim() || null) : null,
+        b.emergency_contact_relation !== undefined ? (String(b.emergency_contact_relation).trim() || null) : null,
+        b.bank_name !== undefined ? (String(b.bank_name).trim() || null) : null,
+        b.bank_address !== undefined ? (String(b.bank_address).trim() || null) : null,
+        b.account_holder_name !== undefined ? (String(b.account_holder_name).trim() || null) : null,
+        b.account_number !== undefined ? (String(b.account_number).trim() || null) : null,
+        b.ifsc_code !== undefined ? (String(b.ifsc_code).trim().toUpperCase() || null) : null,
+        b.pan_card_number !== undefined ? (String(b.pan_card_number).trim().toUpperCase() || null) : null,
+        b.aadhar_card_number !== undefined ? (String(b.aadhar_card_number).trim() || null) : null,
+        b.uan_number !== undefined ? (String(b.uan_number).trim() || null) : null,
+        b.esic_number !== undefined ? (String(b.esic_number).trim() || null) : null,
+        photoTempPath,
+        JSON.stringify(docsTemp),
+        app.id
+      ]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Draft saved.',
+      photo_temp_path: upd.rows[0]?.photo_temp_path || photoTempPath,
+      documents_temp_json: upd.rows[0]?.documents_temp_json || docsTemp,
+      onboarding_number: upd.rows[0]?.onboarding_number || folderKey
+    });
+  } catch (error) {
+    console.error('saveOnboardingDraft error:', error);
+    return res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Failed to save draft.' });
   }
 };
 
@@ -169,33 +379,31 @@ const submitPublicOnboardingForm = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
     }
     const app = appRes.rows[0];
+    if (app.status === 'Revoked') {
+      return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
+    }
     if (app.status !== 'Invited') {
       return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
     }
 
     const b = req.body || {};
-    if (!b.name || !b.mobile || !b.date_of_birth) {
-      return res.status(400).json({ success: false, message: 'Full Name, Mobile, and Date of Birth are required.' });
-    }
-    if (new Date(b.date_of_birth) > new Date()) {
-      return res.status(400).json({ success: false, message: 'Date of Birth cannot be in the future.' });
-    }
-    if (b.aadhar_card_number) {
-      const a = String(b.aadhar_card_number).replace(/\s/g, '');
-      if (!/^\d{12}$/.test(a)) {
-        return res.status(400).json({ success: false, message: 'Aadhaar number must be exactly 12 digits.' });
-      }
+    const files = req.files || {};
+    const hasPhoto = Boolean((Array.isArray(files.photo) && files.photo[0]) || app.photo_temp_path);
+    const valErrors = validateOnboardingFields(b, { requireAll: true, hasPhoto });
+    if (Object.keys(valErrors).length > 0) {
+      const firstMsg = Object.values(valErrors)[0];
+      return res.status(400).json({ success: false, message: firstMsg, errors: valErrors });
     }
 
-    let photoTempPath = null;
-    const docsTemp = [];
-    const files = req.files || {};
+    const folderKey = app.onboarding_number || `APP-${app.id}`;
+    let photoTempPath = app.photo_temp_path || null;
+    const docsTemp = Array.isArray(app.documents_temp_json) ? [...app.documents_temp_json] : [];
 
     if (Array.isArray(files.photo) && files.photo[0]) {
       const f = files.photo[0];
       validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
       const uploadedPhoto = await uploadOnboardingFile({
-        applicationId: app.id,
+        applicationId: folderKey,
         prefix: 'photo',
         filename: f.originalname || 'photo.jpg',
         buffer: f.buffer,
@@ -207,7 +415,7 @@ const submitPublicOnboardingForm = async (req, res) => {
       for (const f of files.documents) {
         validateFileSize({ mimetype: f.mimetype, size: f.size || f.buffer?.length || 0, originalname: f.originalname });
         const uploadedDoc = await uploadOnboardingFile({
-          applicationId: app.id,
+          applicationId: folderKey,
           prefix: 'doc',
           filename: f.originalname || 'document.pdf',
           buffer: f.buffer,
@@ -401,7 +609,7 @@ const activateOnboardingEmployee = async (req, res) => {
         contentType: d.mimetype || 'application/pdf'
       });
     }
-    await deleteOnboardingFolder(app.id).catch(() => {});
+    await deleteOnboardingFolder(app.onboarding_number || app.id).catch(() => {});
 
     // Check which optional columns exist in employees table
     const colRes = await client.query(
@@ -560,11 +768,43 @@ const rejectOnboardingApplication = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/employee-onboarding/:id/revoke (Admin / HR)
+ */
+const revokeOnboardingInvite = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body || {};
+    const upd = await pool.query(
+      `UPDATE employee_onboarding_applications
+       SET status = 'Revoked',
+           expires_at = NOW(),
+           reviewed_by_id = $1,
+           reviewed_by_name = $2,
+           review_notes = $3
+       WHERE id = $4
+       RETURNING id, onboarding_number, personal_email, name`,
+      [req.user?.id || null, req.user?.username || req.user?.role || 'HR', review_notes || 'Revoked by HR/Admin', id]
+    );
+    if (upd.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Onboarding invite not found.' });
+    }
+    const revoked = upd.rows[0];
+    await deleteOnboardingFolder(revoked.onboarding_number || revoked.id).catch(() => {});
+    return res.json({ success: true, message: 'Onboarding link has been revoked.' });
+  } catch (error) {
+    console.error('revokeOnboardingInvite error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to revoke onboarding link.' });
+  }
+};
+
 module.exports = {
   sendOnboardingInvite,
   getPublicOnboardingInfo,
+  saveOnboardingDraft,
   submitPublicOnboardingForm,
   getOnboardingApplications,
   activateOnboardingEmployee,
-  rejectOnboardingApplication
+  rejectOnboardingApplication,
+  revokeOnboardingInvite
 };

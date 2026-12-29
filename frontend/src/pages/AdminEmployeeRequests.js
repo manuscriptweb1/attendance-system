@@ -67,6 +67,8 @@ export default function AdminEmployeeRequests() {
   const [logDetailModal, setLogDetailModal] = useState(null);
   const [rejectOnboardingModal, setRejectOnboardingModal] = useState(null);
   const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
+  const [revokeOnboardingModal, setRevokeOnboardingModal] = useState(null);
+  const [revokeOnboardingReason, setRevokeOnboardingReason] = useState('');
 
   // Onboarding Applications state
   const [onboardingApps, setOnboardingApps] = useState([]);
@@ -325,6 +327,26 @@ export default function AdminEmployeeRequests() {
     }
   };
 
+  const handleRevokeOnboarding = async (app, reasonText = '') => {
+    try {
+      setBusyId(`onb-${app.id}`);
+      const res = await api.post(`/employee-onboarding/${app.id}/revoke`, {
+        review_notes: reasonText.trim() || 'Revoked by HR/Admin'
+      });
+      if (res.data?.success) {
+        showToast('success', res.data.message);
+        setSelectedOnboarding(null);
+        setRevokeOnboardingModal(null);
+        setRevokeOnboardingReason('');
+        loadRequests();
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to revoke onboarding link.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const renderDiffValue = (val) => {
     if (val === undefined || val === null || val === '') return '—';
     const str = String(val);
@@ -396,6 +418,11 @@ export default function AdminEmployeeRequests() {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h1 className="text-xl font-bold">{selectedOnboarding.name || selectedOnboarding.personal_email}</h1>
+                      {selectedOnboarding.onboarding_number && (
+                        <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-admin-surface border border-admin-border text-admin-text">
+                          {selectedOnboarding.onboarding_number}
+                        </span>
+                      )}
                       <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
                         Employee Onboarding
                       </span>
@@ -499,11 +526,33 @@ export default function AdminEmployeeRequests() {
                     </div>
                   </form>
                 ) : (
-                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-2 text-xs">
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-3 text-xs">
                     <h3 className="text-sm font-bold">Activation Summary</h3>
+                    {selectedOnboarding.onboarding_number && (
+                      <p>Onboarding #: <strong className="font-mono">{selectedOnboarding.onboarding_number}</strong></p>
+                    )}
                     <p>Status: <strong>{selectedOnboarding.status}</strong></p>
+                    {selectedOnboarding.invited_by_name && (
+                      <p>Invited By: <strong>{selectedOnboarding.invited_by_name}</strong></p>
+                    )}
+                    {selectedOnboarding.expires_at && (
+                      <p>Expires At: <strong>{new Date(selectedOnboarding.expires_at).toLocaleString()}</strong></p>
+                    )}
                     {selectedOnboarding.created_employee_id && <p>Employee ID: <strong className="font-mono">{selectedOnboarding.created_employee_id}</strong></p>}
                     {selectedOnboarding.office_email && <p>Office Email: <strong>{selectedOnboarding.office_email}</strong></p>}
+                    {selectedOnboarding.review_notes && <p>Notes: <strong>{selectedOnboarding.review_notes}</strong></p>}
+                    {selectedOnboarding.status === 'Invited' && (
+                      <div className="pt-2 border-t border-admin-border">
+                        <button
+                          type="button"
+                          disabled={busyId === `onb-${selectedOnboarding.id}`}
+                          onClick={() => { setRevokeOnboardingModal(selectedOnboarding); setRevokeOnboardingReason(''); }}
+                          className="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition"
+                        >
+                          Revoke Onboarding Link
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -990,6 +1039,11 @@ export default function AdminEmployeeRequests() {
                         <div>
                           <div className="flex items-center gap-2.5 flex-wrap">
                             <span className="font-bold text-base">{app.name || app.personal_email}</span>
+                            {app.onboarding_number && (
+                              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-admin-bg border border-admin-border text-admin-secondary">
+                                {app.onboarding_number}
+                              </span>
+                            )}
                             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
                               Employee Onboarding
                             </span>
@@ -998,6 +1052,8 @@ export default function AdminEmployeeRequests() {
                                 ? STATUS_BADGE.Approved
                                 : app.status === 'Submitted'
                                 ? STATUS_BADGE.Submitted
+                                : app.status === 'Revoked' || app.status === 'Rejected'
+                                ? STATUS_BADGE.Rejected
                                 : STATUS_BADGE.Pending
                             }`}>
                               {app.status}
@@ -1008,9 +1064,24 @@ export default function AdminEmployeeRequests() {
                             {app.created_employee_id ? ` • ID: ${app.created_employee_id}` : ''}
                           </p>
                         </div>
-                        <span className="text-xs font-semibold text-indigo-400">
-                          {app.status === 'Submitted' ? 'Review, Add Salary & Activate →' : 'View Details →'}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {(app.status === 'Invited' || app.status === 'Submitted') && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRevokeOnboardingModal(app);
+                                setRevokeOnboardingReason('');
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                          <span className="text-xs font-semibold text-indigo-400">
+                            {app.status === 'Submitted' ? 'Review, Add Salary & Activate →' : 'View Details →'}
+                          </span>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -1846,6 +1917,42 @@ export default function AdminEmployeeRequests() {
           </div>
         </div>
       )}
+      {/* Revoke Onboarding Link Modal */}
+      {revokeOnboardingModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-rose-400">
+              Revoke Onboarding Link ({revokeOnboardingModal.onboarding_number || revokeOnboardingModal.personal_email})
+            </h3>
+            <p className="text-xs text-admin-secondary">
+              Once revoked, the employee will see &ldquo;Link is Revoked&rdquo; and will no longer be able to access or submit this onboarding form.
+            </p>
+            <textarea
+              rows={2}
+              value={revokeOnboardingReason}
+              onChange={(e) => setRevokeOnboardingReason(e.target.value)}
+              placeholder="Reason for revoking link (optional)..."
+              className="w-full p-3 rounded-xl bg-admin-bg border border-admin-border text-sm focus:outline-none focus:border-admin-accent"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setRevokeOnboardingModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === `onb-${revokeOnboardingModal.id}`}
+                onClick={() => handleRevokeOnboarding(revokeOnboardingModal, revokeOnboardingReason)}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+              >
+                {busyId === `onb-${revokeOnboardingModal.id}` ? 'Revoking...' : 'Confirm Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bulk Delete Confirmation Modal */}
       {bulkDeleteModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">

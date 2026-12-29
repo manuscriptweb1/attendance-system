@@ -5,10 +5,12 @@ const { verifyToken, isAdminOrHr } = require('../middleware/auth');
 const {
   sendOnboardingInvite,
   getPublicOnboardingInfo,
+  saveOnboardingDraft,
   submitPublicOnboardingForm,
   getOnboardingApplications,
   activateOnboardingEmployee,
-  rejectOnboardingApplication
+  rejectOnboardingApplication,
+  revokeOnboardingInvite
 } = require('../controllers/employeeOnboardingController');
 
 const upload = multer({
@@ -18,6 +20,14 @@ const upload = multer({
 
 // Public Onboarding Form Routes (Invite-Token Locked)
 router.get('/public/:token', getPublicOnboardingInfo);
+router.post(
+  '/public/:token/save-draft',
+  upload.fields([
+    { name: 'photo', maxCount: 1 },
+    { name: 'documents', maxCount: 5 }
+  ]),
+  saveOnboardingDraft
+);
 router.post(
   '/public/:token/submit',
   upload.fields([
@@ -33,5 +43,6 @@ router.post('/invite', sendOnboardingInvite);
 router.get('/', getOnboardingApplications);
 router.post('/:id/activate', activateOnboardingEmployee);
 router.post('/:id/reject', rejectOnboardingApplication);
+router.post('/:id/revoke', revokeOnboardingInvite);
 
 module.exports = router;

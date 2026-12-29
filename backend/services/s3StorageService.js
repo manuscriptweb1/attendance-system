@@ -405,6 +405,34 @@ async function uploadTempDraftFile({
   };
 }
 
+async function deleteStorageFileByUrl(fileUrl) {
+  try {
+    if (!fileUrl || typeof fileUrl !== 'string') return;
+    const raw = fileUrl.trim();
+    if (!raw) return;
+
+    if (raw.includes('/api/public/storage/file')) {
+      const idx = raw.indexOf('key=');
+      if (idx === -1) return;
+      const key = decodeURIComponent(raw.slice(idx + 4).split('&')[0]);
+      if (key && isSupabaseStorageConfigured()) {
+        await deleteSupabaseObjects([key]);
+      }
+      return;
+    }
+
+    if (raw.startsWith('/uploads/')) {
+      const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+      const targetPath = path.resolve(__dirname, '..', raw.replace(/^\/+/, ''));
+      if (targetPath.startsWith(uploadsRoot) && fs.existsSync(targetPath)) {
+        fs.unlinkSync(targetPath);
+      }
+    }
+  } catch (err) {
+    console.warn('deleteStorageFileByUrl warning:', err.message);
+  }
+}
+
 module.exports = {
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
@@ -419,5 +447,6 @@ module.exports = {
   fetchSupabaseObject,
   uploadAttendanceSelfie,
   cleanupOldAttendanceSelfies,
-  uploadTempDraftFile
+  uploadTempDraftFile,
+  deleteStorageFileByUrl
 };

@@ -48,6 +48,63 @@ const CARD_OPTIONS = [
   { id: 'card_9', label: '8. Profile Photo', category: 'Profile Photo Update' },
 ];
 
+const UPDATE_REASON_OPTIONS = [
+  'Spelling Mistake',
+  'Data / Number Correction',
+  'Recently Changed',
+  'Missing Details',
+  'Document Re-issued',
+  'Other',
+];
+
+const CATEGORY_FIELDS = {
+  card_1: [
+    { key: 'name', label: 'Full Legal Name', type: 'text', placeholder: 'e.g., Mohamed Mushraf' },
+    { key: 'date_of_birth', label: 'Date of Birth', type: 'date' },
+    { key: 'gender', label: 'Gender', type: 'select', options: ['Male', 'Female', 'Other'] },
+    { key: 'marital_status', label: 'Marital Status', type: 'select', options: ['Single', 'Married', 'Divorced', 'Widowed'] },
+    { key: 'blood_group', label: 'Blood Group', type: 'select', options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] },
+  ],
+  card_2: [
+    { key: 'personal_email', label: 'Personal Email', type: 'email', placeholder: 'e.g., personal@gmail.com', keyboardType: 'email-address' },
+    { key: 'mobile', label: 'Primary Mobile Number', type: 'phone', placeholder: '10-digit mobile number', keyboardType: 'number-pad', maxLength: 10 },
+    { key: 'alternate_phone_number', label: 'Alternate Phone Number', type: 'phone', placeholder: '10-digit phone number', keyboardType: 'number-pad', maxLength: 10 },
+  ],
+  card_3: [
+    { key: 'emergency_contact_name', label: 'Emergency Contact Name', type: 'text', placeholder: 'Full name' },
+    { key: 'emergency_contact_relation', label: 'Relationship', type: 'text', placeholder: 'e.g., Father, Spouse, Sibling' },
+    { key: 'emergency_contact_phone', label: 'Emergency Contact Phone', type: 'phone', placeholder: '10-digit mobile number', keyboardType: 'number-pad', maxLength: 10 },
+  ],
+  card_4: [
+    { key: 'current_address', label: 'Current Residential Address', type: 'address' },
+    { key: 'permanent_address', label: 'Permanent Address', type: 'address' },
+  ],
+  card_6: [
+    { key: 'qualification', label: 'Highest Qualification', type: 'text', placeholder: 'e.g., B.Sc Computer Science, MCA' },
+    { key: 'experience_years', label: 'Years of Experience', type: 'decimal', placeholder: 'e.g., 0 or 2.5', keyboardType: 'decimal-pad' },
+    { key: 'previous_company', label: 'Previous Company', type: 'text', placeholder: 'e.g., Infosys (or NULL if Fresher)' },
+  ],
+  card_7: [
+    { key: 'pan_card_number', label: 'PAN Card Number', type: 'pan', requiresDoc: 'pan', placeholder: '10-character PAN (e.g., ABCDE1234F)', maxLength: 10 },
+    { key: 'aadhar_card_number', label: 'Aadhaar Card Number', type: 'aadhaar', requiresDoc: 'aadhaar', placeholder: '12-digit Aadhaar number', keyboardType: 'number-pad', maxLength: 12 },
+    { key: 'pan_card_url', label: 'PAN Card Document', type: 'doc', requiresDoc: 'pan' },
+    { key: 'aadhar_card_url', label: 'Aadhaar Card Document', type: 'doc', requiresDoc: 'aadhaar' },
+  ],
+  card_8: [
+    { key: 'bank_full_details', label: 'Full Bank Account Details', type: 'bank_full', requiresDoc: 'bank' },
+    { key: 'account_number', label: 'Bank Account Number', type: 'bank_acct', requiresDoc: 'bank', placeholder: '6-20 digit account number', keyboardType: 'number-pad', maxLength: 20 },
+    { key: 'bank_name', label: 'Bank Name', type: 'text', placeholder: 'e.g., HDFC Bank' },
+    { key: 'account_holder_name', label: 'Account Holder Name', type: 'text', placeholder: 'Name as per bank passbook' },
+    { key: 'ifsc_code', label: 'IFSC Code', type: 'ifsc', placeholder: '11-character IFSC (e.g., SBIN0001234)', maxLength: 11 },
+    { key: 'upi_id', label: 'UPI ID', type: 'text', placeholder: 'e.g., name@okaxis', keyboardType: 'email-address' },
+    { key: 'bank_address', label: 'Bank Branch Address', type: 'bank_address' },
+    { key: 'bank_passbook_url', label: 'Bank Passbook / Cancelled Cheque', type: 'doc', requiresDoc: 'bank' },
+  ],
+  card_9: [
+    { key: 'photo_url', label: 'Profile Photo', type: 'photo', requiresDoc: 'photo' },
+  ],
+};
+
 const EMPTY_ADDR = {
   building_number: '',
   street_name: '',
@@ -145,6 +202,23 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
   const [submittingUpdate, setSubmittingUpdate] = useState(false);
   const [hasUsedManualEdit, setHasUsedManualEdit] = useState(false);
   const [requestReason, setRequestReason] = useState('');
+  const [selectedFieldKey, setSelectedFieldKey] = useState('');
+  const [showFieldDropdown, setShowFieldDropdown] = useState(false);
+  const [reasonOption, setReasonOption] = useState('');
+  const [showReasonDropdown, setShowReasonDropdown] = useState(false);
+  const [customReason, setCustomReason] = useState('');
+  const [fieldNewValue, setFieldNewValue] = useState('');
+  const [fieldConfirmValue, setFieldConfirmValue] = useState('');
+  const [fieldAddr, setFieldAddr] = useState({ ...EMPTY_ADDR });
+  const [fieldBank, setFieldBank] = useState({
+    bank_name: '',
+    account_holder_name: '',
+    account_number: '',
+    confirm_account_number: '',
+    ifsc_code: '',
+    upi_id: '',
+    bankBranch: { ...EMPTY_BANK_BRANCH },
+  });
   const [proofFile, setProofFile] = useState(null); // { uri, name, mimeType, size }
   const [panFile, setPanFile] = useState(null);
   const [aadharMode, setAadharMode] = useState('pdf'); // 'pdf' | 'image'
@@ -836,10 +910,83 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     return { nextErrors, requestedChanges, firstScrollKey };
   };
 
+  const resetSingleFieldRequestState = () => {
+    setSelectedFieldKey('');
+    setShowFieldDropdown(false);
+    setReasonOption('');
+    setShowReasonDropdown(false);
+    setCustomReason('');
+    setFieldNewValue('');
+    setFieldConfirmValue('');
+    setFieldAddr({ ...EMPTY_ADDR });
+    setFieldBank({
+      bank_name: profile?.bank_name || '',
+      account_holder_name: profile?.account_holder_name || '',
+      account_number: '',
+      confirm_account_number: '',
+      ifsc_code: profile?.ifsc_code || '',
+      upi_id: profile?.upi_id || '',
+      bankBranch: parseAddressString(profile?.bank_address, true),
+    });
+    setProofFile(null);
+    setPanFile(null);
+    setAadharPdfFile(null);
+    setAadharFrontFile(null);
+    setAadharBackFile(null);
+    setUpdateErrors({});
+  };
+
+  const getFieldCurrentDisplay = (fieldKey) => {
+    if (!fieldKey) return '—';
+    if (fieldKey === 'bank_full_details') {
+      const parts = [profile?.bank_name, profile?.account_number ? `A/C ****${String(profile.account_number).slice(-4)}` : null, profile?.ifsc_code].filter(Boolean);
+      return parts.length > 0 ? parts.join(' • ') : 'Not set';
+    }
+    if (['photo_url', 'pan_card_url', 'aadhar_card_url', 'bank_passbook_url'].includes(fieldKey)) {
+      if (fieldKey === 'aadhar_card_url') {
+        return profile?.aadhar_card_url || (profile?.aadhar_front_url ? 'Uploaded (Front/Back)' : 'Not uploaded');
+      }
+      return profile?.[fieldKey] ? 'Uploaded' : 'Not uploaded';
+    }
+    if (fieldKey === 'date_of_birth') {
+      return profile?.date_of_birth ? String(profile.date_of_birth).split('T')[0] : 'Not set';
+    }
+    const val = profile?.[fieldKey];
+    return val !== undefined && val !== null && String(val).trim() !== '' ? String(val) : 'Not set';
+  };
+
+  const handleSelectFieldFromDropdown = (fieldDef) => {
+    setSelectedFieldKey(fieldDef.key);
+    setShowFieldDropdown(false);
+    setFieldNewValue('');
+    setFieldConfirmValue('');
+    setProofFile(null);
+    setPanFile(null);
+    setAadharPdfFile(null);
+    setAadharFrontFile(null);
+    setAadharBackFile(null);
+    if (fieldDef.type === 'address') {
+      setFieldAddr({ ...EMPTY_ADDR });
+    } else if (fieldDef.type === 'bank_address') {
+      setFieldAddr({ ...EMPTY_BANK_BRANCH });
+    } else if (fieldDef.type === 'bank_full') {
+      setFieldBank({
+        bank_name: profile?.bank_name || '',
+        account_holder_name: profile?.account_holder_name || '',
+        account_number: '',
+        confirm_account_number: '',
+        ifsc_code: profile?.ifsc_code || '',
+        upi_id: profile?.upi_id || '',
+        bankBranch: parseAddressString(profile?.bank_address, true),
+      });
+    }
+    setUpdateErrors((e) => ({ ...e, field: '', newValue: '', proof: '', panDoc: '', aadharDoc: '', general: '' }));
+  };
+
   const handleSelectCategoryPill = (targetCardId) => {
     if (hasUsedManualEdit) {
       setSelectedCard(targetCardId);
-      setUpdateErrors({});
+      resetSingleFieldRequestState();
       return;
     }
     const curIdx = CARD_OPTIONS.findIndex((c) => c.id === selectedCard);
@@ -903,33 +1050,211 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
       return;
     }
 
-    // 2nd+ time: Reason-only request so HR shares the secure web form link
+    // 2nd+ time: Guided Category -> Field Dropdown -> Reason Dropdown -> Correct Data + Required Proof
     if (hasUsedManualEdit) {
-      if (!requestReason.trim()) {
-        setUpdateErrors({ reason: 'Please enter a reason for requesting this profile change.' });
+      const categoryFields = CATEGORY_FIELDS[selectedCard] || [];
+      const fieldDef = categoryFields.find((f) => f.key === selectedFieldKey);
+      if (!fieldDef) {
+        setUpdateErrors({ field: 'Please select which data field you want to update.' });
+        scrollToUpdateField('cardSection');
+        return;
+      }
+
+      if (!reasonOption) {
+        setUpdateErrors({ reason: 'Please select a reason for this update.' });
         scrollToUpdateField('reason');
         return;
       }
+      const finalReason = reasonOption === 'Other' ? customReason.trim() : reasonOption;
+      if (reasonOption === 'Other' && !finalReason) {
+        setUpdateErrors({ customReason: 'Please specify your reason.' });
+        scrollToUpdateField('reason');
+        return;
+      }
+
+      const nextErrs = {};
+      const singleChanges = {};
+
+      if (fieldDef.type === 'address' || fieldDef.type === 'bank_address') {
+        const isBankBr = fieldDef.type === 'bank_address';
+        if (!String(fieldAddr.building_number || fieldAddr.street_name || '').trim() || !String(fieldAddr.place_name || '').trim() || !String(fieldAddr.state_name || '').trim()) {
+          nextErrs.newValue = 'Please enter Building/Street, City / Place, and State.';
+        } else if (!/^\d{6}$/.test(String(fieldAddr.pin_code || '').trim())) {
+          nextErrs.newValue = 'PIN code must be 6 digits.';
+        } else {
+          singleChanges[fieldDef.key] = isBankBr ? formatBankBranchString(fieldAddr) : formatAddressString(fieldAddr);
+        }
+      } else if (fieldDef.type === 'bank_full') {
+        const bn = String(fieldBank.bank_name || '').trim();
+        const ah = String(fieldBank.account_holder_name || '').trim();
+        const ac = String(fieldBank.account_number || '').trim();
+        const cac = String(fieldBank.confirm_account_number || '').trim();
+        const ifsc = String(fieldBank.ifsc_code || '').trim().toUpperCase();
+        const upi = String(fieldBank.upi_id || '').trim();
+        const br = fieldBank.bankBranch || {};
+        if (!bn || !ah) {
+          nextErrs.newValue = 'Bank name and account holder name are required.';
+        } else if (!/^\d{6,20}$/.test(ac)) {
+          nextErrs.newValue = 'Account number must be 6 to 20 digits.';
+        } else if (ac !== cac) {
+          nextErrs.newValue = 'Account numbers do not match.';
+        } else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+          nextErrs.newValue = 'IFSC Code must be 11 characters (e.g., SBIN0001234).';
+        } else if (upi && !/^[^\s@]+@[^\s@]+$/.test(upi)) {
+          nextErrs.newValue = 'Please enter a valid UPI ID (e.g., name@okaxis).';
+        } else if (!String(br.building_number || br.street_name || '').trim() || !String(br.place_name || '').trim() || !String(br.state_name || '').trim() || !/^\d{6}$/.test(String(br.pin_code || '').trim())) {
+          nextErrs.newValue = 'Valid bank branch address (Building/Street, City/Place, State & 6-digit PIN) is required.';
+        } else {
+          singleChanges.bank_name = bn;
+          singleChanges.account_holder_name = ah;
+          singleChanges.account_number = ac;
+          singleChanges.ifsc_code = ifsc;
+          if (upi) singleChanges.upi_id = upi;
+          singleChanges.bank_address = formatBankBranchString(br);
+        }
+      } else if (fieldDef.type === 'bank_acct') {
+        const ac = String(fieldNewValue || '').trim();
+        const cac = String(fieldConfirmValue || '').trim();
+        if (!/^\d{6,20}$/.test(ac)) {
+          nextErrs.newValue = 'Account number must be 6 to 20 digits.';
+        } else if (ac !== cac) {
+          nextErrs.newValue = 'Account numbers do not match.';
+        } else {
+          singleChanges.account_number = ac;
+        }
+      } else if (fieldDef.type === 'pan') {
+        const pan = String(fieldNewValue || '').trim().toUpperCase();
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
+          nextErrs.newValue = 'PAN must be 10 characters (e.g., ABCDE1234F).';
+        } else {
+          singleChanges.pan_card_number = pan;
+        }
+      } else if (fieldDef.type === 'aadhaar') {
+        const aadh = String(fieldNewValue || '').replace(/\s/g, '');
+        if (!/^\d{12}$/.test(aadh)) {
+          nextErrs.newValue = 'Aadhaar number must be exactly 12 digits.';
+        } else {
+          singleChanges.aadhar_card_number = aadh;
+        }
+      } else if (fieldDef.type === 'email') {
+        const em = String(fieldNewValue || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+          nextErrs.newValue = 'Please enter a valid email address.';
+        } else {
+          singleChanges[fieldDef.key] = em;
+        }
+      } else if (fieldDef.type === 'phone') {
+        const dig = String(fieldNewValue || '').replace(/\D/g, '');
+        if (!/^\d{10}$/.test(dig)) {
+          nextErrs.newValue = 'Phone number must be 10 digits.';
+        } else {
+          singleChanges[fieldDef.key] = dig;
+        }
+      } else if (fieldDef.type === 'date') {
+        const dt = String(fieldNewValue || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
+          nextErrs.newValue = 'Please select a valid date (YYYY-MM-DD).';
+        } else {
+          singleChanges[fieldDef.key] = dt;
+        }
+      } else if (fieldDef.type === 'decimal') {
+        const numStr = String(fieldNewValue || '').trim();
+        if (!numStr || Number.isNaN(Number(numStr)) || Number(numStr) < 0) {
+          nextErrs.newValue = 'Please enter valid numeric years (e.g., 0 or 2.5).';
+        } else {
+          singleChanges[fieldDef.key] = numStr;
+        }
+      } else if (fieldDef.type !== 'doc' && fieldDef.type !== 'photo') {
+        const txt = String(fieldNewValue || '').trim();
+        if (!txt) {
+          nextErrs.newValue = `Please enter the new ${fieldDef.label}.`;
+        } else {
+          singleChanges[fieldDef.key] = fieldDef.type === 'ifsc' ? txt.toUpperCase() : txt;
+        }
+      }
+
+      // Required document / photo checks
+      if (fieldDef.requiresDoc === 'pan' && !panFile) {
+        nextErrs.panDoc = 'Please attach your PAN Card proof (PDF or Image).';
+      }
+      if (fieldDef.requiresDoc === 'aadhaar') {
+        if (aadharMode === 'pdf' && !aadharPdfFile) {
+          nextErrs.aadharDoc = 'Please attach your Aadhaar Card PDF.';
+        } else if (aadharMode === 'image' && (!aadharFrontFile || !aadharBackFile)) {
+          nextErrs.aadharDoc = 'Please attach BOTH Front and Back images of your Aadhaar Card.';
+        }
+      }
+      if (fieldDef.requiresDoc === 'bank' && !proofFile) {
+        nextErrs.proof = 'Please attach your Bank Passbook or Cancelled Cheque (PDF or Image).';
+      }
+      if (fieldDef.requiresDoc === 'photo' && !proofFile) {
+        nextErrs.proof = 'Please attach your new Profile Photo.';
+      }
+
+      if (Object.keys(nextErrs).length > 0) {
+        setUpdateErrors(nextErrs);
+        scrollToUpdateField(nextErrs.newValue ? 'cardSection' : 'proof');
+        return;
+      }
+
       setUpdateErrors({});
       try {
         setSubmittingUpdate(true);
         const categoryObj = CARD_OPTIONS.find((c) => c.id === selectedCard);
         const categoryLabel = categoryObj ? categoryObj.category : 'Profile Information Update';
-        const res = await createProfileUpdateRequest({
+        const payload = {
           card_type: selectedCard,
-          card_label: categoryLabel,
+          card_label: `${categoryLabel} — ${fieldDef.label}`,
           category: categoryLabel,
           changeCategory: categoryLabel,
-          reason: requestReason.trim(),
-          requested_changes: { link_request_only: true },
-        });
+          reason: finalReason,
+          requested_changes: singleChanges,
+        };
+
+        if (fieldDef.requiresDoc === 'pan' && panFile) {
+          payload.pan_proof_base64 = await fileToBase64DataUrl(panFile);
+          payload.pan_proof_name = panFile.name;
+          payload.pan_proof_mime = panFile.mimeType || 'image/jpeg';
+        } else if (fieldDef.requiresDoc === 'aadhaar') {
+          if (aadharMode === 'pdf' && aadharPdfFile) {
+            payload.aadhar_proof_base64 = await fileToBase64DataUrl(aadharPdfFile);
+            payload.aadhar_proof_name = aadharPdfFile.name;
+            payload.aadhar_proof_mime = aadharPdfFile.mimeType || 'application/pdf';
+          } else if (aadharMode === 'image') {
+            if (aadharFrontFile) {
+              payload.aadhar_front_base64 = await fileToBase64DataUrl(aadharFrontFile);
+              payload.aadhar_front_name = aadharFrontFile.name;
+              payload.aadhar_front_mime = aadharFrontFile.mimeType || 'image/jpeg';
+            }
+            if (aadharBackFile) {
+              payload.aadhar_back_base64 = await fileToBase64DataUrl(aadharBackFile);
+              payload.aadhar_back_name = aadharBackFile.name;
+              payload.aadhar_back_mime = aadharBackFile.mimeType || 'image/jpeg';
+            }
+          }
+        } else if (fieldDef.requiresDoc === 'bank' && proofFile) {
+          payload.bank_proof_base64 = await fileToBase64DataUrl(proofFile);
+          payload.bank_proof_name = proofFile.name;
+          payload.bank_proof_mime = proofFile.mimeType || 'application/pdf';
+        } else if (proofFile) {
+          payload.document_proof_base64 = await fileToBase64DataUrl(proofFile);
+          payload.document_proof_name = proofFile.name;
+          payload.document_proof_mime = proofFile.mimeType || 'image/jpeg';
+        }
+
+        if (fieldDef.key === 'photo_url') {
+          payload.requested_changes = { photo_update: true };
+        }
+
+        const res = await createProfileUpdateRequest(payload);
         if (res.data?.success) {
           setShowUpdateModal(false);
+          resetSingleFieldRequestState();
           fetchProfileData({ silent: true, force: true });
           showAlert({
             type: 'success',
             title: 'Request Sent to HR',
-            message: 'Your request has been sent to Admin/HR. They will share the secure form link with you.',
+            message: 'Your profile update request has been submitted to HR for verification.',
           });
         } else {
           showAlert({ type: 'error', title: 'Submission Failed', message: res.data?.message || 'Could not submit request.' });
@@ -1533,29 +1858,480 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           </View>
         ) : null}
 
-        {/* 2nd+ Time: Reason-Only Request (No Manual Field Editing Allowed) */}
-        {hasUsedManualEdit && selectedCard ? (
-          <View
-            onLayout={(e) => {
-              updateFieldYRef.current.reason = e.nativeEvent.layout.y;
-            }}
-            style={{ marginBottom: 12 }}
-          >
-            <Input
-              label="Reason for Update Request *"
-              placeholder="Explain why you need to update this category..."
-              value={requestReason}
-              onChangeText={(v) => {
-                setRequestReason(v);
-                if (updateErrors.reason) setUpdateErrors((e) => ({ ...e, reason: '' }));
-              }}
-              error={updateErrors.reason || undefined}
-              multiline
-              numberOfLines={3}
-              style={{ minHeight: 80, textAlignVertical: 'top' }}
-            />
-          </View>
-        ) : null}
+        {/* 2nd+ Time: Category -> Field Dropdown -> Reason Dropdown (+ Other) -> Correct Data + Proof */}
+        {hasUsedManualEdit && selectedCard ? (() => {
+          const categoryFields = CATEGORY_FIELDS[selectedCard] || [];
+          const selectedFieldDef = categoryFields.find((f) => f.key === selectedFieldKey) || null;
+          return (
+            <View style={{ marginBottom: 12 }}>
+              {/* 2. Data Field Dropdown */}
+              <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                2. Select Data Field to Update *
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowFieldDropdown((v) => !v);
+                  setShowReasonDropdown(false);
+                }}
+                style={[
+                  styles.proofBox,
+                  {
+                    backgroundColor: colors.cardElevated,
+                    borderColor: updateErrors.field ? colors.danger : colors.border,
+                    paddingVertical: 11,
+                    paddingHorizontal: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 6,
+                  },
+                ]}
+              >
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '600', color: selectedFieldDef ? colors.textPrimary : colors.textMuted }}>
+                    {selectedFieldDef ? selectedFieldDef.label : 'Choose a field from this category...'}
+                  </Text>
+                  {selectedFieldDef ? (
+                    <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }} numberOfLines={1}>
+                      Current: {getFieldCurrentDisplay(selectedFieldDef.key)}
+                    </Text>
+                  ) : null}
+                </View>
+                <Feather name={showFieldDropdown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+              {updateErrors.field ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 8 }}>
+                  {updateErrors.field}
+                </Text>
+              ) : null}
+
+              {showFieldDropdown && (
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 12,
+                    backgroundColor: colors.card,
+                    marginBottom: 12,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {categoryFields.map((f, idx) => {
+                    const isSel = f.key === selectedFieldKey;
+                    return (
+                      <TouchableOpacity
+                        key={f.key}
+                        onPress={() => handleSelectFieldFromDropdown(f)}
+                        style={{
+                          paddingVertical: 10,
+                          paddingHorizontal: 12,
+                          borderTopWidth: idx === 0 ? 0 : 1,
+                          borderTopColor: colors.borderSubtle,
+                          backgroundColor: isSel ? '#E0F2FE' : 'transparent',
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: isSel ? '#0369A1' : colors.textPrimary }}>
+                          {f.label}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: isSel ? '#0284C7' : colors.textMuted, marginTop: 2 }} numberOfLines={1}>
+                          Current: {getFieldCurrentDisplay(f.key)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* 3. Reason Dropdown */}
+              {selectedFieldDef && (
+                <View
+                  onLayout={(e) => {
+                    updateFieldYRef.current.reason = e.nativeEvent.layout.y;
+                  }}
+                  style={{ marginTop: 6 }}
+                >
+                  <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                    3. Reason for Update *
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowReasonDropdown((v) => !v);
+                      setShowFieldDropdown(false);
+                    }}
+                    style={[
+                      styles.proofBox,
+                      {
+                        backgroundColor: colors.cardElevated,
+                        borderColor: updateErrors.reason ? colors.danger : colors.border,
+                        paddingVertical: 11,
+                        paddingHorizontal: 12,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: 6,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 13.5, fontWeight: '600', color: reasonOption ? colors.textPrimary : colors.textMuted }}>
+                      {reasonOption || 'Select reason...'}
+                    </Text>
+                    <Feather name={showReasonDropdown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                  {updateErrors.reason ? (
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginBottom: 8 }}>
+                      {updateErrors.reason}
+                    </Text>
+                  ) : null}
+
+                  {showReasonDropdown && (
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        borderRadius: 12,
+                        backgroundColor: colors.card,
+                        marginBottom: 10,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {UPDATE_REASON_OPTIONS.map((opt, idx) => {
+                        const isSel = opt === reasonOption;
+                        return (
+                          <TouchableOpacity
+                            key={opt}
+                            onPress={() => {
+                              setReasonOption(opt);
+                              setShowReasonDropdown(false);
+                              setUpdateErrors((e) => ({ ...e, reason: '', customReason: '' }));
+                            }}
+                            style={{
+                              paddingVertical: 10,
+                              paddingHorizontal: 12,
+                              borderTopWidth: idx === 0 ? 0 : 1,
+                              borderTopColor: colors.borderSubtle,
+                              backgroundColor: isSel ? '#E0F2FE' : 'transparent',
+                            }}
+                          >
+                            <Text style={{ fontSize: 13, fontWeight: isSel ? '700' : '500', color: isSel ? '#0369A1' : colors.textPrimary }}>
+                              {opt}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {reasonOption === 'Other' && (
+                    <Input
+                      compact
+                      label="Specify Reason *"
+                      placeholder="Enter your reason for this update..."
+                      value={customReason}
+                      onChangeText={(v) => {
+                        setCustomReason(v);
+                        if (updateErrors.customReason) setUpdateErrors((e) => ({ ...e, customReason: '' }));
+                      }}
+                      error={updateErrors.customReason || undefined}
+                      multiline
+                      numberOfLines={2}
+                      style={{ minHeight: 60, textAlignVertical: 'top' }}
+                    />
+                  )}
+                </View>
+              )}
+
+              {/* 4. Enter Correct New Data */}
+              {selectedFieldDef && (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                    4. Enter Correct {selectedFieldDef.label} *
+                  </Text>
+
+                  {selectedFieldDef.type === 'date' ? (
+                    <DatePickerField
+                      label={selectedFieldDef.label}
+                      value={fieldNewValue}
+                      onChange={(v) => {
+                        setFieldNewValue(v);
+                        if (updateErrors.newValue) setUpdateErrors((e) => ({ ...e, newValue: '' }));
+                      }}
+                      error={updateErrors.newValue || undefined}
+                    />
+                  ) : selectedFieldDef.type === 'select' ? (
+                    <View style={{ marginBottom: 8 }}>
+                      <View style={styles.fieldSelector}>
+                        {(selectedFieldDef.options || []).map((opt) => {
+                          const active = fieldNewValue === opt;
+                          return (
+                            <TouchableOpacity
+                              key={opt}
+                              onPress={() => {
+                                setFieldNewValue(opt);
+                                if (updateErrors.newValue) setUpdateErrors((e) => ({ ...e, newValue: '' }));
+                              }}
+                              style={[
+                                styles.fieldPill,
+                                {
+                                  backgroundColor: active ? '#E0F2FE' : colors.cardElevated,
+                                  borderColor: active ? '#7DD3FC' : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.fieldPillText, { color: active ? '#0369A1' : colors.textPrimary }]}>
+                                {opt}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      {updateErrors.newValue ? (
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 4 }}>
+                          {updateErrors.newValue}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : selectedFieldDef.type === 'address' || selectedFieldDef.type === 'bank_address' ? (
+                    <View style={{ marginBottom: 6 }}>
+                      <AddressFieldsForm
+                        addr={fieldAddr}
+                        setAddr={setFieldAddr}
+                        hideCountry={selectedFieldDef.type === 'bank_address'}
+                      />
+                      {updateErrors.newValue ? (
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 4 }}>
+                          {updateErrors.newValue}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : selectedFieldDef.type === 'bank_full' ? (
+                    <View style={{ marginBottom: 6 }}>
+                      <Input
+                        compact
+                        label="Bank Name *"
+                        placeholder="e.g., HDFC Bank"
+                        value={fieldBank.bank_name}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, bank_name: v }))}
+                      />
+                      <Input
+                        compact
+                        label="Account Holder Name *"
+                        placeholder="Name as per bank passbook"
+                        value={fieldBank.account_holder_name}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, account_holder_name: v }))}
+                      />
+                      <Input
+                        compact
+                        label="Account Number *"
+                        placeholder="6-20 digit account number"
+                        value={fieldBank.account_number}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, account_number: v.replace(/\D/g, '') }))}
+                        keyboardType="number-pad"
+                        maxLength={20}
+                      />
+                      <Input
+                        compact
+                        label="Confirm Account Number *"
+                        placeholder="Re-enter account number"
+                        value={fieldBank.confirm_account_number}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, confirm_account_number: v.replace(/\D/g, '') }))}
+                        keyboardType="number-pad"
+                        maxLength={20}
+                      />
+                      <Input
+                        compact
+                        label="IFSC Code *"
+                        placeholder="e.g., SBIN0001234"
+                        value={fieldBank.ifsc_code}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, ifsc_code: v.toUpperCase() }))}
+                        autoCapitalize="characters"
+                        maxLength={11}
+                      />
+                      <Input
+                        compact
+                        label="UPI ID (Optional)"
+                        placeholder="e.g., name@okaxis"
+                        value={fieldBank.upi_id}
+                        onChangeText={(v) => setFieldBank((p) => ({ ...p, upi_id: v }))}
+                        autoCapitalize="none"
+                      />
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary, marginTop: 4 }]}>
+                        Bank Branch Address *
+                      </Text>
+                      <AddressFieldsForm
+                        addr={fieldBank.bankBranch}
+                        setAddr={(updater) =>
+                          setFieldBank((p) => ({
+                            ...p,
+                            bankBranch: typeof updater === 'function' ? updater(p.bankBranch) : updater,
+                          }))
+                        }
+                        hideCountry
+                      />
+                      {updateErrors.newValue ? (
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 4 }}>
+                          {updateErrors.newValue}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : selectedFieldDef.type === 'bank_acct' ? (
+                    <View>
+                      <Input
+                        compact
+                        label="New Account Number *"
+                        placeholder="6-20 digit account number"
+                        value={fieldNewValue}
+                        onChangeText={(v) => {
+                          setFieldNewValue(v.replace(/\D/g, ''));
+                          if (updateErrors.newValue) setUpdateErrors((e) => ({ ...e, newValue: '' }));
+                        }}
+                        keyboardType="number-pad"
+                        maxLength={20}
+                      />
+                      <Input
+                        compact
+                        label="Confirm Account Number *"
+                        placeholder="Re-enter account number"
+                        value={fieldConfirmValue}
+                        onChangeText={(v) => {
+                          setFieldConfirmValue(v.replace(/\D/g, ''));
+                          if (updateErrors.newValue) setUpdateErrors((e) => ({ ...e, newValue: '' }));
+                        }}
+                        keyboardType="number-pad"
+                        maxLength={20}
+                        error={updateErrors.newValue || undefined}
+                      />
+                    </View>
+                  ) : selectedFieldDef.type !== 'doc' && selectedFieldDef.type !== 'photo' ? (
+                    <Input
+                      compact
+                      label={`New ${selectedFieldDef.label} *`}
+                      placeholder={selectedFieldDef.placeholder || `Enter new ${selectedFieldDef.label}`}
+                      value={fieldNewValue}
+                      onChangeText={(v) => {
+                        let nextV = v;
+                        if (selectedFieldDef.type === 'pan' || selectedFieldDef.type === 'ifsc') nextV = v.toUpperCase();
+                        else if (selectedFieldDef.type === 'phone' || selectedFieldDef.type === 'aadhaar') nextV = v.replace(/\D/g, '');
+                        setFieldNewValue(nextV);
+                        if (updateErrors.newValue) setUpdateErrors((e) => ({ ...e, newValue: '' }));
+                      }}
+                      keyboardType={selectedFieldDef.keyboardType || 'default'}
+                      autoCapitalize={selectedFieldDef.type === 'pan' || selectedFieldDef.type === 'ifsc' ? 'characters' : selectedFieldDef.type === 'email' ? 'none' : 'sentences'}
+                      maxLength={selectedFieldDef.maxLength}
+                      error={updateErrors.newValue || undefined}
+                    />
+                  ) : null}
+
+                  {/* Document / Photo Upload Section */}
+                  {selectedFieldDef.requiresDoc === 'pan' && (
+                    <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: updateErrors.panDoc ? colors.danger : colors.border, marginTop: 6 }]}>
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                        Upload New PAN Card Proof (Required) *
+                      </Text>
+                      <View style={styles.proofBtnsRow}>
+                        <Button title="Attach PDF" variant="outline" size="sm" onPress={() => handlePickDocFor(setPanFile, 'panDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={() => handlePickImgFor(setPanFile, 'panDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                      </View>
+                      {panFile && (
+                        <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                          <Feather name="paperclip" size={14} color="#334155" />
+                          <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>{panFile.name}</Text>
+                          <TouchableOpacity onPress={() => setPanFile(null)}><Feather name="x" size={15} color={colors.danger} /></TouchableOpacity>
+                        </View>
+                      )}
+                      {updateErrors.panDoc ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.panDoc}</Text> : null}
+                    </View>
+                  )}
+
+                  {selectedFieldDef.requiresDoc === 'aadhaar' && (
+                    <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: updateErrors.aadharDoc ? colors.danger : colors.border, marginTop: 6 }]}>
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                        Upload New Aadhaar Card Proof (Required) *
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                        {[{ id: 'pdf', label: 'Single PDF' }, { id: 'image', label: 'Front & Back Images' }].map((m) => (
+                          <TouchableOpacity
+                            key={m.id}
+                            onPress={() => setAadharMode(m.id)}
+                            style={[styles.fieldPill, { flex: 1, alignItems: 'center', backgroundColor: aadharMode === m.id ? '#E0F2FE' : colors.card, borderColor: aadharMode === m.id ? '#7DD3FC' : colors.border }]}
+                          >
+                            <Text style={[styles.fieldPillText, { color: aadharMode === m.id ? '#0369A1' : colors.textPrimary }]}>{m.label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      {aadharMode === 'pdf' ? (
+                        <View>
+                          <Button title="Attach Aadhaar PDF" variant="outline" size="sm" onPress={() => handlePickDocFor(setAadharPdfFile, 'aadharDoc')} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} />
+                          {aadharPdfFile && (
+                            <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                              <Feather name="paperclip" size={14} color="#334155" />
+                              <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>{aadharPdfFile.name}</Text>
+                              <TouchableOpacity onPress={() => setAadharPdfFile(null)}><Feather name="x" size={15} color={colors.danger} /></TouchableOpacity>
+                            </View>
+                          )}
+                        </View>
+                      ) : (
+                        <View style={{ gap: 8 }}>
+                          <Button title={aadharFrontFile ? `Front: ${aadharFrontFile.name}` : 'Pick Front Image'} variant="outline" size="sm" onPress={() => handlePickImgFor(setAadharFrontFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
+                          <Button title={aadharBackFile ? `Back: ${aadharBackFile.name}` : 'Pick Back Image'} variant="outline" size="sm" onPress={() => handlePickImgFor(setAadharBackFile, 'aadharDoc')} icon={<Feather name="image" size={14} color={colors.textPrimary} />} />
+                        </View>
+                      )}
+                      {updateErrors.aadharDoc ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.aadharDoc}</Text> : null}
+                    </View>
+                  )}
+
+                  {selectedFieldDef.requiresDoc === 'bank' && (
+                    <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: updateErrors.proof ? colors.danger : colors.border, marginTop: 6 }]}>
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                        Bank Passbook / Cancelled Cheque (Required) *
+                      </Text>
+                      <View style={styles.proofBtnsRow}>
+                        <Button title="Attach PDF" variant="outline" size="sm" onPress={handlePickDocument} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                      </View>
+                      {proofFile && (
+                        <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                          <Feather name="paperclip" size={14} color="#334155" />
+                          <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>{proofFile.name}</Text>
+                          <TouchableOpacity onPress={() => setProofFile(null)}><Feather name="x" size={15} color={colors.danger} /></TouchableOpacity>
+                        </View>
+                      )}
+                      {updateErrors.proof ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.proof}</Text> : null}
+                    </View>
+                  )}
+
+                  {selectedFieldDef.requiresDoc === 'photo' && (
+                    <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: updateErrors.proof ? colors.danger : colors.border, marginTop: 6 }]}>
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                        Select New Profile Photo (Required) *
+                      </Text>
+                      <Button title={proofFile ? `Selected: ${proofFile.name}` : 'Choose Profile Photo'} variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="camera" size={14} color={colors.textPrimary} />} />
+                      {updateErrors.proof ? <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.danger, marginTop: 6 }}>{updateErrors.proof}</Text> : null}
+                    </View>
+                  )}
+
+                  {!selectedFieldDef.requiresDoc && (
+                    <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: colors.border, marginTop: 6 }]}>
+                      <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
+                        Supporting Document (Optional)
+                      </Text>
+                      <View style={styles.proofBtnsRow}>
+                        <Button title="Attach PDF" variant="outline" size="sm" onPress={handlePickDocument} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
+                        <Button title="Pick Image" variant="outline" size="sm" onPress={handlePickImage} icon={<Feather name="image" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginLeft: 6 }} />
+                      </View>
+                      {proofFile && (
+                        <View style={[styles.attachedFileRow, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
+                          <Feather name="paperclip" size={14} color="#334155" />
+                          <Text style={[styles.attachedFileName, { color: '#0F172A' }]} numberOfLines={1}>{proofFile.name}</Text>
+                          <TouchableOpacity onPress={() => setProofFile(null)}><Feather name="x" size={15} color={colors.danger} /></TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })() : null}
 
         {/* Category 1: Personal Information */}
         {!hasUsedManualEdit && selectedCard === 'card_1' && (

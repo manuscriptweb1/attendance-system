@@ -85,23 +85,31 @@ const formatDuration = (mins) => {
 const getPermissions = async (req, res) => {
   try {
     const { month, year, employee_id } = req.query;
-    let query = `SELECT *, TO_CHAR(permission_date, 'YYYY-MM-DD') AS permission_date FROM employee_permissions WHERE 1=1`;
+    let query = `
+      SELECT ep.*,
+             COALESCE(NULLIF(TRIM(ep.employee_name), ''), e.name) AS employee_name,
+             COALESCE(NULLIF(TRIM(ep.department_name), ''), d.name) AS department_name,
+             TO_CHAR(ep.permission_date, 'YYYY-MM-DD') AS permission_date
+      FROM employee_permissions ep
+      LEFT JOIN employees e ON UPPER(e.employee_id) = UPPER(ep.employee_id)
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE 1=1`;
     const values = [];
     let paramCount = 1;
 
     if (month && year) {
-      query += ` AND EXTRACT(MONTH FROM permission_date) = $${paramCount} AND EXTRACT(YEAR FROM permission_date) = $${paramCount + 1}`;
+      query += ` AND EXTRACT(MONTH FROM ep.permission_date) = $${paramCount} AND EXTRACT(YEAR FROM ep.permission_date) = $${paramCount + 1}`;
       values.push(month, year);
       paramCount += 2;
     }
 
     if (employee_id) {
-      query += ` AND employee_id = $${paramCount}`;
+      query += ` AND UPPER(ep.employee_id) = UPPER($${paramCount})`;
       values.push(employee_id);
       paramCount++;
     }
 
-    query += ' ORDER BY employee_permissions.permission_date DESC, from_time DESC';
+    query += ' ORDER BY ep.permission_date DESC, ep.from_time DESC';
 
     const result = await pool.query(query, values);
 

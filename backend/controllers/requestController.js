@@ -748,13 +748,26 @@ const reviewRequest = async (req, res) => {
         const durationMins = Math.max(1, toM - fromM);
         const reasonLabel = `Permission (${targetReq.request_number}): ${purposeText}`;
 
+        const empMetaRes = await client.query(
+          `SELECT e.name, d.name AS department_name
+           FROM employees e
+           LEFT JOIN departments d ON d.id = e.department_id
+           WHERE UPPER(e.employee_id) = UPPER($1)
+           LIMIT 1`,
+          [targetReq.employee_id]
+        );
+        const empName = empMetaRes.rows[0]?.name || targetReq.employee_name || targetReq.employee_id;
+        const deptName = empMetaRes.rows[0]?.department_name || null;
+
         await client.query(
           `INSERT INTO employee_permissions (
-            employee_id, permission_date, from_time, to_time,
+            employee_id, employee_name, department_name, permission_date, from_time, to_time,
             duration_minutes, reason, status, created_by_admin_id, created_by_admin_name
-          ) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8)`,
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'approved', $9, $10)`,
           [
             targetReq.employee_id,
+            empName,
+            deptName,
             permDate,
             fromTime,
             toTime,

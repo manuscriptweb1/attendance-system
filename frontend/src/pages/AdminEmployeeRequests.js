@@ -1067,6 +1067,8 @@ export default function AdminEmployeeRequests() {
         const docLinks = [
           { label: 'PAN Card', url: dataObj.pan_card_url || dataObj.pan_card_file },
           { label: 'Aadhaar Card', url: dataObj.aadhar_card_url || dataObj.aadhar_card_file },
+          { label: 'Aadhaar Front', url: dataObj.aadhar_front_url },
+          { label: 'Aadhaar Back', url: dataObj.aadhar_back_url },
           { label: 'Bank Passbook', url: dataObj.bank_passbook_url || dataObj.bank_passbook_file },
           {
             label: 'Supporting Proof',
@@ -1076,12 +1078,13 @@ export default function AdminEmployeeRequests() {
                 : null,
           },
         ].filter((d) => typeof d.url === 'string' && (d.url.startsWith('/api/') || d.url.startsWith('http') || d.url.startsWith('data:')));
+        const prevObj = viewSubmissionModal.previous_values || {};
         const textEntries = Object.entries(dataObj).filter(
           ([k, v]) =>
             v !== null &&
             v !== undefined &&
             v !== '' &&
-            !['photo_url', 'profile_photo', 'pan_card_url', 'pan_card_file', 'aadhar_card_url', 'aadhar_card_file', 'bank_passbook_url', 'bank_passbook_file'].includes(k)
+            !['photo_url', 'profile_photo', 'pan_card_url', 'pan_card_file', 'aadhar_card_url', 'aadhar_card_file', 'aadhar_front_url', 'aadhar_back_url', 'bank_passbook_url', 'bank_passbook_file'].includes(k)
         );
         return (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
@@ -1097,6 +1100,13 @@ export default function AdminEmployeeRequests() {
                   <FiX size={18} />
                 </button>
               </div>
+
+              {viewSubmissionModal.reason && (
+                <div className="p-3 rounded-xl bg-admin-bg border border-admin-border text-xs">
+                  <span className="text-admin-muted uppercase block font-semibold">Reason</span>
+                  <span className="font-semibold text-admin-text">{viewSubmissionModal.reason}</span>
+                </div>
+              )}
 
               {photoUrl && (
                 <div className="flex items-center gap-3 p-3 rounded-xl bg-admin-bg border border-admin-border">
@@ -1119,6 +1129,11 @@ export default function AdminEmployeeRequests() {
                   {textEntries.map(([k, v]) => (
                     <div key={k} className={k.includes('address') ? 'sm:col-span-2' : ''}>
                       <span className="text-admin-muted uppercase block">{k.replace(/_/g, ' ')}</span>
+                      {prevObj[k] !== undefined && prevObj[k] !== null && prevObj[k] !== '' && String(prevObj[k]) !== String(v) && (
+                        <span className="text-[11px] text-rose-400 line-through block break-words">
+                          Old: {typeof prevObj[k] === 'object' ? JSON.stringify(prevObj[k]) : String(prevObj[k])}
+                        </span>
+                      )}
                       <span className="font-semibold text-admin-text break-words">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
                     </div>
                   ))}

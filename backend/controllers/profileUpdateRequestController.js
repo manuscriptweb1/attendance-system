@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const pool = require('../config/database');
 const { isHrRole } = require('../middleware/auth');
 const { createMobileNotification } = require('./mobileNotificationController');
-const { uploadEmployeeFile } = require('../services/s3StorageService');
+const { uploadEmployeeFile, deleteStorageFileByUrl } = require('../services/s3StorageService');
 const { checkEmployeeProfileCompleteness } = require('../utils/profileCompletenessHelper');
 
 const PROOF_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'profile-requests');
@@ -27,11 +27,15 @@ const ALLOWED_EMPLOYEE_UPDATE_FIELDS = [
   'current_address',
   'permanent_address',
   'alternate_phone_number',
+  'qualification',
+  'experience_years',
+  'previous_company',
   'bank_name',
   'bank_address',
   'account_holder_name',
   'account_number',
   'ifsc_code',
+  'upi_id',
   'pan_card_number',
   'aadhar_card_number',
   'uan_number',
@@ -39,6 +43,8 @@ const ALLOWED_EMPLOYEE_UPDATE_FIELDS = [
   'photo_url',
   'pan_card_url',
   'aadhar_card_url',
+  'aadhar_front_url',
+  'aadhar_back_url',
   'bank_passbook_url'
 ];
 
@@ -297,17 +303,75 @@ const createUpdateRequest = async (req, res) => {
     const isLinkRequestOnly = Boolean(requestedChanges?.link_request_only);
 
     if (!isProfileIncomplete) {
-      if (!isLinkRequestOnly) {
-        return res.status(403).json({
-          success: false,
-          message: 'Your profile is already complete and locked. Please submit a category and reason request to HR.',
-        });
-      }
       if (!reason) {
         return res.status(400).json({
           success: false,
-          message: 'Please enter a reason for your profile update request.',
+          message: 'Please select or enter a reason for your profile update request.',
         });
+      }
+      if (!isLinkRequestOnly) {
+        const hasFieldChanges =
+          requestedChanges &&
+          typeof requestedChanges === 'object' &&
+          Object.keys(requestedChanges).length > 0;
+        const hasAnyUpload = Boolean(
+          req.file ||
+          req.body?.document_proof_base64 ||
+          req.body?.pan_proof_base64 ||
+          req.body?.aadhar_proof_base64 ||
+          req.body?.aadhar_front_base64 ||
+          req.body?.aadhar_back_base64 ||
+          req.body?.bank_proof_base64
+        );
+        if (!hasFieldChanges && !hasAnyUpload) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please provide the new field value or document to update.',
+          });
+        }
+        const changingKeys = Object.keys(requestedChanges || {});
+        if (
+          (changingKeys.includes('pan_card_number') || changingKeys.includes('pan_card_url')) &&
+          !req.body?.pan_proof_base64 && !req.body?.document_proof_base64 && !req.file
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'PAN Card proof document is required when updating PAN details.',
+          });
+        }
+        if (
+          (changingKeys.includes('aadhar_card_number') || changingKeys.includes('aadhar_card_url')) &&
+          !req.body?.aadhar_proof_base64 &&
+          !(req.body?.aadhar_front_base64 && req.body?.aadhar_back_base64) &&
+          !req.body?.document_proof_base64 && !req.file
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Aadhaar Card proof (PDF or Front & Back images) is required when updating Aadhaar details.',
+          });
+        }
+        const isBankSensitive =
+          changingKeys.includes('account_number') ||
+          changingKeys.includes('bank_passbook_url') ||
+          (changingKeys.includes('bank_name') && changingKeys.includes('ifsc_code'));
+        if (
+          isBankSensitive &&
+          !req.body?.bank_proof_base64 && !req.body?.document_proof_base64 && !req.file
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Bank Passbook or Cancelled Cheque proof is required when updating bank account details.',
+          });
+        }
+        if (
+          (changingKeys.includes('photo_update') || changingKeys.includes('photo_url')) &&
+          !req.body?.document_proof_base64 && !req.file
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please attach the new profile photo.',
+          });
+        }
       }
     }
 
@@ -864,21 +928,62 @@ const approveUpdateRequest = async (req, res) => {
         ? row.submitted_data
         : row.requested_changes || {};
 
+    await pool.query(`
+      ALTER TABLE employees
+        ADD COLUMN IF NOT EXISTS qualification TEXT,
+        ADD COLUMN IF NOT EXISTS experience_years VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS previous_company TEXT,
+        ADD COLUMN IF NOT EXISTS upi_id VARCHAR(120),
+        ADD COLUMN IF NOT EXISTS aadhar_front_url TEXT,
+        ADD COLUMN IF NOT EXISTS aadhar_back_url TEXT
+    `).catch(() => {});
+
     // Check which whitelisted columns actually exist in employees table
     const colRes = await pool.query(
       `SELECT column_name FROM information_schema.columns WHERE table_name = 'employees'`
     );
     const existingCols = new Set(colRes.rows.map((c) => c.column_name));
 
+    const FILE_URL_FIELDS = [
+      'photo_url',
+      'pan_card_url',
+      'aadhar_card_url',
+      'aadhar_front_url',
+      'aadhar_back_url',
+      'bank_passbook_url'
+    ];
+    const oldFileUrlsToDelete = [];
+    const normalizedCandidate = { ...(candidateData || {}) };
+
+    // If new Aadhaar PDF replaces old front/back images (or vice-versa), clear and delete old Aadhaar files
+    if (normalizedCandidate.aadhar_card_url && !normalizedCandidate.aadhar_front_url && !normalizedCandidate.aadhar_back_url) {
+      if (emp.aadhar_front_url) {
+        oldFileUrlsToDelete.push(emp.aadhar_front_url);
+        normalizedCandidate.aadhar_front_url = null;
+      }
+      if (emp.aadhar_back_url) {
+        oldFileUrlsToDelete.push(emp.aadhar_back_url);
+        normalizedCandidate.aadhar_back_url = null;
+      }
+    } else if ((normalizedCandidate.aadhar_front_url || normalizedCandidate.aadhar_back_url) && !normalizedCandidate.aadhar_card_url) {
+      if (emp.aadhar_card_url) {
+        oldFileUrlsToDelete.push(emp.aadhar_card_url);
+        normalizedCandidate.aadhar_card_url = null;
+      }
+    }
+
     const setClauses = [];
     const values = [];
     const oldData = {};
     const newData = {};
 
-    Object.entries(candidateData).forEach(([key, val]) => {
+    Object.entries(normalizedCandidate).forEach(([key, val]) => {
       if (ALLOWED_EMPLOYEE_UPDATE_FIELDS.includes(key) && existingCols.has(key) && val !== undefined) {
         oldData[key] = emp[key] ?? null;
         newData[key] = val;
+        if (FILE_URL_FIELDS.includes(key) && emp[key] && val !== emp[key]) {
+          oldFileUrlsToDelete.push(emp[key]);
+        }
         values.push(val === '' ? null : val);
         setClauses.push(`${key} = $${values.length}`);
       }
@@ -890,6 +995,12 @@ const approveUpdateRequest = async (req, res) => {
         `UPDATE employees SET ${setClauses.join(', ')}, updated_at = NOW() WHERE employee_id = $${values.length}`,
         values
       );
+    }
+
+    // Delete replaced old documents/images from Supabase Storage or local uploads
+    const uniqueOldUrls = [...new Set(oldFileUrlsToDelete.filter(Boolean))];
+    if (uniqueOldUrls.length > 0) {
+      await Promise.all(uniqueOldUrls.map((u) => deleteStorageFileByUrl(u)));
     }
 
     await pool.query(

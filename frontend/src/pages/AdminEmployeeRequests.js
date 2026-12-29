@@ -69,6 +69,7 @@ export default function AdminEmployeeRequests() {
   const [rejectOnboardingReason, setRejectOnboardingReason] = useState('');
   const [revokeOnboardingModal, setRevokeOnboardingModal] = useState(null);
   const [revokeOnboardingReason, setRevokeOnboardingReason] = useState('');
+  const [deleteOnboardingModal, setDeleteOnboardingModal] = useState(null);
 
   // Onboarding Applications state
   const [onboardingApps, setOnboardingApps] = useState([]);
@@ -334,17 +335,53 @@ export default function AdminEmployeeRequests() {
         review_notes: reasonText.trim() || 'Revoked by HR/Admin'
       });
       if (res.data?.success) {
-        showToast('success', res.data.message);
+        showToast('success', res.data.message || 'Onboarding link has been revoked.');
         setSelectedOnboarding(null);
         setRevokeOnboardingModal(null);
         setRevokeOnboardingReason('');
         loadRequests();
+      } else {
+        showToast('error', res.data?.message || 'Failed to revoke onboarding link.');
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to revoke onboarding link.');
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleDeleteOnboarding = async (app) => {
+    if (!app) return;
+    try {
+      setBusyId(`onb-del-${app.id}`);
+      const res = await api.delete(`/employee-onboarding/${app.id}`);
+      if (res.data?.success) {
+        showToast('success', res.data.message || 'Revoked onboarding form deleted.');
+        setDeleteOnboardingModal(null);
+        if (selectedOnboarding?.id === app.id) setSelectedOnboarding(null);
+        loadRequests();
+      } else {
+        showToast('error', res.data?.message || 'Failed to delete onboarding form.');
+      }
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to delete onboarding form.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const parseOnboardingDocs = (raw) => {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
   };
 
   const renderDiffValue = (val) => {
@@ -445,39 +482,140 @@ export default function AdminEmployeeRequests() {
               )}
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 bg-admin-surface border border-admin-border rounded-2xl p-5 grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
-                  <div><p className="text-admin-muted uppercase">Personal Email</p><p className="font-semibold mt-0.5 break-all">{selectedOnboarding.personal_email}</p></div>
-                  <div><p className="text-admin-muted uppercase">Mobile</p><p className="font-semibold mt-0.5">{selectedOnboarding.mobile || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">DOB</p><p className="font-semibold mt-0.5">{selectedOnboarding.date_of_birth || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Gender</p><p className="font-semibold mt-0.5">{selectedOnboarding.gender || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Blood Group</p><p className="font-semibold mt-0.5">{selectedOnboarding.blood_group || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Emergency Contact</p><p className="font-semibold mt-0.5">{selectedOnboarding.emergency_contact_name || '—'} ({selectedOnboarding.emergency_contact_phone || '—'})</p></div>
-                  <div className="col-span-2 sm:col-span-3"><p className="text-admin-muted uppercase">Current Address</p><p className="font-semibold mt-0.5">{selectedOnboarding.current_address || '—'}</p></div>
-                  <div className="col-span-2 sm:col-span-3"><p className="text-admin-muted uppercase">Permanent Address</p><p className="font-semibold mt-0.5">{selectedOnboarding.permanent_address || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Bank Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.bank_name || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Account Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.account_number || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">IFSC</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.ifsc_code || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">PAN</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.pan_card_number || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Aadhaar</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.aadhar_card_number || '—'}</p></div>
-                  <div><p className="text-admin-muted uppercase">Marital Status</p><p className="font-semibold mt-0.5">{selectedOnboarding.marital_status || '—'}</p></div>
-                  {(selectedOnboarding.photo_temp_path || (Array.isArray(selectedOnboarding.documents_temp_json) && selectedOnboarding.documents_temp_json.length > 0)) && (
-                    <div className="col-span-2 sm:col-span-3 pt-2 border-t border-admin-border space-y-2">
-                      <p className="text-admin-muted uppercase">Uploaded Photo & Documents</p>
-                      <div className="flex flex-wrap items-center gap-3">
-                        {selectedOnboarding.photo_temp_path && (
-                          <a href={resolveFileUrl(selectedOnboarding.photo_temp_path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 p-1.5 rounded-xl border border-admin-border bg-admin-bg hover:border-admin-accent">
-                            <img src={resolveFileUrl(selectedOnboarding.photo_temp_path)} alt="Applicant" className="w-10 h-10 rounded-lg object-cover" />
-                            <span className="text-xs font-semibold text-admin-text pr-1">Photo</span>
-                          </a>
-                        )}
-                        {Array.isArray(selectedOnboarding.documents_temp_json) && selectedOnboarding.documents_temp_json.map((doc, idx) => (
-                          <a key={idx} href={resolveFileUrl(doc.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-admin-border bg-admin-bg text-xs font-semibold text-indigo-400 hover:border-indigo-400">
-                            <FiExternalLink size={13} /> {doc.name || `Document ${idx + 1}`}
-                          </a>
-                        ))}
-                      </div>
+                <div className="lg:col-span-2 space-y-4 text-xs">
+                  {/* 1. Personal Info */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">1. Personal Information</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                      <div><p className="text-admin-muted uppercase">Full Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.name || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Date of Birth</p><p className="font-semibold mt-0.5">{selectedOnboarding.date_of_birth ? String(selectedOnboarding.date_of_birth).slice(0, 10) : '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Gender</p><p className="font-semibold mt-0.5">{selectedOnboarding.gender || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Blood Group</p><p className="font-semibold mt-0.5">{selectedOnboarding.blood_group || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Marital Status</p><p className="font-semibold mt-0.5">{selectedOnboarding.marital_status || '—'}</p></div>
                     </div>
-                  )}
+                  </div>
+
+                  {/* 2. Contact Info */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">2. Contact Information</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div><p className="text-admin-muted uppercase">Personal Email</p><p className="font-semibold mt-0.5 break-all">{selectedOnboarding.personal_email || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Mobile Number</p><p className="font-semibold mt-0.5">{selectedOnboarding.mobile || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Alternate Phone</p><p className="font-semibold mt-0.5">{selectedOnboarding.alternate_phone_number || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 3. Emergency Contact */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">3. Emergency Contact</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div><p className="text-admin-muted uppercase">Contact Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.emergency_contact_name || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Contact Phone</p><p className="font-semibold mt-0.5">{selectedOnboarding.emergency_contact_phone || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Relationship</p><p className="font-semibold mt-0.5">{selectedOnboarding.emergency_contact_relation || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 4. Address */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">4. Address</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div><p className="text-admin-muted uppercase">Current Address</p><p className="font-semibold mt-0.5 break-words">{selectedOnboarding.current_address || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Permanent Address</p><p className="font-semibold mt-0.5 break-words">{selectedOnboarding.permanent_address || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 5. Experience & Education */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">5. Experience &amp; Education</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div><p className="text-admin-muted uppercase">Highest Qualification</p><p className="font-semibold mt-0.5">{selectedOnboarding.qualification || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Experience (Years)</p><p className="font-semibold mt-0.5">{selectedOnboarding.experience_years || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Previous Company</p><p className="font-semibold mt-0.5">{selectedOnboarding.previous_company || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 6. Govt Identity */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">6. Govt Identity</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                      <div><p className="text-admin-muted uppercase">PAN Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.pan_card_number || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Aadhaar Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.aadhar_card_number || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">UAN Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.uan_number || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">ESIC Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.esic_number || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 7. Bank Details */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">7. Bank Details</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                      <div><p className="text-admin-muted uppercase">Bank Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.bank_name || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Account Holder Name</p><p className="font-semibold mt-0.5">{selectedOnboarding.account_holder_name || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Account Number</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.account_number || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">IFSC Code</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.ifsc_code || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">Bank Branch / Address</p><p className="font-semibold mt-0.5">{selectedOnboarding.bank_address || '—'}</p></div>
+                      <div><p className="text-admin-muted uppercase">UPI ID</p><p className="font-mono font-semibold mt-0.5">{selectedOnboarding.upi_id || '—'}</p></div>
+                    </div>
+                  </div>
+
+                  {/* 8. Profile Photo & Uploaded Documents */}
+                  <div className="bg-admin-surface border border-admin-border rounded-2xl p-5 space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400">8. Profile Photo &amp; Uploaded Documents</h3>
+                    {(() => {
+                      const docs = parseOnboardingDocs(selectedOnboarding.documents_temp_json);
+                      const hasPhoto = Boolean(selectedOnboarding.photo_temp_path);
+                      return (
+                        <div className="space-y-3">
+                          <div>
+                            <p className="text-admin-muted uppercase mb-1.5">Profile Photo</p>
+                            {hasPhoto ? (
+                              <a
+                                href={resolveFileUrl(selectedOnboarding.photo_temp_path)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2.5 p-2 rounded-xl border border-admin-border bg-admin-bg hover:border-admin-accent transition"
+                              >
+                                <img
+                                  src={resolveFileUrl(selectedOnboarding.photo_temp_path)}
+                                  alt="Applicant"
+                                  className="w-12 h-12 rounded-lg object-cover border border-admin-border"
+                                />
+                                <span className="text-xs font-semibold text-indigo-400 pr-2 inline-flex items-center gap-1">
+                                  <FiExternalLink size={12} /> View Full Photo
+                                </span>
+                              </a>
+                            ) : (
+                              <p className="text-admin-secondary italic">No profile photo uploaded yet.</p>
+                            )}
+                          </div>
+                          <div className="pt-2 border-t border-admin-border">
+                            <p className="text-admin-muted uppercase mb-1.5">Uploaded Documents ({docs.length})</p>
+                            {docs.length > 0 ? (
+                              <div className="flex flex-wrap gap-2.5">
+                                {docs.map((doc, idx) => {
+                                  const fileUrl = resolveFileUrl(doc.tempUrl || doc.url || doc.path || doc.file_url || '');
+                                  return (
+                                    <a
+                                      key={idx}
+                                      href={fileUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-admin-border bg-admin-bg text-xs font-semibold text-indigo-400 hover:border-indigo-400 transition"
+                                    >
+                                      <FiExternalLink size={13} />
+                                      {doc.name || doc.originalname || `Document ${idx + 1}`}
+                                    </a>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-admin-secondary italic">No documents uploaded yet.</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 {selectedOnboarding.status === 'Submitted' ? (
@@ -550,6 +688,18 @@ export default function AdminEmployeeRequests() {
                           className="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition"
                         >
                           Revoke Onboarding Link
+                        </button>
+                      </div>
+                    )}
+                    {selectedOnboarding.status === 'Revoked' && (
+                      <div className="pt-2 border-t border-admin-border">
+                        <button
+                          type="button"
+                          disabled={busyId === `onb-del-${selectedOnboarding.id}`}
+                          onClick={() => setDeleteOnboardingModal(selectedOnboarding)}
+                          className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5"
+                        >
+                          <FiTrash2 size={13} /> Delete Revoked Form
                         </button>
                       </div>
                     )}
@@ -1076,6 +1226,18 @@ export default function AdminEmployeeRequests() {
                               className="px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold"
                             >
                               Revoke
+                            </button>
+                          )}
+                          {app.status === 'Revoked' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteOnboardingModal(app);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+                            >
+                              <FiTrash2 size={12} /> Delete
                             </button>
                           )}
                           <span className="text-xs font-semibold text-indigo-400">
@@ -1947,6 +2109,36 @@ export default function AdminEmployeeRequests() {
                 className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
               >
                 {busyId === `onb-${revokeOnboardingModal.id}` ? 'Revoking...' : 'Confirm Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Revoked Onboarding Modal */}
+      {deleteOnboardingModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-admin-surface border border-admin-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-rose-400">
+              Delete Revoked Onboarding Form ({deleteOnboardingModal.onboarding_number || deleteOnboardingModal.personal_email})
+            </h3>
+            <p className="text-xs text-admin-secondary">
+              Are you sure you want to permanently delete this revoked onboarding application? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                disabled={busyId === `onb-del-${deleteOnboardingModal.id}`}
+                onClick={() => setDeleteOnboardingModal(null)}
+                className="px-4 py-2 rounded-xl bg-admin-bg border border-admin-border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busyId === `onb-del-${deleteOnboardingModal.id}`}
+                onClick={() => handleDeleteOnboarding(deleteOnboardingModal)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                {busyId === `onb-del-${deleteOnboardingModal.id}` ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>

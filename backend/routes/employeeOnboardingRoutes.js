@@ -10,7 +10,8 @@ const {
   getOnboardingApplications,
   activateOnboardingEmployee,
   rejectOnboardingApplication,
-  revokeOnboardingInvite
+  revokeOnboardingInvite,
+  deleteOnboardingApplication
 } = require('../controllers/employeeOnboardingController');
 
 const upload = multer({
@@ -44,5 +45,6 @@ router.get('/', getOnboardingApplications);
 router.post('/:id/activate', activateOnboardingEmployee);
 router.post('/:id/reject', rejectOnboardingApplication);
 router.post('/:id/revoke', revokeOnboardingInvite);
+router.delete('/:id', deleteOnboardingApplication);
 
 module.exports = router;

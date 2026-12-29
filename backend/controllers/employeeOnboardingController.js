@@ -553,6 +553,7 @@ const submitPublicOnboardingForm = async (req, res) => {
  */
 const getOnboardingApplications = async (req, res) => {
   try {
+    await ensureOnboardingNumberColumn();
     const [r, nextEmployeeId] = await Promise.all([
       pool.query(
         `SELECT * FROM employee_onboarding_applications
@@ -820,6 +821,7 @@ const rejectOnboardingApplication = async (req, res) => {
  */
 const revokeOnboardingInvite = async (req, res) => {
   try {
+    await ensureOnboardingNumberColumn();
     const { id } = req.params;
     const { review_notes } = req.body || {};
     const upd = await pool.query(
@@ -845,6 +847,34 @@ const revokeOnboardingInvite = async (req, res) => {
   }
 };
 
+/**
+ * DELETE /api/employee-onboarding/:id (Admin / HR)
+ * Permanently deletes a revoked (or rejected) onboarding application.
+ */
+const deleteOnboardingApplication = async (req, res) => {
+  try {
+    await ensureOnboardingNumberColumn();
+    const { id } = req.params;
+    const existing = await pool.query(
+      `SELECT id, status, onboarding_number FROM employee_onboarding_applications WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Onboarding application not found.' });
+    }
+    const app = existing.rows[0];
+    if (app.status !== 'Revoked') {
+      return res.status(400).json({ success: false, message: 'Only revoked onboarding forms can be deleted.' });
+    }
+    await deleteOnboardingFolder(app.onboarding_number || app.id).catch(() => {});
+    await pool.query(`DELETE FROM employee_onboarding_applications WHERE id = $1`, [id]);
+    return res.json({ success: true, message: 'Revoked onboarding application deleted.' });
+  } catch (error) {
+    console.error('deleteOnboardingApplication error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete onboarding application.' });
+  }
+};
+
 module.exports = {
   sendOnboardingInvite,
   getPublicOnboardingInfo,
@@ -853,5 +883,6 @@ module.exports = {
   getOnboardingApplications,
   activateOnboardingEmployee,
   rejectOnboardingApplication,
-  revokeOnboardingInvite
+  revokeOnboardingInvite,
+  deleteOnboardingApplication
 };

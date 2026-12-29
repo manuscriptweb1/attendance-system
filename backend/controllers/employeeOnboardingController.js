@@ -357,6 +357,15 @@ const saveOnboardingDraft = async (req, res) => {
           buffer: f.buffer,
           contentType: f.mimetype || 'application/pdf'
         });
+        const prefixMatch = String(f.originalname || '').match(/^(PAN_Card_|Aadhaar_Card_|Bank_Passbook_)/i);
+        if (prefixMatch) {
+          const pfx = prefixMatch[1].toLowerCase();
+          for (let i = docsTemp.length - 1; i >= 0; i -= 1) {
+            if (String(docsTemp[i]?.name || '').toLowerCase().startsWith(pfx)) {
+              docsTemp.splice(i, 1);
+            }
+          }
+        }
         docsTemp.push({
           name: f.originalname,
           mimetype: f.mimetype,
@@ -442,6 +451,45 @@ const saveOnboardingDraft = async (req, res) => {
 };
 
 /**
+ * POST /api/employee-onboarding/public/:token/remove-document
+ * Removes an uploaded document from documents_temp_json.
+ */
+const removePublicOnboardingDocument = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { name, tempUrl } = req.body || {};
+    const appRes = await pool.query(
+      `SELECT id, status, documents_temp_json FROM employee_onboarding_applications WHERE invite_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (appRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Invalid onboarding link.' });
+    }
+    const app = appRes.rows[0];
+    if (app.status === 'Revoked') {
+      return res.status(410).json({ success: false, revoked: true, message: 'This onboarding link has been revoked by HR/Admin.' });
+    }
+    if (!['Invited', 'Send Correction'].includes(app.status)) {
+      return res.status(400).json({ success: false, message: 'This onboarding form has already been submitted.' });
+    }
+    const currentDocs = Array.isArray(app.documents_temp_json) ? app.documents_temp_json : [];
+    const nextDocs = currentDocs.filter((d) => {
+      if (tempUrl && d.tempUrl === tempUrl) return false;
+      if (name && d.name === name && !tempUrl) return false;
+      return true;
+    });
+    await pool.query(
+      `UPDATE employee_onboarding_applications SET documents_temp_json = $1::jsonb WHERE id = $2`,
+      [JSON.stringify(nextDocs), app.id]
+    );
+    return res.json({ success: true, documents_temp_json: nextDocs });
+  } catch (error) {
+    console.error('removePublicOnboardingDocument error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to remove document.' });
+  }
+};
+
+/**
  * POST /api/employee-onboarding/public/:token/submit
  */
 const submitPublicOnboardingForm = async (req, res) => {
@@ -497,6 +545,15 @@ const submitPublicOnboardingForm = async (req, res) => {
           buffer: f.buffer,
           contentType: f.mimetype || 'application/pdf'
         });
+        const prefixMatch = String(f.originalname || '').match(/^(PAN_Card_|Aadhaar_Card_|Bank_Passbook_)/i);
+        if (prefixMatch) {
+          const pfx = prefixMatch[1].toLowerCase();
+          for (let i = docsTemp.length - 1; i >= 0; i -= 1) {
+            if (String(docsTemp[i]?.name || '').toLowerCase().startsWith(pfx)) {
+              docsTemp.splice(i, 1);
+            }
+          }
+        }
         docsTemp.push({
           name: f.originalname,
           mimetype: f.mimetype,
@@ -996,6 +1053,7 @@ module.exports = {
   sendOnboardingInvite,
   getPublicOnboardingInfo,
   saveOnboardingDraft,
+  removePublicOnboardingDocument,
   submitPublicOnboardingForm,
   getOnboardingApplications,
   activateOnboardingEmployee,

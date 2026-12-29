@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import api from '../services/api';
 import {
   FiUserPlus, FiLock, FiCheckCircle, FiAlertCircle, FiUpload, FiLoader,
-  FiEdit2, FiRotateCw, FiZoomIn, FiArrowRight, FiArrowLeft, FiExternalLink, FiXCircle
+  FiEdit2, FiRotateCw, FiZoomIn, FiArrowRight, FiArrowLeft, FiExternalLink, FiXCircle, FiX
 } from 'react-icons/fi';
 
 const STEPS = [
@@ -282,6 +282,23 @@ export default function EmployeeOnboardingForm() {
     isDirtyRef.current = true;
     setForm((p) => ({ ...p, [key]: value }));
     if (fieldErrors[key]) setFieldErrors((p) => ({ ...p, [key]: '' }));
+  };
+
+  const handleRemoveSavedDoc = async (doc) => {
+    try {
+      const res = await api.post(
+        `/employee-onboarding/public/${token}/remove-document`,
+        { name: doc.name, tempUrl: doc.tempUrl },
+        { skipServerDown: true }
+      );
+      if (res.data?.success && Array.isArray(res.data.documents_temp_json)) {
+        setSavedDocs(res.data.documents_temp_json);
+      } else {
+        setSavedDocs((prev) => prev.filter((d) => d.tempUrl !== doc.tempUrl));
+      }
+    } catch {
+      setGlobalError('Failed to remove document. Please try again.');
+    }
   };
 
   const validateStepClient = (targetStep) => {
@@ -817,6 +834,16 @@ export default function EmployeeOnboardingForm() {
                     <span className="text-xs text-slate-600 font-medium truncate max-w-[180px]">
                       {panDocFile ? panDocFile.name : 'No PDF chosen'}
                     </span>
+                    {panDocFile && (
+                      <button
+                        type="button"
+                        onClick={() => setPanDocFile(null)}
+                        title="Remove selected file"
+                        className="p-1 rounded-full bg-rose-100 text-rose-600 hover:bg-rose-200 transition"
+                      >
+                        <FiX size={12} />
+                      </button>
+                    )}
                   </div>
                   {fieldErrors.pan_doc && <p className="text-xs font-semibold text-rose-600">{fieldErrors.pan_doc}</p>}
                 </div>
@@ -855,6 +882,16 @@ export default function EmployeeOnboardingForm() {
                     <span className="text-xs text-slate-600 font-medium truncate max-w-[180px]">
                       {aadhaarDocFile ? aadhaarDocFile.name : 'No PDF chosen'}
                     </span>
+                    {aadhaarDocFile && (
+                      <button
+                        type="button"
+                        onClick={() => setAadhaarDocFile(null)}
+                        title="Remove selected file"
+                        className="p-1 rounded-full bg-rose-100 text-rose-600 hover:bg-rose-200 transition"
+                      >
+                        <FiX size={12} />
+                      </button>
+                    )}
                   </div>
                   {fieldErrors.aadhaar_doc && <p className="text-xs font-semibold text-rose-600">{fieldErrors.aadhaar_doc}</p>}
                 </div>
@@ -865,9 +902,19 @@ export default function EmployeeOnboardingForm() {
                   <p className="text-xs font-bold text-slate-600">Previously Uploaded Identity Documents ({govtDocs.length})</p>
                   <div className="flex flex-wrap gap-2">
                     {govtDocs.map((d, i) => (
-                      <a key={i} href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
-                        <FiExternalLink size={12} /> {d.name || `Document ${i + 1}`}
-                      </a>
+                      <div key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
+                        <a href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                          <FiExternalLink size={12} /> {d.name || `Document ${i + 1}`}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSavedDoc(d)}
+                          title="Remove document"
+                          className="ml-1 p-0.5 rounded-full text-rose-500 hover:bg-rose-100 transition"
+                        >
+                          <FiX size={13} />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -922,14 +969,34 @@ export default function EmployeeOnboardingForm() {
                   <span className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
                     {bankDocFile ? bankDocFile.name : 'No file chosen'}
                   </span>
+                  {bankDocFile && (
+                    <button
+                      type="button"
+                      onClick={() => setBankDocFile(null)}
+                      title="Remove selected file"
+                      className="p-1 rounded-full bg-rose-100 text-rose-600 hover:bg-rose-200 transition"
+                    >
+                      <FiX size={12} />
+                    </button>
+                  )}
                 </div>
                 {fieldErrors.bank_doc && <p className="text-xs font-semibold text-rose-600">{fieldErrors.bank_doc}</p>}
                 {bankDocs.length > 0 && (
                   <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-2">
                     {bankDocs.map((d, i) => (
-                      <a key={i} href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
-                        <FiExternalLink size={12} /> {d.name || `Bank Document ${i + 1}`}
-                      </a>
+                      <div key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600">
+                        <a href={resolveFileUrl(d.tempUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                          <FiExternalLink size={12} /> {d.name || `Bank Document ${i + 1}`}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSavedDoc(d)}
+                          title="Remove document"
+                          className="ml-1 p-0.5 rounded-full text-rose-500 hover:bg-rose-100 transition"
+                        >
+                          <FiX size={13} />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 )}

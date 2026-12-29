@@ -6,6 +6,7 @@ const {
   sendOnboardingInvite,
   getPublicOnboardingInfo,
   saveOnboardingDraft,
+  removePublicOnboardingDocument,
   submitPublicOnboardingForm,
   getOnboardingApplications,
   activateOnboardingEmployee,
@@ -30,6 +31,7 @@ router.post(
   ]),
   saveOnboardingDraft
 );
+router.post('/public/:token/remove-document', removePublicOnboardingDocument);
 router.post(
   '/public/:token/submit',
   upload.fields([

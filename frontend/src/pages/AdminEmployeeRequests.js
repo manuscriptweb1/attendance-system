@@ -925,13 +925,13 @@ export default function AdminEmployeeRequests() {
                         <button type="button"
                           onClick={() => { setSendCorrectionModal(selectedOnboarding); setSendCorrectionReason(''); }}
                           disabled={busyId === `onb-${selectedOnboarding.id}` || busyId === `onb-corr-${selectedOnboarding.id}`}
-                          className="flex-1 py-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 text-xs font-semibold transition">
+                          className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition">
                           Send Correction
                         </button>
                         <button type="button"
                           onClick={() => { setRejectOnboardingModal(selectedOnboarding); setRejectOnboardingReason(''); }}
                           disabled={busyId === `onb-${selectedOnboarding.id}`}
-                          className="flex-1 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition">
+                          className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition">
                           Reject
                         </button>
                       </div>
@@ -978,7 +978,7 @@ export default function AdminEmployeeRequests() {
                           type="button"
                           disabled={busyId === `onb-${selectedOnboarding.id}`}
                           onClick={() => { setRevokeOnboardingModal(selectedOnboarding); setRevokeOnboardingReason(''); }}
-                          className="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold transition"
+                          className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
                         >
                           Revoke Onboarding Link
                         </button>
@@ -1527,7 +1527,7 @@ export default function AdminEmployeeRequests() {
                                 setRevokeOnboardingModal(app);
                                 setRevokeOnboardingReason('');
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
                             >
                               Revoke
                             </button>

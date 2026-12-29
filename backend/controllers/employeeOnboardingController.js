@@ -55,11 +55,11 @@ async function ensureOnboardingNumberColumn() {
 }
 
 function buildBrandedEmailHtml({ title, bodyHtml, frontendBase = 'https://hr.mstm.app' }) {
-  const logoUrl = `${frontendBase.replace(/\/$/, '')}/assets/idcard/manuscript-logo.png`;
+  const logoUrl = `${frontendBase.replace(/\/$/, '')}/favicon/web-app-manifest-192x192.png`;
   return `
     <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff;">
       <div style="display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px;">
-        <img src="${logoUrl}" alt="Manuscript Technomedia LLP" style="height: 38px; width: auto; object-fit: contain;" />
+        <img src="${logoUrl}" alt="Manuscript Technomedia LLP" style="height: 40px; width: 40px; border-radius: 10px; object-fit: contain;" />
         <div>
           <div style="font-size: 16px; font-weight: bold; color: #0f172a;">Manuscript Technomedia LLP</div>
           <div style="font-size: 11px; color: #64748b;">MTM Attendance &amp; HR Portal</div>
@@ -99,8 +99,20 @@ function validateOnboardingFields(b, { requireAll = true, hasPhoto = false } = {
     else if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) errors.date_of_birth = 'Date of Birth must be YYYY-MM-DD.';
     else if (new Date(dob) > new Date()) errors.date_of_birth = 'Date of Birth cannot be in the future.';
   }
+  if (requireAll && !str(b.gender)) {
+    errors.gender = 'Gender is required.';
+  }
+  if (requireAll && !str(b.marital_status)) {
+    errors.marital_status = 'Marital Status is required.';
+  }
   if (requireAll && !str(b.blood_group)) {
     errors.blood_group = 'Blood Group is required.';
+  }
+  if (requireAll && !str(b.emergency_contact_name)) {
+    errors.emergency_contact_name = 'Emergency Contact Name is required.';
+  }
+  if (requireAll && !str(b.emergency_contact_relation)) {
+    errors.emergency_contact_relation = 'Relationship is required.';
   }
   if (requireAll && !str(b.current_address)) {
     errors.current_address = 'Current Address is required.';
@@ -108,25 +120,50 @@ function validateOnboardingFields(b, { requireAll = true, hasPhoto = false } = {
   if (requireAll && !str(b.permanent_address)) {
     errors.permanent_address = 'Permanent Address is required.';
   }
-  if (b.emergency_contact_phone && str(b.emergency_contact_phone)) {
+  if (requireAll && !str(b.qualification)) {
+    errors.qualification = 'Highest Qualification is required.';
+  }
+  if (requireAll && (str(b.experience_years) === '' || Number.isNaN(Number(b.experience_years)) || Number(b.experience_years) < 0)) {
+    errors.experience_years = 'Years of Experience is required.';
+  }
+  if (requireAll && !str(b.emergency_contact_phone)) {
+    errors.emergency_contact_phone = 'Emergency Contact Phone is required.';
+  } else if (b.emergency_contact_phone && str(b.emergency_contact_phone)) {
     const em = str(b.emergency_contact_phone).replace(/\D/g, '');
     if (!/^\d{10}$/.test(em)) errors.emergency_contact_phone = 'Emergency Phone must be 10 digits.';
   }
-  if (b.pan_card_number && str(b.pan_card_number)) {
+  if (requireAll && !str(b.pan_card_number)) {
+    errors.pan_card_number = 'PAN Number is required.';
+  } else if (b.pan_card_number && str(b.pan_card_number)) {
     const pan = str(b.pan_card_number).toUpperCase();
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) errors.pan_card_number = 'PAN must be 10 characters (e.g., ABCDE1234F).';
   }
-  if (b.aadhar_card_number && str(b.aadhar_card_number)) {
+  if (requireAll && !str(b.aadhar_card_number)) {
+    errors.aadhar_card_number = 'Aadhaar Number is required.';
+  } else if (b.aadhar_card_number && str(b.aadhar_card_number)) {
     const a = str(b.aadhar_card_number).replace(/\s/g, '');
     if (!/^\d{12}$/.test(a)) errors.aadhar_card_number = 'Aadhaar must be exactly 12 digits.';
   }
-  if (b.account_number && str(b.account_number)) {
+  if (requireAll && !str(b.bank_name)) {
+    errors.bank_name = 'Bank Name is required.';
+  }
+  if (requireAll && !str(b.account_holder_name)) {
+    errors.account_holder_name = 'Account Holder Name is required.';
+  }
+  if (requireAll && !str(b.account_number)) {
+    errors.account_number = 'Account Number is required.';
+  } else if (b.account_number && str(b.account_number)) {
     const ac = str(b.account_number);
     if (!/^\d{6,20}$/.test(ac)) errors.account_number = 'Account Number must be 6 to 20 digits.';
   }
-  if (b.ifsc_code && str(b.ifsc_code)) {
+  if (requireAll && !str(b.ifsc_code)) {
+    errors.ifsc_code = 'IFSC Code is required.';
+  } else if (b.ifsc_code && str(b.ifsc_code)) {
     const ifsc = str(b.ifsc_code).toUpperCase();
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) errors.ifsc_code = 'IFSC must be 11 characters (e.g., SBIN0001234).';
+  }
+  if (requireAll && !str(b.bank_address)) {
+    errors.bank_address = 'Bank Branch Address is required.';
   }
   if (requireAll && !hasPhoto) {
     errors.photo = 'Passport Photo is required.';
@@ -203,7 +240,6 @@ const sendOnboardingInvite = async (req, res) => {
           <p style="text-align: center; margin: 24px 0;">
             <a href="${onboardingUrl}" style="background: #2563eb; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Fill Onboarding Form</a>
           </p>
-          <p style="font-size: 12px; color: #64748b;">Or copy &amp; paste this link: <a href="${onboardingUrl}">${onboardingUrl}</a></p>
         `
       })
     });
@@ -908,7 +944,6 @@ const sendCorrectionOnboarding = async (req, res) => {
             <div style="margin: 22px 0; text-align: center;">
               <a href="${inviteUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-weight: bold; font-size: 14px;">Update &amp; Resubmit Form</a>
             </div>
-            <p style="font-size: 12px; color: #64748b; word-break: break-all;">Or copy &amp; paste this link: <a href="${inviteUrl}" style="color: #4f46e5;">${inviteUrl}</a></p>
           `
         })
       });

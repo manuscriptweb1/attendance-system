@@ -675,14 +675,14 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     } else if (cardId === 'card_4') {
       const currentFormatted = formatAddressString(currentAddr);
       const permFormatted = sameAsCurrentAddress ? currentFormatted : formatAddressString(permAddr);
-      if (!String(currentAddr.address_line1 || '').trim() || !String(currentAddr.city || '').trim() || !String(currentAddr.state || '').trim()) {
-        nextErrors.address = 'Please enter Address Line 1, City, and State for your current address.';
+      if (!String(currentAddr.building_number || currentAddr.street_name || '').trim() || !String(currentAddr.place_name || '').trim() || !String(currentAddr.state_name || '').trim()) {
+        nextErrors.address = 'Please enter Building/Street, City / Place, and State for your current address.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (!/^\d{6}$/.test(String(currentAddr.pin_code || '').trim())) {
         nextErrors.address = 'Current PIN code must be 6 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
-      } else if (!sameAsCurrentAddress && (!String(permAddr.address_line1 || '').trim() || !String(permAddr.city || '').trim() || !String(permAddr.state || '').trim())) {
-        nextErrors.address = 'Please enter Address Line 1, City, and State for your permanent address.';
+      } else if (!sameAsCurrentAddress && (!String(permAddr.building_number || permAddr.street_name || '').trim() || !String(permAddr.place_name || '').trim() || !String(permAddr.state_name || '').trim())) {
+        nextErrors.address = 'Please enter Building/Street, City / Place, and State for your permanent address.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (!sameAsCurrentAddress && !/^\d{6}$/.test(String(permAddr.pin_code || '').trim())) {
         nextErrors.address = 'Permanent PIN code must be 6 digits.';
@@ -800,8 +800,8 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrors.upi = 'Please enter a valid UPI ID (e.g., name@okaxis).';
         firstScrollKey = firstScrollKey || 'cardSection';
       }
-      if (!String(bankBranch.address_line1 || '').trim() || !String(bankBranch.city || '').trim() || !String(bankBranch.state || '').trim() || !formattedBranch) {
-        nextErrors.bankAddress = 'Bank branch address (Line 1, City, State & PIN) is required.';
+      if (!String(bankBranch.building_number || bankBranch.street_name || '').trim() || !String(bankBranch.place_name || '').trim() || !String(bankBranch.state_name || '').trim() || !formattedBranch) {
+        nextErrors.bankAddress = 'Bank branch address (Building/Street, City / Place, State & PIN) is required.';
         firstScrollKey = firstScrollKey || 'cardSection';
       } else if (!/^\d{6}$/.test(String(bankBranch.pin_code || '').trim())) {
         nextErrors.bankAddress = 'Bank branch PIN code must be 6 digits.';

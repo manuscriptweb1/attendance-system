@@ -350,17 +350,13 @@ const createUpdateRequest = async (req, res) => {
             message: 'Aadhaar Card proof (PDF or Front & Back images) is required when updating Aadhaar details.',
           });
         }
-        const isBankSensitive =
-          changingKeys.includes('account_number') ||
-          changingKeys.includes('bank_passbook_url') ||
-          (changingKeys.includes('bank_name') && changingKeys.includes('ifsc_code'));
         if (
-          isBankSensitive &&
+          changingKeys.includes('bank_passbook_url') &&
           !req.body?.bank_proof_base64 && !req.body?.document_proof_base64 && !req.file
         ) {
           return res.status(400).json({
             success: false,
-            message: 'Bank Passbook or Cancelled Cheque proof is required when updating bank account details.',
+            message: 'Please attach your Bank Passbook or Cancelled Cheque document.',
           });
         }
         if (

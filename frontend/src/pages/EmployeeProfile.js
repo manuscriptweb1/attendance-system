@@ -376,7 +376,7 @@ const EmployeeProfile = () => {
         return;
       }
     }
-    if (fieldDef.requiresDoc === 'bank' && !proofFile) {
+    if (fieldDef.key === 'bank_passbook_url' && !proofFile) {
       setFormError('Please attach your Bank Passbook / Cancelled Cheque (PDF or Image).');
       return;
     }
@@ -862,7 +862,12 @@ const EmployeeProfile = () => {
                   )}
                   {selectedFieldDef.requiresDoc === 'bank' && (
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <p className="text-xs font-bold text-slate-700 mb-1.5"><FiUpload className="inline mr-1" /> Upload Bank Passbook / Cancelled Cheque (Required, max 5 MB) *</p>
+                      <p className="text-xs font-bold text-slate-700 mb-1.5">
+                        <FiUpload className="inline mr-1" />{' '}
+                        {selectedFieldDef.key === 'bank_passbook_url'
+                          ? 'Upload Bank Passbook / Cancelled Cheque (Required, max 5 MB) *'
+                          : 'Upload Bank Passbook / Cancelled Cheque (Optional, max 5 MB)'}
+                      </p>
                       <input type="file" accept="image/jpeg,image/png,image/webp,.pdf" onChange={handleFilePick(setProofFile, true)} className="text-xs" />
                     </div>
                   )}

@@ -884,11 +884,6 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
         nextErrors.bankAddress = 'Bank branch PIN code must be 6 digits.';
         firstScrollKey = firstScrollKey || 'cardSection';
       }
-      if (!proofFile && !draftData.bank_proof_base64 && !profile?.bank_passbook_url) {
-        nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
-        firstScrollKey = firstScrollKey || 'proof';
-      }
-
       if (
         !nextErrors.bankName && !nextErrors.accountHolder && !nextErrors.accountNumber &&
         !nextErrors.confirmAccount && !nextErrors.ifsc && !nextErrors.upi && !nextErrors.bankAddress
@@ -1187,7 +1182,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
           nextErrs.aadharDoc = 'Please attach BOTH Front and Back images of your Aadhaar Card.';
         }
       }
-      if (fieldDef.requiresDoc === 'bank' && !proofFile) {
+      if (fieldDef.key === 'bank_passbook_url' && !proofFile) {
         nextErrs.proof = 'Please attach your Bank Passbook or Cancelled Cheque (PDF or Image).';
       }
       if (fieldDef.requiresDoc === 'photo' && !proofFile) {
@@ -1325,11 +1320,6 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
     ) {
       nextErrors.general = 'Please modify at least one field in the selected detail category before submitting.';
       firstScrollKey = firstScrollKey || 'cardSection';
-    }
-
-    if (selectedCard === 'card_8' && !proofFile && !draftData.bank_proof_base64 && !profile?.bank_passbook_url) {
-      nextErrors.proof = 'Please attach a Bank Passbook or Cancelled Cheque (PDF or Image).';
-      firstScrollKey = firstScrollKey || 'proof';
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -2302,7 +2292,9 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
                   {selectedFieldDef.requiresDoc === 'bank' && (
                     <View style={[styles.proofBox, { backgroundColor: colors.cardElevated, borderColor: updateErrors.proof ? colors.danger : colors.border, marginTop: 6 }]}>
                       <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
-                        Bank Passbook / Cancelled Cheque (Required) *
+                        {selectedFieldDef.key === 'bank_passbook_url'
+                          ? 'Bank Passbook / Cancelled Cheque (Required) *'
+                          : 'Bank Passbook / Cancelled Cheque (Optional)'}
                       </Text>
                       <View style={styles.proofBtnsRow}>
                         <Button title="Attach PDF" variant="outline" size="sm" onPress={handlePickDocument} icon={<Feather name="file-text" size={14} color={colors.textPrimary} />} style={{ flex: 1, marginRight: 6 }} />
@@ -2976,7 +2968,7 @@ export default function ProfileScreen({ isActive = false, openFormTrigger = 0 })
               ]}
             >
               <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>
-                Bank Passbook / Cancelled Cheque (Required) *
+                Bank Passbook / Cancelled Cheque (Optional)
               </Text>
               <Text style={[styles.proofHint, { color: colors.textMuted }]}>
                 PDF (max {storageLimits.max_pdf_document_mb || 5} MB) or Image JPG/PNG (max{' '}

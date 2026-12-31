@@ -438,9 +438,6 @@ export default function EmployeeProfileEditShare() {
         setPopupError('Bank Account Number and Confirm Bank Account Number do not match.');
         return false;
       }
-      if (!(formData.bank_passbook_file || formData.bank_passbook_url)) {
-        missing.push('Bank Passbook / Cancelled Cheque Image');
-      }
     }
     if (s === 4) {
       if (!(formData.pan_card_file || formData.pan_card_url)) missing.push('PAN Card Document');
@@ -698,7 +695,7 @@ export default function EmployeeProfileEditShare() {
 
             {step === 3 && (
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">Bank Passbook / Cancelled Cheque Image <span className="text-rose-500">*</span></label>
+                <label className="block text-xs font-semibold text-slate-700">Bank Passbook / Cancelled Cheque Image <span className="text-slate-400 font-normal">(Optional)</span></label>
                 <p className="text-[11px] text-slate-500">
                   Max {uploadLimits.imageMaxSizeMb} MB (JPG, PNG)
                 </p>

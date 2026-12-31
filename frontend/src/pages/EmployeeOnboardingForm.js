@@ -365,7 +365,6 @@ export default function EmployeeOnboardingForm() {
         errs.aadhaar_doc = 'Aadhaar Card PDF is required.';
       }
     } else if (targetStep === 7) {
-      const hasSavedBank = savedDocs.some((d) => /^Bank_Passbook_/i.test(d.name || ''));
       if (!form.bank_name.trim()) errs.bank_name = 'Bank Name is required.';
       if (!form.account_holder_name.trim()) errs.account_holder_name = 'Account Holder Name is required.';
       if (!form.account_number.trim()) {
@@ -388,9 +387,6 @@ export default function EmployeeOnboardingForm() {
       }
       if ((!bankBranch.building_number.trim() && !bankBranch.street_name.trim()) || !bankBranch.place_name.trim() || !bankBranch.state_name.trim() || !/^\d{6}$/.test(bankBranch.pin_code.trim())) {
         errs.bank_address = 'Bank Branch Address requires Building/Street, City/Place, State & 6-digit PIN.';
-      }
-      if (!bankDocFile && !hasSavedBank) {
-        errs.bank_doc = 'Bank Passbook / Cancelled Cheque is required.';
       }
     } else if (targetStep === 8) {
       if (!photoFile && !photoPreviewUrl) errs.photo = 'Passport Photo is required.';
@@ -943,7 +939,7 @@ export default function EmployeeOnboardingForm() {
               </div>
               <div ref={(el) => { fieldRefs.current.bank_doc = el; }} className={`p-4 rounded-xl bg-slate-50 border border-dashed space-y-2.5 ${fieldErrors.bank_doc ? 'border-rose-500 bg-rose-50/30' : 'border-slate-300'}`}>
                 <label className="block text-xs font-bold text-slate-700">
-                  Bank Passbook / Cancelled Cheque (JPG, PNG, PDF — Max 5 MB) <span className="text-rose-500">*</span>
+                  Bank Passbook / Cancelled Cheque (Optional — JPG, PNG, PDF, Max 5 MB)
                 </label>
                 <div className="flex items-center gap-3 flex-wrap">
                   <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition">

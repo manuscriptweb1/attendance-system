@@ -23,20 +23,28 @@ export default function SelfieCameraModal({
   const [permission, requestPermission] = useCameraPermissions();
   const [flash, setFlash] = useState('off');
   const [taking, setTaking] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [captureError, setCaptureError] = useState(null);
+  const autoRequestedRef = useRef(false);
 
   useEffect(() => {
-    if (visible && permission && !permission.granted) {
+    if (visible && permission && !permission.granted && permission.canAskAgain !== false && !autoRequestedRef.current) {
+      autoRequestedRef.current = true;
       void requestPermission();
     }
     if (!visible) {
+      autoRequestedRef.current = false;
       setTaking(false);
+      setCameraReady(false);
+      setCaptureError(null);
       setFlash('off');
     }
   }, [visible, permission, requestPermission]);
 
   const handleTakeSelfie = async () => {
-    if (!cameraRef.current || taking || submitting) return;
+    if (!cameraRef.current || !cameraReady || taking || submitting) return;
     try {
+      setCaptureError(null);
       setTaking(true);
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.65,
@@ -46,11 +54,13 @@ export default function SelfieCameraModal({
         mirror: true,
       });
       if (photo?.base64) {
-        onCapture(`data:image/jpeg;base64,${photo.base64}`);
+        await onCapture?.(`data:image/jpeg;base64,${photo.base64}`);
       } else {
+        setCaptureError('Could not capture selfie image. Please try again.');
         setTaking(false);
       }
     } catch {
+      setCaptureError('Camera failed to capture selfie. Please try again.');
       setTaking(false);
     }
   };
@@ -85,6 +95,7 @@ export default function SelfieCameraModal({
             facing="front"
             mirror={true}
             flash={flash}
+            onCameraReady={() => setCameraReady(true)}
           >
             {/* Top Bar: Close (left) & Flash toggle (right) */}
             <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
@@ -111,11 +122,16 @@ export default function SelfieCameraModal({
               </TouchableOpacity>
             </View>
 
-            {/* Bottom Bar: Only Shutter Button */}
+            {/* Bottom Bar: Error banner (if any) + Shutter Button */}
             <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 24) + 16 }]}>
+              {captureError ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorBannerText}>{captureError}</Text>
+                </View>
+              ) : null}
               <TouchableOpacity
-                style={[styles.shutterOuter, busy && { opacity: 0.5 }]}
-                disabled={busy}
+                style={[styles.shutterOuter, (busy || !cameraReady) && { opacity: 0.5 }]}
+                disabled={busy || !cameraReady}
                 onPress={handleTakeSelfie}
                 activeOpacity={0.8}
               >
@@ -197,6 +213,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
+  },
+  errorBanner: {
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(220, 38, 38, 0.9)',
+    maxWidth: '85%',
+  },
+  errorBannerText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   loadingText: {
     color: '#FFFFFF',

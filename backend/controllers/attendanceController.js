@@ -115,19 +115,6 @@ const checkIn = async (req, res) => {
 
     const clientIP = getClientIP(req);
     const today = getLocalDateString(); // Use local date instead of UTC
-
-    // Block check-out if employee has a pending or approved Absent/Leave, Half-Day, or Permission request active now
-    const nowOut = new Date();
-    const localOut = new Date(nowOut.getTime() + (5.5 * 60 * 60 * 1000));
-    const currentOutMinutes = localOut.getUTCHours() * 60 + localOut.getUTCMinutes();
-    const reqBlockOut = await checkEmployeeRequestBlock(employeeCode, today, currentOutMinutes, { isScanner: false });
-    if (reqBlockOut.blocked) {
-      return res.status(403).json({
-        success: false,
-        errorCode: reqBlockOut.errorCode,
-        message: reqBlockOut.message
-      });
-    }
     
     // === TEMPORARILY COMMENTED OUT FOR TESTING — UNCOMMENT AFTER TESTING ===
     // Check if today is Sunday (using current system date)
@@ -417,8 +404,9 @@ const checkIn = async (req, res) => {
     }
     // === END TRUSTED DEVICE VALIDATION ===
     
-    // Validation
-    if (!latitude || !longitude) {
+    // Validation (skip coordinate requirement for WFH or network_only mode)
+    const validationMode = settings.validation?.attendanceValidationMode;
+    if (!isWFH && validationMode !== 'network_only' && (latitude == null || longitude == null)) {
       await logAudit({
         userId: employeeCode,
         userType: 'employee',
@@ -1299,16 +1287,23 @@ const getTodayAttendance = async (req, res) => {
     }
     // === END TRUSTED DEVICE VALIDATION ===
 
-    const result = await pool.query(
-      'SELECT * FROM attendance WHERE employee_id = $1 AND attendance_date = $2',
-      [employeeCode, today]
-    );
+    const [result, wfhResult] = await Promise.all([
+      pool.query(
+        'SELECT * FROM attendance WHERE employee_id = $1 AND attendance_date = $2',
+        [employeeCode, today]
+      ),
+      pool.query(
+        'SELECT is_enabled FROM wfh_permissions WHERE employee_id = $1 LIMIT 1',
+        [employeeCode]
+      ).catch(() => ({ rows: [] }))
+    ]);
 
     const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
 
     res.json({
       success: true,
       attendance: result.rows[0] || null,
+      wfh_enabled: Boolean(wfhResult.rows[0]?.is_enabled),
       check_in_enabled: access.canCheckIn,
       check_out_enabled: access.canCheckOut,
       checkin_checkout_allowed: access.checkinCheckoutAllowed,
@@ -2146,6 +2141,15 @@ const clearAttendanceRange = async (req, res) => {
   }
 };
 
+// Helper to check if employee has early checkout permission enabled
+const hasApprovedEarlyCheckoutPermission = async (employeeCode) => {
+  const earlyCheckoutResult = await pool.query(
+    'SELECT is_enabled FROM early_checkout_permissions WHERE employee_id = $1',
+    [employeeCode]
+  );
+  return earlyCheckoutResult.rows.length > 0 && Boolean(earlyCheckoutResult.rows[0].is_enabled);
+};
+
 // Pre-check location, network, and office hours BEFORE opening the selfie camera on mobile
 const validateLocationPreCheck = async (req, res) => {
   try {
@@ -2154,6 +2158,22 @@ const validateLocationPreCheck = async (req, res) => {
 
     const settings = await getSettingsFromDB();
     const access = await getEmployeeAttendanceAccess(pool, employeeCode, settings);
+    const today = getLocalDateString();
+
+    const currentTime = new Date();
+    const istOffset = 5.5 * 60;
+    const localTime = new Date(currentTime.getTime() + (istOffset * 60 * 1000));
+    const currentTimeInMinutes = localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
+
+    // Block pre-check if employee has an active Absent/Leave, Half-Day, or Permission request
+    const reqBlock = await checkEmployeeRequestBlock(employeeCode, today, currentTimeInMinutes, { isScanner: false });
+    if (reqBlock.blocked) {
+      return res.status(403).json({
+        success: false,
+        errorCode: reqBlock.errorCode,
+        message: reqBlock.message
+      });
+    }
 
     if (action === 'checkout') {
       if (!access.canCheckOut) {
@@ -2165,14 +2185,26 @@ const validateLocationPreCheck = async (req, res) => {
         });
       }
 
+      const attendanceResult = await pool.query(
+        'SELECT login_time, logout_time FROM attendance WHERE employee_id = $1 AND attendance_date = $2',
+        [employeeCode, today]
+      );
+      if (attendanceResult.rows.length === 0 || !attendanceResult.rows[0].login_time) {
+        return res.status(400).json({
+          success: false,
+          message: 'You must check in first'
+        });
+      }
+      if (attendanceResult.rows[0].logout_time) {
+        return res.status(400).json({
+          success: false,
+          message: 'You have already checked out today'
+        });
+      }
+
       // Check early checkout time window before opening selfie camera
-      const today = getLocalDateString();
-      const hasEarlyPermission = await hasApprovedEarlyCheckoutPermission(employeeCode, today);
+      const hasEarlyPermission = await hasApprovedEarlyCheckoutPermission(employeeCode);
       if (!hasEarlyPermission) {
-        const currentTime = new Date();
-        const istOffset = 5.5 * 60;
-        const localTime = new Date(currentTime.getTime() + (istOffset * 60 * 1000));
-        const currentTimeInMinutes = localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
         const officeTimes = getOfficeTimes(settings);
         const allowCheckOutFrom = settings.workingHours.allowCheckOutFrom;
         let effectiveCheckOutMinutes = officeTimes.endTime;
@@ -2200,10 +2232,17 @@ const validateLocationPreCheck = async (req, res) => {
         });
       }
 
-      const currentTime = new Date();
-      const istOffset = 5.5 * 60;
-      const localTime = new Date(currentTime.getTime() + (istOffset * 60 * 1000));
-      const currentTimeInMinutes = localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
+      const existingAttendance = await pool.query(
+        'SELECT login_time FROM attendance WHERE employee_id = $1 AND attendance_date = $2',
+        [employeeCode, today]
+      );
+      if (existingAttendance.rows.length > 0 && existingAttendance.rows[0].login_time) {
+        return res.status(400).json({
+          success: false,
+          message: 'You have already checked in today'
+        });
+      }
+
       const officeTimes = getOfficeTimes(settings);
       const allowCheckInFrom = settings.workingHours.allowCheckInFrom;
       let effectiveCheckInMinutes = officeTimes.startTime;

@@ -469,7 +469,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
       }
     } catch (err) {
       if (!isOfflineNetworkError(err)) {
-        const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check in.';
+        const msg = err.response?.data?.message || err.userMessage || err.message || 'Unable to check in.';
         showAlert({
           type: 'error',
           title: 'Check-In Failed',
@@ -506,7 +506,7 @@ export default function HomeScreen({ onNavigateTab, onDashboardRefresh, onAttend
           }
         } catch (err) {
           if (!isOfflineNetworkError(err)) {
-            const msg = err.userMessage || err.response?.data?.message || err.message || 'Unable to check out.';
+            const msg = err.response?.data?.message || err.userMessage || err.message || 'Unable to check out.';
             showAlert({
               type: 'error',
               title: 'Check-Out Failed',
